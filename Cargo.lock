@@ -103,6 +103,10 @@ version = "0.1.0"
 [[package]]
 name = "gd-macos-client"
 version = "0.1.0"
+dependencies = [
+ "gd-platform",
+ "serde_json",
+]
 
 [[package]]
 name = "gd-mcp"

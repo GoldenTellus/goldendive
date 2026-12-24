@@ -1,2 +1,8 @@
-//! gd-macos-client — Phase 0 skeleton. Implementation lands in later Phase 0/1 PRs.
+//! macOS native helper JSONL client (request id matching, auth token, fake transport).
 #![forbid(unsafe_code)]
+
+pub mod client;
+pub mod transport;
+
+pub use client::MacosHelperClient;
+pub use transport::HelperTransport;
