@@ -32,22 +32,39 @@
 | #24 | `e508b08` | `gd-ref` 新增 `stream.feed` + ops 模块拆分 | 122 |
 | #25 | `8920fd8` | `gd-model` 增量 SSE/HTTP 响应解析器（SSE/HTTP 头/chunked/framing + 测试） | 154 |
 | #26 | `d649a36` | `gd-ref` 接入 `grounding.parse` | 154 |
+| #27 | `636cefe` | `gd-core` `act_together` PlanGroup 运行时（2–5 光标、per-app 共享/独占 lane、draw 拒绝、失败/超时隔离） | — |
+| #28 | `c34d3b6` | CI：Linux/Windows 也运行 workspace 单测（fmt/clippy 仍 macOS） | CI 绿 |
+| #29 | `483a318` | `gd-plugin` 安全 manifest loader/目录扫描 + `gd-discovery` 注册插件动作（不覆盖 core id） | — |
+| #30 | `8062395` | 文件行数整改：`grounding`/`config`/`event` 测试移入 integration test | — |
+| #31 | `5de5219` | 文档审计修订：进度/映射（X-32 映射表）/owner actions/AGENTS 命令/ADR-0006 状态 | — |
+| #32 | `5e9d421` | `gd-cli doctor`：配置/provider/key 配置状态/helper/state 诊断（不打印密钥） | — |
+| #33 | `e450865` | `gd-platform` HMAC-SHA256/常数时间比较/owner_proof 校验（RFC 4231 向量） | — |
+| #34 | `b38fd9e` | `gd-trace` 脱敏轮转文件 sink（0700/0600、大小上限、符号链接拒绝） | — |
+| #35 | `245ac04` | `live.stop` 测试改为走 schema example（35 事件全示例覆盖） | — |
+| #36 | `b07bbd3` | `gd-live` 本地 opt-in ReplayStore（未加密警示/index.html/100k/256MiB/0700） | — |
+| #37 | `df8c3f7` | `gd-mcp` JSONL stdio transport（1MiB 行上限、非 UTF-8/超长错误、通知忽略） | — |
+| #38 | `91f122a` | `gd-stt` PCM16/WAV 编解码、分帧、RMS、归一化 | — |
+| #39 | `47f8d10` | `gd-core` until 条件传递与 Matched/TimedOut/Aborted 测试 | — |
+| #40 | `6bd0d03` | `gd-core` line parser 与 StarDive commands/draw 对等（80 例 fixture；gd-ref lines ops；norm1000/围栏/元素/按键/链接） | 193 |
+| #42 | `12f3300` | `gd-core` StarDive line → ActionPlan/Step 适配器（ADR-0005） | 209 |
+| #43 | `38b1dbd` | `gd-cli traces`（--dir/--limit/--json，重新脱敏） + gd-trace 读取 | 209 |
+| #44 | `903877b` | `gd-ref` 剩余诊断 ops：safety.rules/exec.\*/brain.turn/provider.stream（内存 fake，无 OS 调用） | 209 |
+| #45 | `e3abaf5` | `gd-agent` fake-first Session loop（Planner→LineParser→IR→Engine、预算/反馈/错误停止） | 209 |
 
-当前 `cargo test --workspace --all-targets`：**154 passed, 0 failed**（2026-12-25 在 `d649a36` 本地复核）；CI 配置见 `.github/workflows/ci.yml`（macOS 跑 fmt/clippy/test；Ubuntu/Windows 跑 `cargo check --workspace --all-targets`）。
-
-> 已知测试缺口：`crates/gd-protocol/tests/payload.rs` 对 `live.stop`（schema 当前无 example）做空 payload 特判，未走 schema 示例解码；其余事件按 schema example 解码/重编码。补齐 `live.stop` schema example 后应移除特判。
+当前 `cargo test --workspace --all-targets`：**209 passed, 0 failed**（2026-12-25 在 `e3abaf5` 本地复核）；CI 配置见 `.github/workflows/ci.yml`（三平台均跑 `cargo test --workspace --all-targets`；macOS 额外 fmt/clippy）。
 
 ## 尚未完成（1.0 仍需继续）
 
-- LineParser 需补齐与 StarDive `commands.py`/`draw.py` 的完全对等（draw 选项/按键归一化/norm1000/code fence/参数形状）并用上游 fixture 对拍；SafetyGate 对等规则/fixtures（如 `gate_cases.json` 子集）待补。
-- gd-core Engine 的完整 steps 执行（目前只分派 op + 简化 until）、act_together 运行时（实现位于开放 PR #27，尚未合入本基线）、真实跨进程 desk/live queue。
-- 协议四端契约测试（Rust core/协议 crate/macOS 原生客户端/未来 Windows/Linux client）与 schema Draft202012 校验待补（当前仅有 `crates/gd-protocol` 的 schema 示例解/重编码测试）。
-- gd-model 的 HTTP/SSE/WS provider 实现、relay/chain、真实 provider fallback；gd-vision 真实视觉 provider。
-- gd-agent 实际 planner loop、thread/projection、merge/closing 完整流程。
-- gd-live 的真实 Qwen Direct/Seed Realtime/其它适配器、音频管线、Replay 落盘；gd-stt 的真实 VAD/ASR 模型与语音管线（当前为 VAD/instant/模型注册表/STT+TTS traits）。
-- gd-mcp 的 HTTP/stdio 传输服务端与真实工具 handler；gd-plugin 的插件 loader 与示例插件加载；gd-discovery 的 plugin catalog 接入。
-- gd-ref 剩余 ops（`safety.rules`/`action.normalize`/`exec.*`/`brain.*`/`provider.stream`）、socket、`deadline_ms` 超时、事件流、ref-recorded 后端与真实上游参考适配器。
-- CLI 全量对等（A-06/SD-22）：当前仅 `gd-cli` 基础命令。
+- SafetyGate 对等规则/fixtures（如 `gate_cases.json` 子集）与独立安全复核：开放 PR #41 经独立审查发现 6 类阻塞项（curl|换行绕过、fast-path 原始换行、floor 回归、typed_line hard-deny 缺失、must_confirm raw newline、Unicode NFKC/casefold 缺口），修复中，尚未合入。
+- LineParser 已按 StarDive@4ac750f3 80 例 fixture 对拍，但仍非全部上游正则/边界（见 PR #40 偏差记录）；gd-ref `action.normalize` 仍 `not_implemented`。
+- gd-core Engine 的完整 steps 执行（当前分派 op + until 条件），persistent desk/live queue；OpenSkydive step DSL → IR 适配器。
+- 协议四端契约测试（Rust core/协议 crate/macOS 原生客户端/未来 Windows/Linux client）与 schema Draft202012 校验待补。
+- gd-model 的真实 HTTP/SSE/WS provider 传输（TLS/连接/超时/重连/relay/chain/fallback）；gd-vision 真实视觉 provider。
+- gd-agent 真实模型 planner 接入（当前 Session loop 走 LineParser/IR/FakeProvider 契约）、thread/projection/merge/closing 完整流程。
+- gd-live 的真实 Qwen Direct/Seed Realtime/其它适配器、音频管线；gd-stt 的真实 VAD/ASR/TTS 模型推理与语音管线（当前 VAD/instant/注册表/traits/PCM 工具）。
+- gd-mcp 的 HTTP transport 与真实工具 handler（stdio/JSON-RPC 已实现）；gd-plugin 示例插件包与执行；gd-discovery 目录版本/guide。
+- gd-ref 剩余 `action.normalize`、socket/`--socket`、`deadline_ms` 超时执行、协议事件流、ref/recorded 后端与真实上游参考适配器。
+- CLI 全量对等（A-06/SD-22）：当前 status/doctor/traces/help/version；serve/mcp/run/stop/queue/logs/models/update 仍待实现。
 - rust-anything ≥3 crate gate/CI contract（当前仅 action-result 试点）。
 - 依赖审批/许可审计与 `cargo audit`/`cargo deny` CI 门禁（详见 `docs/audit/user-actions.md`）。
 - gd-desktop 的 Tauri 实际窗口/原生插件（NSPanel/level/sharing/ignoresMouse/NSVisualEffectView/CGEventTap）；`apps/desktop` 正式应用。
