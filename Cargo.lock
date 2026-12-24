@@ -112,6 +112,9 @@ version = "0.1.0"
 [[package]]
 name = "gd-live"
 version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "gd-macos-client"
