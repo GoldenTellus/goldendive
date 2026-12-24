@@ -10,6 +10,7 @@ pub mod payload;
 pub mod schema;
 pub mod types;
 pub mod wire;
+pub mod wire_validate;
 
 pub use event::{BrainEnvelope, Envelope, EventType};
 pub use media::{DisplaySegmentHeader, MediaHeader, MediaKind};
@@ -20,3 +21,4 @@ pub use schema::{
 };
 pub use types::{CapabilitySet, ClientError, ErrorEvent, Mode};
 pub use wire::{CommandEffect, CommandResult, WireCommand};
+pub use wire_validate::validate_wire_command;
