@@ -54,7 +54,7 @@
 - **AX directory/controls**：ax.directory 行+dir token、ax.directory.local 签发 `dir_local-<UUID>`（动作重验/fail-closed）、ax.directory.window、open_folder 绑定/后台菜单/Drive 复核/不重放、ax.query/controls/table、350ms/3 候选/45s 失效/重查、单次授权卡（选择号≠授权）。
 - 输入：后台 public/SkyLight/Chromium/Electron 路径；type Unicode/中文/Emoji/换行/tab；PartialLanding；typetarget 拒绝；key repeat 1–200；drag 14 步；scroll 回退顺序；焦点恢复；手势锁；`copy`/`open` 正反例；微信 `act {window:<title>}` 逐键校验/Device Hub cmd 默认/iPhone Mirroring 高风险。
 - 应用/窗口：后台启动、实例/主窗选择、窗口列表、quit denylist、锁屏/会话状态；安装迁移/多副本/多实例。
-- 引擎/调度：步骤 DSL、`until` 五种等待正反例、prelocate、keepWidth、超时、lanes shared/exclusive、desk 跨进程锁、act_together 2–5 光标/并发规则/结果按 cursor。
+- 引擎/调度：步骤 DSL、`until` 五种等待正反例、prelocate、keepWidth、超时、lanes shared/exclusive、desk 跨进程锁、act_together 2–5 光标/并发规则/结果按 cursor；line DSL（`parse_line`/draw/元素/别名/拒绝/散文，80 例 StarDive@4ac750f3 fixture 对拍）与 `LineParser`（围栏、prose、count、norm1000）。
 - Skypro E2E：32 项、四注入路径、4 SourceState、f42、Unicode/Emoji、200Hz、孤儿按下、SystemDefined、Session 隧道、看门狗、force-lock、物理接管；tap 重排/限流/重建/同步等待；passthrough 归一；degraded 状态；接管白名单正反例；macOS 14/15/26 兼容（0x4/0x5、音量/亮度键）；关闭窗口仍保护/撤销 disarm。
 - 驱动安装/卸载：SHA-256/TeamID、缓存复用、错误包拒绝、UUID 路径清理、manifest 8 键、复用 org.pqrs、flags、保留独立安装、旧路径清理、降权残留、pkgutil forget、失败回滚、驱动扩展授权。
 - 失败安全红线："宁可不开，绝不错杀"（离线不吞、半残 tap 回滚、不误杀音量/亮度/IME、不删独立 Karabiner、TCC 双保护）。
@@ -124,7 +124,7 @@
 - 实时/Skydive（ADR-0002）：E0 协议回环、E1 坐标/快照、E2 FakeLiveBackend（16k/24k/20ms 包、barge-in/stop、四表/checkpoint、断线 1→32s/30s 重置/复核/不重放/重取画面/关麦取消/鉴权失败不重试）、E4 Replay（默认关/100k/256MiB/0700/脱敏/隔离）；Seed Agent 为可选 Core 适配器不得写不做。
 - UI（ADR-0001）：确认 UI 默认 3s（1–10）vs API 60s（/agent/task 5–900 默认 300）；hover/manualOnly/批准来源/无 Return/Esc=拒绝/语音确认不可用提示；Esc 单次 vs 双击 1s killAll 矩阵；Onboarding 7 页（含披露/接收方/驱动扩展）与断点/同意前零抓帧；四权限顺序 AX→录屏→麦克风→输入监控（拖拽仅 AX/录屏，helper 0.4s/10s 与 HUD 频率分开）；三问可测字段；六时钟 waiting 拆分与展示；Island/Pointer/HUD/Output 显式 sharingType 探针；HUD fresh/steer/continue、⌘N、70–160%、拖≥3pt、Esc 顺序；输出卡 20s/悬停重计/held/固定；任务板 4 行/6s/20s/+N；模型可见仅 screen capture && !private、切换即改 sharingType 并重发窗口清单；语音键 5 键+Off、停顿 1–4s 默认 2s、噪声底 10s、STABLE 600 分开；菜单栏/托盘/左键面板右键菜单/Dock/登录项。
 - Skypro（C-03/C-08）：sender 身份（PID+start+SecCode/TeamID）白名单 + 事件形状白名单；删除全量 f41>0 / f41==0&&f87==0 默认接管；鼠标/滚轮也检查 f40/定向字段；鼠标 PostToPid 仅前台同窗走 HID 否则 passthrough；hold_ms 租约续期覆盖 5000ms 与 1.5s 看门狗；自身 listen-only tap 注册、bridge 请求鉴权/审计；可见性矩阵 T1–T8 与真机 P0–P6；`degraded.visibility` 标记；E2E 断言重建（不依赖上游 [31] 矛盾计数）。
-- 参考 sidecar（ADR-0007，Phase 0 部分）：已测 gd-ref.v1 握手/请求/应答/错误/畸形 JSON/非 UTF-8/EOF/坏版本/unknown/not_implemented/cancel stub/shutdown；socket、deadline 超时、事件流、其余 ops、ref/recorded 后端与真实上游参考适配器待后续；CI 不连上游。
+- 参考 sidecar（ADR-0007，Phase 0 部分）：已测 gd-ref.v1 握手/请求/应答/错误/畸形 JSON/非 UTF-8/EOF/坏版本/unknown/not_implemented/cancel stub/shutdown；`lines.parse`/`lines.feed` 已按 StarDive@4ac750f3 语义与 fixture 对拍（含元素表、规范行重写、围栏/norm1000）；socket、deadline 超时、事件流、其余 ops、ref/recorded 后端与真实上游参考适配器待后续；CI 不连上游。
 - rust-anything 试点：`action-result.js` 首试点已通过（diff 118/118、fuzz 910/910、gate passed、contract check passed，详见 `docs/audit/rust-anything-pilot.md`）；后续 `gate.py` 规则子集、`commands.py::parse_line`；开发产物在 tools/rust-anything，不进发布二进制。
 
 ## 3. "满血"核对流程（发布前）
