@@ -94,12 +94,20 @@ pub fn evaluate(line: &str, ctx: &GateContext, decider: Option<&dyn RiskDecider>
 }
 
 /// Re-check an earlier verdict against the current context; fast-path can be withdrawn.
+/// Escalation only: a deny is never relaxed, and the typed line can only make it stricter.
 pub fn ordered_verdict(earlier: &Decision, ctx: &GateContext) -> Decision {
+    if earlier.verdict != Verdict::Deny {
+        if let Some((verdict, reason)) = crate::rules::typed_line_verdict(&ctx.typed_line, ctx) {
+            if verdict == Verdict::Deny {
+                return Decision::deny(Layer::HardDeny, reason);
+            }
+        }
+    }
     if earlier.layer == Some(Layer::FastPath) {
         if !ctx.held_keys.is_empty() {
             return Decision::confirm(Layer::MustConfirm, "fast path withdrawn: keys held", None);
         }
-        if ctx.typed_line.contains('\n') || ctx.typed_line.contains('\r') {
+        if crate::rules::has_line_break(&ctx.typed_line) {
             return Decision::confirm(
                 Layer::MustConfirm,
                 "fast path withdrawn: typed line newline",
@@ -112,6 +120,18 @@ pub fn ordered_verdict(earlier: &Decision, ctx: &GateContext) -> Decision {
                 "fast path withdrawn: dangerous control name",
                 None,
             );
+        }
+        if let Some((Verdict::Confirm, reason)) =
+            crate::rules::typed_line_verdict(&ctx.typed_line, ctx)
+        {
+            return Decision::confirm(Layer::MustConfirm, reason, earlier.risk);
+        }
+    }
+    if earlier.verdict == Verdict::Allow {
+        if let Some((Verdict::Confirm, reason)) =
+            crate::rules::typed_line_verdict(&ctx.typed_line, ctx)
+        {
+            return Decision::confirm(Layer::MustConfirm, reason, earlier.risk);
         }
     }
     earlier.clone()

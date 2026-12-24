@@ -99,6 +99,10 @@ pub struct GateContext {
     pub target_label: Option<String>,
     pub dialog_text: Option<String>,
     pub focus_known: bool,
+    /// Bundle id of the app the line goes to, when known (Return-in-editor rules).
+    pub app: Option<String>,
+    /// The typed line exceeded `TYPED_LINE_CAP`; Return must ask (upstream line_check).
+    pub typed_overflow: bool,
 }
 
 impl Default for GateContext {
@@ -113,6 +117,8 @@ impl Default for GateContext {
             target_label: None,
             dialog_text: None,
             focus_known: true,
+            app: None,
+            typed_overflow: false,
         }
     }
 }
