@@ -12,6 +12,7 @@ goldendive 1.0 的目标是把三个项目的**所有功能能力满血包含**�
 
 | 文档 | 内容 |
 |---|---|
+| [AGENTS.md](AGENTS.md) | **编码 Agent 工作准则**（红线、范围、安全、许可、测试、PR、DoD） |
 | [docs/scope.md](docs/scope.md) | **v1.0 完整范围规格**：协议、安全、执行、语音/实时、看屏、planner、MCP、UI、工程、验收 KPI、明确不做清单 |
 | [docs/feature-inventory.md](docs/feature-inventory.md) | **三项目全量功能台账**：逐项映射到 1.0 / BYOK / 插件 / 1.1 / 不做，并标注验收点 |
 | [docs/acceptance.md](docs/acceptance.md) | 验收 KPI、测试矩阵、基准/回归门禁 |
