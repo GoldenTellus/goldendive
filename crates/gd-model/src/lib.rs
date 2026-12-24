@@ -1,2 +1,10 @@
-//! gd-model — Phase 0 skeleton. Implementation lands in later Phase 0/1 PRs.
+//! Model provider contracts: stream guard, failure classification, reasoning/speed and fake provider.
 #![forbid(unsafe_code)]
+
+pub mod failure;
+pub mod guard;
+pub mod provider;
+
+pub use failure::{classify_message, classify_status, FailureKind};
+pub use guard::{Delta, GuardEvent, StreamGuard};
+pub use provider::{FakeProvider, ProviderEvent, ReasoningLevel, Speed};
