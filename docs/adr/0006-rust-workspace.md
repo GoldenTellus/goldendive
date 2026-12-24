@@ -60,7 +60,8 @@
 ## 实施状态（2026-12-25）
 
 - Phase 0 已按上表顺序落地 19 个 `crates/gd-*` 骨架；`apps/desktop`、`native/macos-helper`、`scripts/` 尚未创建（`gd-desktop` 目前仅纯逻辑与占位）。Phase 0 摘要见 `docs/audit/phase0.md`。
-- 异步依赖现状：`tokio` 仅在 `crates/gd-core` 作为 **dev-dependency**，features 为 `macros` + `rt`；上文的 `sync`/`time` 以及多线程运行时、net/process/io-util/signal 尚未启用，为目标设计。直接依赖还有 `serde`、`serde_json`、`sha2`、`async-trait`；owner 许可/安全审批状态见 `docs/audit/user-actions.md`（仓库内尚未记录明确批准）。
+- 异步依赖现状（2026-12-25 更新）：workspace `tokio` 启用 `sync` + `time`；`gd-core`/`gd-agent` 作为正常依赖使用（`gd-core` dev 额外启用 `macros` + `rt`，`gd-agent` dev 同）；多线程运行时、net/process/io-util/signal 仍未启用，为目标设计。直接外部依赖为 `serde`、`serde_json`、`sha2`、`async-trait`、`tokio`；owner 许可/安全审批状态见 `docs/audit/user-actions.md`（仓库内尚未记录明确批准）。
+- 已落集成事实（2026-12-25）：`gd-core` 提供 LineParser→Action IR 适配器、act_together PlanGroup 运行时、until 条件测试；CI 三平台运行 workspace 单测（macOS 额外 fmt/clippy）。
 
 ## 后果
 - 正向：清晰的 DAG 与 Phase 0 交付；避免把绑定依赖带入发布；可无真机/无 key 测试。
