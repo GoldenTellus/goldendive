@@ -180,6 +180,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn until_conditions_propagate_and_match_outcomes() {
+        for (cond, outcome, expected_timeout) in [
+            (
+                Condition::AxContains("Saved".into()),
+                WaitOutcome::Matched,
+                false,
+            ),
+            (
+                Condition::AxAbsent("Spinner".into()),
+                WaitOutcome::TimedOut,
+                true,
+            ),
+            (Condition::ScreenChanged, WaitOutcome::Aborted, false),
+            (
+                Condition::Vision("dialog".into()),
+                WaitOutcome::Matched,
+                false,
+            ),
+        ] {
+            let exec = FakeExecutor::new();
+            exec.set_wait_outcome(outcome);
+            let mut p = plan(Mode::Background, vec![Step::new("s1", "wait")]);
+            p.until = Some(cond.clone());
+            p.timeout_ms = Some(250);
+            let out = Engine::run(&p, &exec).await.unwrap();
+            assert_eq!(out.timed_out, expected_timeout, "{cond:?}");
+            assert_eq!(exec.conditions(), vec![cond]);
+        }
+    }
+
+    #[tokio::test]
     async fn receipt_errors_from_dispatch_propagate() {
         let exec = FakeExecutor::new();
         exec.fail_next_dispatch("screen_locked");

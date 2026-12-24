@@ -57,12 +57,6 @@ fn every_schema_example_decodes_and_reencodes() {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        if event_type == EventType::LiveStop {
-            let payload = EventPayload::from_value(event_type, serde_json::json!({})).unwrap();
-            assert_eq!(payload.event_type(), EventType::LiveStop);
-            checked += 1;
-            continue;
-        }
         assert!(
             !examples.is_empty(),
             "{} ({def}) has no schema examples",

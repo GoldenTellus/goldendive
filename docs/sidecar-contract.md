@@ -2,7 +2,7 @@
 
 > 仅用于开发/测试/对等验证；**不进入 1.0 发布运行时**。关联 ADR-0007。
 >
-> **当前实现状态（Phase 0 初始）**：`crates/gd-ref`（`publish = false`，dev-only）+ `gd-ref-fake` 已实现 JSONL 握手/请求/应答/错误处理、`ping`、`echo`（debug-only）、`safety.check`（gd-safety 诊断，非上游 oracle）、`lines.parse` / `lines.feed`（gd-core 行 DSL，按 StarDive@4ac750f3 `commands.py`/`draw.py` 语义并与 fixture 对拍；非上游 oracle）、`stream.feed`（gd-model StreamGuard 诊断）、`cancel`（ack stub）、`shutdown`、EOF/非 UTF-8/错误版本/畸形 JSON/行过长处理。`socket`、`--socket`、`deadline_ms` 超时执行、事件流、其余 ops 尚未实现（调用会返回 `not_implemented`）。真实 Python/JS 参考 sidecar、fixtures、recorded/ref 后端待后续 PR。
+> **当前实现状态（Phase 0 初始）**：`crates/gd-ref`（`publish = false`，dev-only）+ `gd-ref-fake` 已实现 JSONL 握手/请求/应答/错误处理、`ping`、`echo`（debug-only）、`safety.check`（gd-safety 诊断，非上游 oracle）、`lines.parse` / `lines.feed`（gd-core 行 DSL，按 StarDive@4ac750f3 `commands.py`/`draw.py` 语义并与 80 例 fixture 对拍，含元素表/规范行重写/围栏/norm1000；非上游 oracle）、`stream.feed`（gd-model StreamGuard 诊断）、`grounding.parse`（gd-vision 诊断）、`cancel`（ack stub）、`shutdown`、EOF/非 UTF-8/错误版本/畸形 JSON/行过长处理。`socket`、`--socket`、`deadline_ms` 超时执行、事件流、其余 ops 尚未实现（调用会返回 `not_implemented`）。真实 Python/JS 参考 sidecar、fixtures、recorded/ref 后端待后续 PR。
 
 ## Transport
 
@@ -62,7 +62,7 @@
 | `lines.feed` | `chunks[]`（必填）, `width?`, `height?`, `space?`, `elements?` | `{events:[...],prose:[...],pending,count,in_fence,source}` | StarDive `commands.py::LineParser`（fixture 对拍） | **已实现（fixture 对拍）**（gd-core，不 flush；`pending` 返回未完成尾行；`space=norm1000` 需 width/height） |
 | `stream.feed` | `deltas[]`（每项 `{text,offset,attempt?}`） | `{events:[{kind,...}],emitted,next_offset,source}` | StarDive `brain/stream_guard.py`（fixture 对拍） | **初始子集**（gd-model StreamGuard，非上游 oracle） |
 | `action.normalize` | `step`, `note`, `lastAction` | `ActionResult` 5 态/route/evidence/hint | OpenSkydive `src/action-result.js` | 未实现（rust-anything 试点另行对拍） |
-| `grounding.parse` | `text`, `image{width,height}`, `convention` | `pairs[]` / `pixel points` | OpenSkydive `src/vision/grounding.js` | 未实现 |
+| `grounding.parse` | `text`（必填）, `image{width,height}`（必填）, `convention?`（pixels/norm1000/norm1000yx/norm1） | `{points:[{x,y}],pair,`yes`,convention,source}` | OpenSkydive `src/vision/grounding.js` | **初始子集**（gd-vision，非上游 oracle） |
 | `exec.observe/act/query/frame/hash/reset` | `{id,op,...}` | JSONL helper 风格响应/错误码 | OpenSkydive `test/native-fake.js` + `src/executor/native.js` | 未实现 |
 | `brain.turn`/`provider.stream` | messages/stream | 流式事件/工具调用 | StarDive `clients/scripts/fake_brain.py`、OpenSkydive `test/fake-brain.js` | 未实现 |
 

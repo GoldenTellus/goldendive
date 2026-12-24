@@ -1,3 +1,5 @@
+use crate::sse::SseEvent;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReasoningLevel {
     Off,
@@ -42,6 +44,23 @@ pub enum ProviderEvent {
     Delta(String),
     Done,
     Error(String),
+}
+
+/// Minimal mapping from a parsed SSE event to a provider stream event.
+///
+/// `data: [DONE]` maps to [`ProviderEvent::Done`]; `event: error` maps to
+/// [`ProviderEvent::Error`]; plain `message` events map to [`ProviderEvent::Delta`].
+pub fn provider_event_from_sse(event: &SseEvent) -> Option<ProviderEvent> {
+    if event.event == "error" {
+        return Some(ProviderEvent::Error(event.data.clone()));
+    }
+    if event.data.trim() == "[DONE]" {
+        return Some(ProviderEvent::Done);
+    }
+    if event.event == "message" {
+        return Some(ProviderEvent::Delta(event.data.clone()));
+    }
+    None
 }
 
 /// Scripted fake provider for engine/agent tests.

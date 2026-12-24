@@ -15,4 +15,6 @@ name = "gd_cli"
 path = "src/lib.rs"
 
 [dependencies]
+gd-config = { path = "../gd-config" }
+gd-platform = { path = "../gd-platform" }
 gd-protocol = { path = "../gd-protocol" }
