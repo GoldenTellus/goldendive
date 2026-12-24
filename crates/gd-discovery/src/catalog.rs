@@ -1,3 +1,5 @@
+pub const CATALOG_VERSION: u32 = 1;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionSpec {
     pub id: String,

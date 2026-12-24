@@ -1,4 +1,4 @@
-use gd_config::{Config, ConfigError, ProviderConfig};
+use gd_config::{Config, ConfigError, ProcessEnv, ProviderConfig, SecretEnv};
 use std::collections::HashMap;
 
 #[test]
@@ -94,4 +94,14 @@ fn resolves_keys_only_from_env_and_errors_clearly() {
         cfg.resolve_key("p", &HashMap::new()),
         Err(ConfigError::MissingKey(_))
     ));
+}
+
+#[test]
+fn process_env_reads_only_named_variable() {
+    let name = "GD_CONFIG_TEST_ENV_SECRET_98765";
+    assert!(ProcessEnv.get(name).is_none());
+    std::env::set_var(name, "value");
+    assert_eq!(ProcessEnv.get(name).as_deref(), Some("value"));
+    std::env::remove_var(name);
+    assert!(ProcessEnv.get(name).is_none());
 }

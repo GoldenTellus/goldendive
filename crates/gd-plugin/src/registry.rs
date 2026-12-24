@@ -20,6 +20,18 @@ impl PluginRegistry {
         self.manifests.push(manifest);
         Ok(self.manifests.last().expect("just pushed"))
     }
+    /// Load `<dir>/manifest.json` through the safe filesystem loader.
+    pub fn load_from_dir(&mut self, dir: &std::path::Path) -> Result<&Manifest, PluginError> {
+        let manifest = crate::loader::load_manifest_dir(dir)?;
+        if self.manifests.iter().any(|m| m.id == manifest.id) {
+            return Err(PluginError::Invalid(format!(
+                "plugin {} already loaded",
+                manifest.id
+            )));
+        }
+        self.manifests.push(manifest);
+        Ok(self.manifests.last().expect("just pushed"))
+    }
     pub fn manifests(&self) -> &[Manifest] {
         &self.manifests
     }

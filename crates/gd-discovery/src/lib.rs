@@ -3,4 +3,4 @@
 
 pub mod catalog;
 
-pub use catalog::{default_catalog, ActionCatalog, ActionSpec};
+pub use catalog::{default_catalog, ActionCatalog, ActionSpec, CATALOG_VERSION};
