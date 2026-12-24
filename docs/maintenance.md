@@ -8,8 +8,8 @@
 
 | 角色 | 职责 |
 |---|---|
-| **Owner（人类）** | 最终决策：scope 变更、安全/权限/协议规则变更、依赖/许可、冲突裁决、所有合并（merge）。 |
-| **Maintainer Agent（助手）** | 持续跟踪三上游更新；生成 triage 报告；评估适用性/冲突/许可；在授权范围内语义移植、补对等测试、更新文档、开同步 PR；维护账本与 provenance；**不自行 merge**。 |
+| **Owner（人类）** | 重大产品决策：scope 变更、安全/权限/协议规则变更、依赖/许可、冲突裁决；**已明确将 PR review 与合并授权给 Maintainer Agent**（助手审核无问题即可合并，无需逐 PR review）。 |
+| **Maintainer Agent（助手）** | 持续跟踪三上游更新；生成 triage 报告；评估适用性/冲突/许可；在授权范围内语义移植、补对等测试、更新文档、开同步 PR；维护账本与 provenance；**作为 delegated reviewer 自审（可派独立复核子 agent）且 CI 全绿后自行合并**。 |
 | **CI** | 强制门禁：fmt/clippy/单测/协议四端/安全回归/rust-anything/helper/E2E/UI/bench/audit/secret scan/Windows-Linux compile/签名公证。 |
 
 **核心原则**：goldendive 是一个**独立架构的下游集成产品**，不是三个上游的 fork 集合。三上游是持续的"能力来源"；每一次上游更新都必须被 **分析 → 裁决 → 语义移植/适配 → 验证 → PR → 记账**，不允许直接 `git merge` 或静默跳过。
@@ -80,7 +80,7 @@
    - 按 `.github/PULL_REQUEST_TEMPLATE.md` 填写；分支/commit 英文；PR 标题建议 `sync(<upstream>): <summary>`。
    - 必填：`Source: repo@sha`、原 PR/作者、License、mapped scope ID / feature-inventory ID、偏差、测试命令与结果、风险与回滚。
    - 更新 `docs/upstream-ledger.md`；涉及文档/scope/acceptance 的同步提交。
-   - 由 owner review；**agent 不 merge**。
+   - **由 agent 自审（可派独立复核子 agent）**：核对 scope/inventory/acceptance/安全/许可/测试/PR 模板与 CI 全绿后**自行 merge**；owner 不再逐 PR review（owner 已明确授权）。重大 scope/权限/许可/产品冲突仍可按 §5 请示 owner。
 8. **Record（记账）**
    - 合并后在 ledger 标记 `merged`，更新 last-synced 基线；记录 owner 决策、被拒绝/推迟项及原因。
    - 若修改了 scope/feature-inventory/acceptance/ADR，确认相互引用一致（ID 校验）。
@@ -108,7 +108,7 @@
 - 直接 `git merge`/复制上游品牌素材/支付图标/截图/营销文案。
 - 弱化安全、删除/跳过安全测试、绕开确认/证据链、静默扩大接管范围、引入远端遥测、提交 secrets。
 - 未经 owner 批准改许可证/派生声明/商业授权边界。
-- 自行 merge PR 或直接推 main（除纯文档勘误由 owner 明确授权外）。
+- 未完成自审、CI 未全绿或安全检查未通过就 merge/push main；跳过安全/测试/provenance。
 
 ## 6. 账本与追溯（Upstream Ledger）
 
@@ -165,5 +165,5 @@
 
 - owner 明确授权 maintainer agent 在长期维护任务中**可无限派发多个子 Agent** 协助完成任务（无需事先逐个请示，数量上限仅受运行时能力约束）。
 - 典型用法：三上游并行跟踪/triage（每上游/每 PR/每子系统一个或多个子 Agent）、并行影响评估、对等测试移植、安全与许可复核、文档/满血覆盖审计、性能回归分析。
-- 子 Agent 遵守同一套 scope/安全/许可/provenance/不直接 merge 规则；只读/实现边界与文件分区由主 Agent 分配；上游参考目录只读；不得自行合并或直接推 main。
+- 子 Agent 遵守同一套 scope/安全/许可/provenance 规则；只读/实现边界与文件分区由主 Agent 分配；上游参考目录只读；**子 Agent 不得自行合并或直接推 main**，合并由主 Agent 自审/复核后执行。
 - 主 Agent 负责汇总、核对证据（file:line/测试输出）、裁决冲突、更新 `docs/upstream-ledger.md`/`docs/audit/`、形成最终同步 PR；仍须遵守 §5 授权边界（安全/权限/协议/scope/依赖/许可等需 owner 确认）。

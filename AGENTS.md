@@ -76,8 +76,9 @@
 - 提交信息使用英文，格式建议：`feat(scope): ...` / `fix: ...` / `docs: ...` / `test: ...`；写明验证命令与结果。
 - 一个 PR 聚焦一件事；同步 PR 用 `.github/PULL_REQUEST_TEMPLATE.md` 完整填写。
 - 不要提交：secrets、`.env`、模型权重、构建产物、临时文件、个人路径、上游品牌资产。
-- 改变 scope/协议/安全/架构/依赖/许可的 PR 必须附对应文档更新与 owner 决策记录。
-- 不要在默认分支直接堆叠未评审的大改动；按任务开分支/PR。
+- 改变 scope/协议/安全/架构/依赖/许可的 PR 必须附对应文档更新与审查记录（自审/独立复核结论）；重大 scope/许可/产品冲突仍可升级 owner。
+- 按任务开分支/PR；**PR review 与合并已由 owner 授权给助手**：主 agent 自审（可派独立复核子 agent）确认无问题且 CI 全绿即可合并，无需 owner 逐 PR review；审查证据写入 PR/audit。
+- 自审必须核对：scope/inventory/acceptance、安全/隐私/许可/provenance、测试与 CI、PR 模板、无 secrets/品牌资产。
 
 ## 3. 改动对照表（改了什么 → 必须同步什么）
 
@@ -120,7 +121,7 @@
 - **子 Agent 必须遵守同等红线**：
   - `docs/scope.md` 范围、安全/隐私/许可/provenance、`AGENTS.md` 全部红线对子 Agent 同样生效；不得放宽或跳过。
   - 不得修改参考上游目录（`../Skypro`、`../OpenSkydive`、`../StarDive`）；只允许修改 goldendive 仓库。
-  - 不得自行 merge/直接推 main；实现类子 Agent 在独立分支/工作区与 owner 授权的 PR 流程内工作，或只读汇报。
+  - **子 Agent 不得自行 merge/直接推 main**；实现类子 Agent 在独立分支/工作区工作，由主 Agent 自审/复核后决定是否合并。
 - **切分与整合**：按 crate/子系统/上游/文件范围做互不重叠切分，避免并发写冲突；主 Agent 负责汇总、去重、冲突裁决、集成验证与最终 PR；子 Agent 的结论必须附 `file:line`/命令/测试证据，不能只凭摘要。
 - **记录**：重要审计/覆盖/同步结论写入 `docs/audit/` 或 `docs/upstream-ledger.md`；子 Agent 的发现视为待验证输入，由主 Agent 复核后落地。
 - **仍需 owner 决策的事项**（见 §2 与 `docs/maintenance.md` §5）：安全/权限/协议/scope/依赖/许可/冲突裁决等不因子 Agent 数量而绕过。
