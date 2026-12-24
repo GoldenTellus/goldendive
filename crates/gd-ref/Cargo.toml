@@ -13,6 +13,7 @@ path = "src/bin/gd-ref-fake.rs"
 
 [dependencies]
 gd-core = { path = "../gd-core" }
+gd-model = { path = "../gd-model" }
 gd-protocol = { path = "../gd-protocol" }
 gd-safety = { path = "../gd-safety" }
 serde.workspace = true

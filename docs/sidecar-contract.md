@@ -2,7 +2,7 @@
 
 > 仅用于开发/测试/对等验证；**不进入 1.0 发布运行时**。关联 ADR-0007。
 >
-> **当前实现状态（Phase 0 初始）**：`crates/gd-ref`（`publish = false`，dev-only）+ `gd-ref-fake` 已实现 JSONL 握手/请求/应答/错误处理、`ping`、`echo`（debug-only）、`safety.check`（gd-safety 诊断，非上游 oracle）、`lines.parse` / `lines.feed`（gd-core 行 DSL 初始子集，非上游 oracle）、`cancel`（ack stub）、`shutdown`、EOF/非 UTF-8/错误版本/畸形 JSON/行过长处理。`socket`、`--socket`、`deadline_ms` 超时执行、事件流、其余 ops 尚未实现（调用会返回 `not_implemented`）。真实 Python/JS 参考 sidecar、fixtures、recorded/ref 后端待后续 PR。
+> **当前实现状态（Phase 0 初始）**：`crates/gd-ref`（`publish = false`，dev-only）+ `gd-ref-fake` 已实现 JSONL 握手/请求/应答/错误处理、`ping`、`echo`（debug-only）、`safety.check`（gd-safety 诊断，非上游 oracle）、`lines.parse` / `lines.feed`（gd-core 行 DSL 初始子集，非上游 oracle）、`stream.feed`（gd-model StreamGuard 诊断）、`cancel`（ack stub）、`shutdown`、EOF/非 UTF-8/错误版本/畸形 JSON/行过长处理。`socket`、`--socket`、`deadline_ms` 超时执行、事件流、其余 ops 尚未实现（调用会返回 `not_implemented`）。真实 Python/JS 参考 sidecar、fixtures、recorded/ref 后端待后续 PR。
 
 ## Transport
 
@@ -60,7 +60,7 @@
 | `safety.rules` | `{}` | 规则/阈值/错误码摘要 | StarDive `safety/gate.py` | 未实现（`not_implemented`） |
 | `lines.parse` | `line`（必填）, `width?`, `height?`, `index?`, `elements?` | `{kind:"command",command:{verb,args,line,index}}` / `{kind:"rejected",rejected:{raw,reason,index}}` / `{kind:"none"}` | StarDive `commands.py::parse_line` | **初始子集**（gd-core，非上游 oracle） |
 | `lines.feed` | `chunks[]`（必填）, `width?`, `height?`, `elements?` | `{events:[...],prose:[...],pending,count,source}` | StarDive `commands.py::LineParser`（fixture 对拍） | **初始子集**（gd-core，不 flush；`pending` 返回未完成尾行） |
-| `stream.feed` | `deltas[]` | 去重/乱序/重启/分歧事件 | StarDive `brain/stream_guard.py`（fixture 对拍） | 未实现 |
+| `stream.feed` | `deltas[]`（每项 `{text,offset,attempt?}`） | `{events:[{kind,...}],emitted,next_offset,source}` | StarDive `brain/stream_guard.py`（fixture 对拍） | **初始子集**（gd-model StreamGuard，非上游 oracle） |
 | `action.normalize` | `step`, `note`, `lastAction` | `ActionResult` 5 态/route/evidence/hint | OpenSkydive `src/action-result.js` | 未实现（rust-anything 试点另行对拍） |
 | `grounding.parse` | `text`, `image{width,height}`, `convention` | `pairs[]` / `pixel points` | OpenSkydive `src/vision/grounding.js` | 未实现 |
 | `exec.observe/act/query/frame/hash/reset` | `{id,op,...}` | JSONL helper 风格响应/错误码 | OpenSkydive `test/native-fake.js` + `src/executor/native.js` | 未实现 |

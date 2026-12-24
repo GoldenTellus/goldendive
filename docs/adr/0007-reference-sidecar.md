@@ -20,7 +20,7 @@ goldendive 用 Rust 重写业务内核，但三个上游（Python/JS/Swift）是
 5. **参考来源**：本地 `GOLDENDIVE_REF_ROOT` 可只读导入 `../StarDive`/`../OpenSkydive`；CI 不 clone 上游，只跑 recorded fixtures + 仓库内 fake sidecar。
 6. **ops 范围**：`hello/ping/shutdown`；`safety.rules/safety.check`（StarDive gate 纯规则 + fake decider）；`lines.parse/feed`（commands.py）；`stream.feed`（StreamGuard）；`action.normalize`（OpenSkydive action-result.js）；`grounding.parse`；`exec.observe/act/query/frame/hash/reset`（native-fake）；`brain.turn/provider.stream`（fake_brain/ScriptBrain）；事件必须过 `goldendive.protocol.v1` schema。
 7. **Fake 分层**：测试可切换 `fake` / `ref` / `recorded` 三种后端（Phase 0 仅 fake；ref/recorded 待实现）；发布二进制不含 ref 代码；CI 用 fake + recorded fixtures。
-   - 当前 `gd-ref-fake` 实现协议握手/ping/echo(debug)/safety.check(诊断)/lines.parse+lines.feed(gd-core 初始子集，诊断)/cancel(stub)/shutdown；其余文档 ops 返回 `not_implemented`，它不是上游语义 oracle。
+   - 当前 `gd-ref-fake` 实现协议握手/ping/echo(debug)/safety.check(诊断)/lines.parse+lines.feed(gd-core 初始子集，诊断)/stream.feed(gd-model StreamGuard 诊断)/cancel(stub)/shutdown；其余文档 ops 返回 `not_implemented`，它不是上游语义 oracle。
 8. **Provenance**：fixtures 记录 `Source: repo@sha`、文件/作者、License；不盲拷大 fixture（先子集/生成脚本）。
 
 ## 后果

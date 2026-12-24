@@ -1,6 +1,7 @@
 //! gd-ref.v1 JSONL reference sidecar protocol (dev-only; see docs/adr/0007-reference-sidecar.md).
 #![forbid(unsafe_code)]
 
+pub mod ops;
 pub mod protocol;
 
 pub use protocol::{
