@@ -24,7 +24,7 @@ impl ToolError {
 
 /// Synchronous handler boundary for the shared HTTP/stdio dispatch.
 pub trait ToolHandler: Send + Sync {
-    fn call(&self, name: &str, args: &Value) -> Result<ToolResult, ToolError>;
+    fn call(&self, name: &str, _args: &Value) -> Result<ToolResult, ToolError>;
 }
 
 pub fn dispatch(handler: &dyn ToolHandler, name: &str, args: &Value) -> ToolResult {
@@ -57,7 +57,7 @@ mod tests {
 
     struct Echo;
     impl ToolHandler for Echo {
-        fn call(&self, name: &str, args: &Value) -> Result<ToolResult, ToolError> {
+        fn call(&self, name: &str, _args: &Value) -> Result<ToolResult, ToolError> {
             match name {
                 "status" => Ok(ToolResult {
                     content: String::new(),
