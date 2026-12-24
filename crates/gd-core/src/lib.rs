@@ -6,6 +6,7 @@ pub mod executor;
 pub mod fake;
 pub mod ir;
 pub mod lanes;
+pub mod line;
 
 pub use engine::{summarize_effect, Engine, PlanOutcome};
 pub use executor::{
@@ -18,3 +19,4 @@ pub use ir::{
     CoordSpace, FrameRef, PlanGroup, Receipt, Step, Target,
 };
 pub use lanes::{classify_step, lane_key, Desk, StepClass};
+pub use line::{parse_line, Command, Element, LineParser, ParsedLine, Rejected};
