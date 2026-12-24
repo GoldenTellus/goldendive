@@ -7,3 +7,10 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+gd-protocol = { path = "../gd-protocol" }
+serde.workspace = true
+serde_json.workspace = true
+async-trait = "0.1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
