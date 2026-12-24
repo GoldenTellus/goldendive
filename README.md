@@ -28,6 +28,8 @@ goldendive 1.0 的目标是把三个项目的**所有功能能力满血包含**�
 | [docs/maintenance.md](docs/maintenance.md) | **长期上游维护协议**：maintainer agent 如何跟踪三上游更新、triage、授权边界、移植、PR 与账本 |
 | [docs/sidecar-contract.md](docs/sidecar-contract.md) | gd-ref.v1 参考 sidecar 契约（dev-only） |
 | [docs/audit/phase0.md](docs/audit/phase0.md) | Phase 0 spike 结论与待 owner 执行清单 |
+| [docs/audit/progress.md](docs/audit/progress.md) | 会话内已合并进度与剩余缺口 |
+| [docs/audit/user-actions.md](docs/audit/user-actions.md) | **需要 owner 执行的真机/权限/BYOK/签名事项清单** |
 | [docs/upstream-ledger.md](docs/upstream-ledger.md) | 上游同步账本（基线冻结记录） |
 | [docs/audit/](docs/audit/) | 文档/上游能力回溯审计记录 |
 | [NOTICE.md](NOTICE.md) / [LICENSE](LICENSE) | 来源与许可边界（非商用；StarDive 新增部分 PolyForm Noncommercial，其余 MIT） |
