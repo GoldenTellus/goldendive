@@ -155,6 +155,7 @@ name = "gd-ref"
 version = "0.1.0"
 dependencies = [
  "gd-core",
+ "gd-model",
  "gd-protocol",
  "gd-safety",
  "serde",
