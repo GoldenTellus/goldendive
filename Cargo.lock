@@ -72,6 +72,8 @@ dependencies = [
  "gd-config",
  "gd-platform",
  "gd-protocol",
+ "gd-trace",
+ "serde_json",
 ]
 
 [[package]]

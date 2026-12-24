@@ -158,3 +158,45 @@ fn open_private_append(path: &Path) -> std::io::Result<File> {
     }
     Ok(file)
 }
+
+/// Read up to `limit` redacted events from the active `traces.jsonl` (newest rotation files
+/// are not merged; active first). Rejects symlinked files/dirs and malformed lines.
+pub fn read_redacted_events(dir: &Path, limit: usize) -> std::io::Result<Vec<TraceEvent>> {
+    match fs::symlink_metadata(dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e),
+        Ok(meta) if meta.file_type().is_symlink() || !meta.is_dir() => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "trace dir must be a real directory",
+            ))
+        }
+        Ok(_) => {}
+    }
+    let active = dir.join("traces.jsonl");
+    match fs::symlink_metadata(&active) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e),
+        Ok(meta) if meta.file_type().is_symlink() || !meta.is_file() => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "trace path must be a regular file",
+            ))
+        }
+        Ok(_) => {}
+    }
+    let text = fs::read_to_string(&active)?;
+    let mut events = Vec::new();
+    for line in text.lines() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let event: TraceEvent = serde_json::from_str(line)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        events.push(event.redacted());
+        if limit > 0 && events.len() >= limit {
+            break;
+        }
+    }
+    Ok(events)
+}

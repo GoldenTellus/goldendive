@@ -17,4 +17,6 @@ path = "src/lib.rs"
 [dependencies]
 gd-config = { path = "../gd-config" }
 gd-platform = { path = "../gd-platform" }
+gd-trace = { path = "../gd-trace" }
 gd-protocol = { path = "../gd-protocol" }
+serde_json.workspace = true
