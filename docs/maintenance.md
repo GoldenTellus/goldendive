@@ -151,3 +151,11 @@
 - 触发入口：定时 cron（待批准启用）/ owner 指令"同步上游" / 指定 PR/版本。
 - 需要配置：goldendive repo 写权限、上游只读访问、CI secrets（不放仓库）、定期 rebaseline。
 - 每次自动化运行必须留下 ledger 记录与 PR/报告链接，不得静默修改。
+
+
+## 11. 子 Agent 并发派发授权
+
+- owner 明确授权 maintainer agent 在长期维护任务中**可无限派发多个子 Agent** 协助完成任务（无需事先逐个请示，数量上限仅受运行时能力约束）。
+- 典型用法：三上游并行跟踪/triage（每上游/每 PR/每子系统一个或多个子 Agent）、并行影响评估、对等测试移植、安全与许可复核、文档/满血覆盖审计、性能回归分析。
+- 子 Agent 遵守同一套 scope/安全/许可/provenance/不直接 merge 规则；只读/实现边界与文件分区由主 Agent 分配；上游参考目录只读；不得自行合并或直接推 main。
+- 主 Agent 负责汇总、核对证据（file:line/测试输出）、裁决冲突、更新 `docs/upstream-ledger.md`/`docs/audit/`、形成最终同步 PR；仍须遵守 §5 授权边界（安全/权限/协议/scope/依赖/许可等需 owner 确认）。

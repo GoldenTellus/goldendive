@@ -113,7 +113,19 @@
 - [ ] 文档/README/ADR 同步；无 `goldentellus` 或旧错误口径
 - [ ] PR 模板完整填写；无 secrets/临时文件/品牌资产
 
-## 6. 遇到不确定时
+## 6. 子 Agent 并发派发（owner 明确授权）
+
+- **授权**：owner 明确授权 coding/maintainer agent 在完成任务时**可以无限派发多个子 Agent**（并行、只读或实现/审计/测试/评审），无需事先逐个请示、不受数量上限限制（实际并发以运行时能力为限）。
+- **适用场景**：大规模代码调研/功能盘点、三上游同步分析（按上游/子系统/PR 切分）、并行实现独立 crate/模块、文档审计/满血覆盖复核、测试与对等移植、安全/协议审查、性能基准与回归分析。
+- **子 Agent 必须遵守同等红线**：
+  - `docs/scope.md` 范围、安全/隐私/许可/provenance、`AGENTS.md` 全部红线对子 Agent 同样生效；不得放宽或跳过。
+  - 不得修改参考上游目录（`../Skypro`、`../OpenSkydive`、`../StarDive`）；只允许修改 goldendive 仓库。
+  - 不得自行 merge/直接推 main；实现类子 Agent 在独立分支/工作区与 owner 授权的 PR 流程内工作，或只读汇报。
+- **切分与整合**：按 crate/子系统/上游/文件范围做互不重叠切分，避免并发写冲突；主 Agent 负责汇总、去重、冲突裁决、集成验证与最终 PR；子 Agent 的结论必须附 `file:line`/命令/测试证据，不能只凭摘要。
+- **记录**：重要审计/覆盖/同步结论写入 `docs/audit/` 或 `docs/upstream-ledger.md`；子 Agent 的发现视为待验证输入，由主 Agent 复核后落地。
+- **仍需 owner 决策的事项**（见 §2 与 `docs/maintenance.md` §5）：安全/权限/协议/scope/依赖/许可/冲突裁决等不因子 Agent 数量而绕过。
+
+## 7. 遇到不确定时
 
 - 需求超出 scope → **停下来问 owner**，不要自行扩 scope。
 - 与三上游行为/许可冲突 → 记录冲突，按 `docs/scope.md` §2.1 裁决或升级 owner。
