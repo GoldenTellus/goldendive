@@ -1,5 +1,7 @@
 use gd_config::{Config, ConfigError, ProcessEnv, ProviderConfig, SecretEnv};
 use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 #[test]
 fn defaults_and_valid_config() {
@@ -104,4 +106,35 @@ fn process_env_reads_only_named_variable() {
     assert_eq!(ProcessEnv.get(name).as_deref(), Some("value"));
     std::env::remove_var(name);
     assert!(ProcessEnv.get(name).is_none());
+}
+
+static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
+
+#[test]
+fn from_file_validates_size_utf8_and_json() {
+    let id = NEXT_FILE.fetch_add(1, Ordering::SeqCst);
+    let path: PathBuf =
+        std::env::temp_dir().join(format!("gd-cfg-{}-{id}.json", std::process::id()));
+    std::fs::write(&path, r#"{"poll_ms":250}"#).unwrap();
+    assert_eq!(Config::from_file(&path).unwrap().poll_ms, 250);
+    std::fs::write(&path, vec![b' '; gd_config::MAX_CONFIG_BYTES + 1]).unwrap();
+    assert!(matches!(
+        Config::from_file(&path),
+        Err(ConfigError::Invalid(_))
+    ));
+    std::fs::write(&path, [0xff, 0xfe]).unwrap();
+    assert!(matches!(
+        Config::from_file(&path),
+        Err(ConfigError::Parse(_))
+    ));
+    std::fs::write(&path, "{bad").unwrap();
+    assert!(matches!(
+        Config::from_file(&path),
+        Err(ConfigError::Parse(_))
+    ));
+    std::fs::remove_file(&path).unwrap();
+    assert!(matches!(
+        Config::from_file(&path),
+        Err(ConfigError::Parse(_))
+    ));
 }

@@ -10,6 +10,7 @@ pub mod group;
 pub mod ir;
 pub mod lanes;
 pub mod line;
+pub mod receipt_wire;
 
 pub use action_result::{
     action_result, from_helper_reply, result_for_error, result_for_step, step_note,
@@ -31,3 +32,4 @@ pub use lanes::{classify_step, lane_key, Desk, StepClass};
 pub use line::{
     parse_line, Command, Element, ElementTable, LineParser, LineSpace, ParsedLine, Rejected,
 };
+pub use receipt_wire::{receipt_to_result, receipts_to_results, wire_effect};

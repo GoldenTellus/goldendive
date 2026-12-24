@@ -14,10 +14,7 @@ pub fn doctor_for(home: &Path, platform: PlatformKind) -> String {
     ];
     let config_path = paths.config_dir.join("config.json");
     if config_path.is_file() {
-        match std::fs::read_to_string(&config_path)
-            .map_err(|e| e.to_string())
-            .and_then(|text| Config::from_json(&text).map_err(|e| e.message().to_string()))
-        {
+        match Config::from_file(&config_path).map_err(|e| e.message().to_string()) {
             Ok(cfg) => {
                 lines.push(format!(
                     "ok: config parsed ({} provider(s))",
