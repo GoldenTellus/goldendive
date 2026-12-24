@@ -1,2 +1,6 @@
-//! gd-discovery — Phase 0 skeleton. Implementation lands in later Phase 0/1 PRs.
+//! Action discovery catalog (progressive: list apps -> search -> guide -> execute).
 #![forbid(unsafe_code)]
+
+pub mod catalog;
+
+pub use catalog::{default_catalog, ActionCatalog, ActionSpec};
