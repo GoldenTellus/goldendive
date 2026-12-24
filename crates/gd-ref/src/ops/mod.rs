@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 use crate::protocol::{RefError, Request};
 
 pub mod common;
+pub mod grounding;
 pub mod lines;
 pub mod stream;
 
@@ -46,14 +47,16 @@ pub fn handle(req: Request) -> Result<(Value, bool), RefError> {
         "lines.parse" => Ok((lines::parse(&req.args)?, false)),
         "lines.feed" => Ok((lines::feed(&req.args)?, false)),
         "stream.feed" => Ok((stream::feed(&req.args)?, false)),
+        "grounding.parse" => Ok((grounding::parse(&req.args)?, false)),
         "cancel" => {
             let target = req.args.get("target").cloned().unwrap_or(Value::Null);
             Ok((json!({"cancelled": target, "stub": true}), false))
         }
         "shutdown" => Ok((json!({"bye": true}), true)),
-        "safety.rules" | "action.normalize" | "grounding.parse" | "exec.observe" | "exec.act"
-        | "exec.query" | "exec.frame" | "exec.hash" | "exec.reset" | "brain.turn"
-        | "provider.stream" => Err(common::not_implemented(&req.op)),
+        "safety.rules" | "action.normalize" | "exec.observe" | "exec.act" | "exec.query"
+        | "exec.frame" | "exec.hash" | "exec.reset" | "brain.turn" | "provider.stream" => {
+            Err(common::not_implemented(&req.op))
+        }
         other => Err(err(
             "unsupported_op",
             format!("unsupported fake op: {other}"),

@@ -16,5 +16,6 @@ gd-core = { path = "../gd-core" }
 gd-model = { path = "../gd-model" }
 gd-protocol = { path = "../gd-protocol" }
 gd-safety = { path = "../gd-safety" }
+gd-vision = { path = "../gd-vision" }
 serde.workspace = true
 serde_json.workspace = true

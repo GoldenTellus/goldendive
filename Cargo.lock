@@ -158,6 +158,7 @@ dependencies = [
  "gd-model",
  "gd-protocol",
  "gd-safety",
+ "gd-vision",
  "serde",
  "serde_json",
 ]

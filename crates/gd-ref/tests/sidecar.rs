@@ -116,6 +116,32 @@ fn handshake_ping_safety_and_errors() {
 
     send(
         &mut stdin,
+        &json!({"v":"gd-ref.v1","id":46,"op":"grounding.parse","args":{
+            "text":"[250, 500]",
+            "image":{"width":1280,"height":800},
+            "convention":"norm1000"
+        }}),
+    );
+    let grounding = read_json(&mut reader);
+    assert_eq!(grounding["ok"], true);
+    assert_eq!(
+        grounding["result"]["points"][0],
+        json!({"x": 320.0, "y": 400.0})
+    );
+    assert_eq!(grounding["result"]["pair"], json!({"x": 320.0, "y": 400.0}));
+
+    send(
+        &mut stdin,
+        &json!({"v":"gd-ref.v1","id":47,"op":"grounding.parse","args":{
+            "text":"x=10,y=20","image":{"width":100,"height":50},"convention":"bogus"
+        }}),
+    );
+    let bad_grounding = read_json(&mut reader);
+    assert_eq!(bad_grounding["ok"], false);
+    assert_eq!(bad_grounding["error"]["code"], "bad_request");
+
+    send(
+        &mut stdin,
         &json!({"v":"gd-ref.v1","id":44,"op":"stream.feed","args":{"deltas":[
             {"text":"hel","offset":0},
             {"text":"hel","offset":0},
