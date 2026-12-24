@@ -157,6 +157,9 @@ version = "0.1.0"
 [[package]]
 name = "gd-vision"
 version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "gd-windows"
