@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 
 use crate::protocol::{RefError, Request};
 
+pub mod action;
 pub mod brain;
 pub mod common;
 pub mod exec;
@@ -59,6 +60,7 @@ pub fn handle_with_state(state: &mut State, req: Request) -> Result<(Value, bool
         "lines.feed" => Ok((lines::feed(&req.args)?, false)),
         "stream.feed" => Ok((stream::feed(&req.args)?, false)),
         "grounding.parse" => Ok((grounding::parse(&req.args)?, false)),
+        "action.normalize" => Ok((action::normalize(&req.args)?, false)),
         "exec.observe" => Ok((exec::observe(&mut state.exec, req.id, &req.args)?, false)),
         "exec.act" => Ok((exec::act(&mut state.exec, req.id, &req.args)?, false)),
         "exec.query" => Ok((exec::query(&mut state.exec, req.id, &req.args)?, false)),
@@ -72,7 +74,6 @@ pub fn handle_with_state(state: &mut State, req: Request) -> Result<(Value, bool
             Ok((json!({"cancelled": target, "stub": true}), false))
         }
         "shutdown" => Ok((json!({"bye": true}), true)),
-        "action.normalize" => Err(common::not_implemented(&req.op)),
         other => Err(err(
             "unsupported_op",
             format!("unsupported fake op: {other}"),
