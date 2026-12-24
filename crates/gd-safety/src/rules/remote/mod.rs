@@ -5,7 +5,7 @@ mod pipe;
 mod subst;
 mod target;
 
-use super::text::{find_word, is_line_break};
+use super::text::find_word;
 
 fn find_all_words(text: &str, word: &str) -> Vec<usize> {
     let mut out = Vec::new();
@@ -29,16 +29,8 @@ fn remote_line(line: &str) -> bool {
     all.sort_unstable();
     for fetch in all {
         let fetch_end = fetch + 4;
-        let mut from = fetch_end;
-        while let Some(rel) = line[from..].find('|') {
-            let pipe = from + rel;
-            if pipe::pipe_chain(line, fetch_end, pipe) {
-                return true;
-            }
-            from = pipe + 1;
-            if from >= line.len() {
-                break;
-            }
+        if pipe::pipes_deny(line, fetch_end) {
+            return true;
         }
         if pipe::process_sub_after(line, fetch_end) {
             return true;
@@ -51,16 +43,7 @@ fn remote_line(line: &str) -> bool {
 }
 
 pub fn remote_script_denies(text: &str) -> bool {
-    let low = text.to_lowercase();
-    // Split on any line break so prose/table lines do not join a pipe.
-    let mut start = 0;
-    for (idx, ch) in low.char_indices() {
-        if is_line_break(ch) {
-            if remote_line(&low[start..idx]) {
-                return true;
-            }
-            start = idx + ch.len_utf8();
-        }
-    }
-    remote_line(&low[start..])
+    // A fetch and its pipe must share a line, but the target after the pipe
+    // may follow a line break (`curl x |\nsh`), as upstream DENY_TEXT reads it.
+    remote_line(&text.to_lowercase())
 }

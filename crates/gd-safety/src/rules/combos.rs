@@ -142,12 +142,14 @@ pub fn must_confirm(line: &str, ctx: &GateContext) -> Option<&'static str> {
         }
     }
     if n.starts_with("type ") {
-        if line.contains("\\n") || line.contains("\\r") {
-            return Some("multiline text presses Return");
+        // Keep the parent raw-line check: a newline anywhere on the raw line
+        // (including outside the quoted payload), or an escaped \n/\r, asks.
+        if has_line_break(line) || line.contains("\\n") || line.contains("\\r") {
+            return Some("multiline input is stored for typed_line check");
         }
         if let Some(text) = extract_type_text(line) {
             if has_line_break(&text) {
-                return Some("multiline text presses Return");
+                return Some("multiline input is stored for typed_line check");
             }
         }
     }

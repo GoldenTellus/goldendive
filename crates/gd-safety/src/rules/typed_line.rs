@@ -3,7 +3,6 @@
 use super::agent::starts_freefall_agent;
 use super::ansi_c::ansi_c_spells_command;
 use super::floor::floor_confirms;
-use super::posix;
 use super::text::has_line_break;
 use super::windows;
 use crate::types::{GateContext, Platform, Verdict};
@@ -16,9 +15,10 @@ pub fn typed_line_verdict(typed_line: &str, ctx: &GateContext) -> Option<(Verdic
     if typed_line.trim().is_empty() && !ctx.typed_overflow {
         return None;
     }
-    let shell_deny = posix::denies(typed_line)
-        || (ctx.platform == Platform::Windows && windows::windows_deny(typed_line));
-    if shell_deny {
+    // All Layer-1 checks also apply to the accumulated typed line (parent
+    // behavior): shell/Windows deny, disabled safety checks, agent checks off
+    // and the all-platform PowerShell obfuscation patterns.
+    if super::hard_deny(typed_line, ctx.platform).is_some() {
         return Some((Verdict::Deny, "typed line contains hard-denied content"));
     }
     match starts_freefall_agent(typed_line) {

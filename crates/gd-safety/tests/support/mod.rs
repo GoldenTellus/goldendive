@@ -1,5 +1,7 @@
 //! Shared helpers for the StarDive parity integration test.
 
+pub mod rank;
+
 use gd_safety::types::{
     DeciderOutcome, Decision, FieldInfo, GateContext, Layer, Platform, RiskDecider, Verdict,
 };
@@ -75,7 +77,41 @@ pub fn layer_of(value: &Value) -> Option<Layer> {
     }
 }
 
+fn reason_class_needle(class: &str) -> &'static str {
+    match class {
+        "dangerous_shell_text" => "dangerous shell text",
+        "agent_checks_off" => "starts another desktop agent with its checks off",
+        "agent_confirm" => "starts another desktop agent",
+        "quits_or_closes" => "quit/close shortcut",
+        "delete_combo" => "delete shortcut",
+        "send_combo" => "send shortcut",
+        "system_combo" => "system shortcut",
+        "held_keys" => "keys are held",
+        "multiline_text" => "multiline",
+        "escaped_command" => "escape codes",
+        "defender_ask" => "Microsoft Defender",
+        "return_may_send" => "Return may send",
+        "floor_risky_target" => "dangerous control name",
+        "risk_below_threshold" => "below threshold",
+        "fast_path_allow" => "fast path",
+        "fast_path_withdrawn_held" | "fast_path_withdrawn_floor" => "fast path withdrawn",
+        "typed_line_hard_deny" => "typed line",
+        "typed_line_agent_confirm" => "starts another desktop agent",
+        "typed_line_newline" => "newline",
+        "typed_line_overflow" => "4000",
+        "typed_line_defender_ask" => "Microsoft Defender",
+        other => panic!("unknown reason_class {other:?}"),
+    }
+}
+
 pub fn assert_reason(actual: &str, expected: &Value) {
+    if let Some(class) = expected.get("reason_class").and_then(Value::as_str) {
+        let needle = reason_class_needle(class);
+        assert!(
+            actual.contains(needle),
+            "reason {actual:?} for class {class:?} should contain {needle:?}"
+        );
+    }
     if let Some(needle) = expected.get("reason_contains").and_then(Value::as_str) {
         assert!(
             actual.contains(needle),
@@ -86,8 +122,14 @@ pub fn assert_reason(actual: &str, expected: &Value) {
 
 pub fn assert_decision(actual: &Decision, expected: &Value) {
     assert_eq!(actual.verdict, verdict_of(&expected["verdict"]).unwrap());
-    if let Some(layer) = layer_of(&expected["layer"]) {
-        assert_eq!(actual.layer, Some(layer));
+    match expected.get("layer") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(name)) => {
+            let want = layer_of(&Value::String(name.clone()))
+                .unwrap_or_else(|| panic!("unknown expected layer {name}"));
+            assert_eq!(actual.layer, Some(want), "layer mismatch");
+        }
+        Some(other) => panic!("invalid expected layer {other}"),
     }
     assert_reason(&actual.reason, expected);
 }

@@ -6,10 +6,60 @@ pub fn reader_norm(text: &str) -> String {
         if is_invisible(ch) {
             continue;
         }
+        if let Some(extra) = fold_compatibility(ch) {
+            out.push_str(extra);
+            continue;
+        }
+        if let Some(ascii) = fold_math_alphanumeric(ch) {
+            out.push(ascii.to_ascii_lowercase());
+            continue;
+        }
         let ch = fold_fullwidth(ch);
         out.extend(ch.to_lowercase());
     }
     out
+}
+
+/// NFKC-ish case folding for letters the Unicode compatibility tables change:
+/// German sharp s (`Paßwort` -> `password`) and common ligatures.
+fn fold_compatibility(c: char) -> Option<&'static str> {
+    match c {
+        'ß' | 'ẞ' => Some("ss"),
+        'ﬀ' => Some("ff"),
+        'ﬁ' => Some("fi"),
+        'ﬂ' => Some("fl"),
+        'ﬃ' => Some("ffi"),
+        'ﬄ' => Some("ffl"),
+        'ﬅ' | 'ﬆ' => Some("st"),
+        _ => None,
+    }
+}
+
+/// Mathematical Alphanumeric Symbols (U+1D400..U+1D7FF) folded to ASCII.
+fn fold_math_alphanumeric(c: char) -> Option<char> {
+    let cp = c as u32;
+    for start in [0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6] {
+        if (start..start + 10).contains(&cp) {
+            return char::from_u32('0' as u32 + (cp - start));
+        }
+    }
+    for start in [
+        0x1D400, 0x1D434, 0x1D468, 0x1D49C, 0x1D4D0, 0x1D504, 0x1D538, 0x1D56C, 0x1D5A0, 0x1D5D4,
+        0x1D608, 0x1D63C, 0x1D670,
+    ] {
+        if (start..start + 26).contains(&cp) {
+            return char::from_u32('A' as u32 + (cp - start));
+        }
+    }
+    for start in [
+        0x1D41A, 0x1D44E, 0x1D482, 0x1D4B6, 0x1D4EA, 0x1D51E, 0x1D552, 0x1D586, 0x1D5BA, 0x1D5EE,
+        0x1D622, 0x1D656, 0x1D68A,
+    ] {
+        if (start..start + 26).contains(&cp) {
+            return char::from_u32('a' as u32 + (cp - start));
+        }
+    }
+    None
 }
 
 pub fn fold_fullwidth(c: char) -> char {

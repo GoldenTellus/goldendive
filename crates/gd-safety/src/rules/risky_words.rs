@@ -13,7 +13,8 @@ const RISKY_EN: &[&str] = &[
     "purchase", "purchases", "purchasing", "pay", "pays", "paying", "payment", "payments",
     "checkout", "transfer", "transfers", "transferring", "wire", "wires", "password", "passwords",
     "passcode", "passcodes", "passphrase", "passphrases", "credential", "credentials", "unsubscribe", "unsubscribes",
-    "unsubscribing", "login", "logins", "resend", "resends", "resending",
+    "unsubscribing", "login", "logins", "logout", "logouts", "resend", "resends", "resending",
+    "terminate", "terminates", "terminating",
 ];
 
 #[rustfmt::skip]
@@ -36,7 +37,7 @@ const RISKY_I18N_WORDS: &[&str] = &[
 
 #[rustfmt::skip]
 const RISKY_PLAIN: &[&str] = &[
-    "发送", "删除", "购买", "付款", "支付", "发布", "转账", "提交",
+    "退出", "发送", "删除", "购买", "付款", "支付", "发布", "转账", "提交",
     "登录", "登入", "密码", "退订", "取消订阅", "下单", "移除", "清空回收站",
     "清空废纸篓", "结算", "结账", "充值", "提现", "汇款", "打款", "扣款",
     "续费", "银行卡", "卡号", "安全码", "发送", "刪除", "購買", "發布",
@@ -144,10 +145,14 @@ pub(crate) fn match_risky(t: &str) -> bool {
     }
     for i in 0..toks.len() {
         let t0 = toks[i];
-        if matches!(t0, "sign" | "signs" | "signing") && toks.get(i + 1) == Some(&"in") {
+        if matches!(t0, "sign" | "signs" | "signing")
+            && toks.get(i + 1).is_some_and(|w| matches!(*w, "in" | "out"))
+        {
             return true;
         }
-        if matches!(t0, "log" | "logs" | "logging") && toks.get(i + 1) == Some(&"in") {
+        if matches!(t0, "log" | "logs" | "logging")
+            && toks.get(i + 1).is_some_and(|w| matches!(*w, "in" | "out"))
+        {
             return true;
         }
         if matches!(t0, "signin" | "signins") {

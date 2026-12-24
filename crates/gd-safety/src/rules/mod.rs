@@ -82,4 +82,6 @@ pub fn hard_deny(line: &str, platform: Platform) -> Option<&'static str> {
 }
 
 #[cfg(test)]
+mod regressions;
+#[cfg(test)]
 mod tests;

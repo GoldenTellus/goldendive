@@ -77,6 +77,9 @@ fn source_stdin(toks: &[String]) -> bool {
 
 pub(super) fn target_is_shell(segment: &str, fetch_has_arg: bool) -> bool {
     let trimmed = segment.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, '(' | '{'));
+    if matches!(trimmed.chars().next(), Some('|' | '&' | ';' | '#')) {
+        return false;
+    }
     let low = trimmed.to_ascii_lowercase();
     if low.starts_with("$shell") || low.starts_with("${shell}") {
         return true;

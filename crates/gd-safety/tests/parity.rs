@@ -10,6 +10,7 @@ use gd_safety::rules::fast_path_decision;
 use gd_safety::types::{DeciderOutcome, GateContext, Layer, Verdict};
 use gd_safety::{fast_name_ok, hard_deny, must_confirm, FastPathInput};
 use serde_json::Value;
+use support::rank::{expected_rank, upstream_rank};
 use support::{
     assert_decision, assert_reason, context_of, earlier_decision, fixture, verdict_of, Fixed,
 };
@@ -35,13 +36,15 @@ fn fixture_metadata_matches_upstream_baseline() {
     ids.sort_unstable();
     ids.dedup();
     assert_eq!(ids.len(), cases.len(), "case ids must be unique");
-    assert!(
-        cases
-            .iter()
-            .filter(|c| c["stricter_than_upstream"].is_boolean())
-            .count()
-            >= 3
-    );
+    let mut stricter = 0;
+    for case in cases {
+        match case.get("stricter_than_upstream") {
+            None => {}
+            Some(Value::Bool(true)) => stricter += 1,
+            Some(other) => panic!("stricter_than_upstream must be true when present: {other}"),
+        }
+    }
+    assert_eq!(stricter, 4, "only deliberate stricter cases may be marked");
 }
 
 #[test]
@@ -128,26 +131,47 @@ fn bounds_fail_closed_without_fixture_bloat() {
 }
 
 #[test]
-fn upstream_stricter_flag_cases_are_deliberate() {
+fn stricter_than_upstream_flags_are_real() {
     let doc = fixture();
     for case in doc["cases"].as_array().unwrap() {
-        if case.get("stricter_than_upstream").and_then(Value::as_bool) != Some(true) {
-            continue;
-        }
-        let result = case["upstream"].get("result").unwrap_or(&Value::Null);
-        let is_stricter = match case["api"].as_str().unwrap_or("") {
-            "must_confirm" => result.is_null() || result["action"] != "confirm",
-            "typed_line_verdict" => {
-                result.is_null()
-                    || result["action"].as_str() != case["expected"]["verdict"].as_str()
-            }
-            "ordered_verdict" => true,
-            _ => false,
+        let id = case["id"].as_str().unwrap_or("<unknown>");
+        let flagged = match case.get("stricter_than_upstream") {
+            None => false,
+            Some(Value::Bool(value)) => *value,
+            Some(other) => panic!("{id}: stricter_than_upstream must be a bool, got {other}"),
         };
-        assert!(
-            is_stricter,
-            "case {} is not actually stricter than upstream: {result}",
-            case["id"]
-        );
+        match case["api"].as_str().unwrap_or("") {
+            "fast_name_ok" => {
+                assert_eq!(
+                    case["expected"]["value"], case["upstream"]["result"],
+                    "{id}"
+                );
+                assert!(!flagged, "{id}: fast_name_ok is not on the verdict scale");
+            }
+            "fast_path_decision" => {
+                assert_eq!(case["expected"]["fast"], case["upstream"]["result"], "{id}");
+                assert!(
+                    !flagged,
+                    "{id}: fast_path_decision is not on the verdict scale"
+                );
+            }
+            _ => match (expected_rank(case), upstream_rank(case)) {
+                (Some(expected), Some(upstream)) => {
+                    assert!(
+                        expected >= upstream,
+                        "{id}: Rust must be stricter than or equal to upstream ({expected} < {upstream})"
+                    );
+                    assert_eq!(
+                        flagged,
+                        expected > upstream,
+                        "{id}: stricter_than_upstream flag does not match strictness"
+                    );
+                }
+                _ => assert!(
+                    !flagged,
+                    "{id}: flagged stricter without a comparable upstream result"
+                ),
+            },
+        }
     }
 }

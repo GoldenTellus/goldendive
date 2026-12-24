@@ -87,6 +87,11 @@ pub fn fast_path_decision(input: FastPathInput<'_>) -> Option<Decision> {
     if !is_press && !is_type {
         return None;
     }
+    // The whole raw line must be one plain line: no line break, Tab, backslash,
+    // control or format character (scope B-02; parent rejected raw \n/\t/\\).
+    if !plain_line(input.line) || input.line.contains('\\') {
+        return None;
+    }
     if input.ctx.readonly || !input.ctx.held_keys.is_empty() || !input.ctx.focus_known {
         return None;
     }
@@ -95,7 +100,7 @@ pub fn fast_path_decision(input: FastPathInput<'_>) -> Option<Decision> {
     }
     if is_type {
         let text = extract_type_text(input.line)?;
-        if !plain_line(&text) || input.line.contains('\\') || input.line.contains('\t') {
+        if !plain_line(&text) {
             return None;
         }
     }
