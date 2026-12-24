@@ -1,6 +1,6 @@
 # goldendive 1.0 功能总台账（Feature Inventory）
 
-> 状态：**v1.0-scope-2** · 与 [scope.md](scope.md) 配套。
+> 状态：**v1.0-scope-3** · 与 [scope.md](scope.md) 配套。
 > 目的：把 Skypro / OpenSkydive / StarDive 的**全部功能能力**逐项登记，明确 1.0 归属，避免 v1.0 完成后才发现遗漏。
 
 ## 状态图例
@@ -50,7 +50,7 @@
 | SKY-20 | 独立 Skypro App / Tester App 产品形态、营销文档、旧 SkyDriver 兼容路径 | **Excluded** | N-08 | Tester 能力并入诊断页自检 |
 | SKY-21 | 蓝牙/绘图板/手势/consumer 多媒体 HID 键 | **Excluded**（能力边界） | N-12/C-08 | 仅 ANSI/keypad 鼠标键/滚轮/修饰键 |
 | SKY-22 | 非标准路径 IME 旁路 | **Known limitation** | C-08 | 记录限制；不阻塞 1.0 |
-| SKY-23 | 接管范围与授权：默认仅接管自身进程（PID+start+代码签名）；其余合成事件放行；系统级 opt-in；relay 前硬拒绝密码/安全输入/高风险/锁屏/未确认动作；启用审计 | **Core（新写）** | C-08 | 白名单正反例/默认关闭/opt-in/审计断言 |
+| SKY-23 | 接管范围与授权：默认仅接管自身进程（PID+start+SecCode/TeamID）；禁用上游全量 f41>0 与 f41==0&&f87==0 默认 relay；事件形状白名单（无 f40/51/91/92、非 IME/SystemDefined/离线）；鼠标/滚轮也检查定向字段；系统级 opt-in；relay 前硬拒绝；默认关闭+审计；bridge 请求鉴权；自身 listen-only tap 注册；可见性 fallback/degraded.visibility | **Core（新写）** | C-08 | T1–T8/白名单正反例/默认关闭/opt-in/审计 |
 | SKY-24 | macOS 14/15/26 兼容策略：`slsCaptureOpts` 14=0x4、15/26+=0x5；SystemDefined 从 Annotated 排除并在 Session 归一；启动日志策略摘要 | **Core（新写/兼容层）** | C-08/D-07 | 三版本镜像 + 音量/亮度键回归 |
 | SKY-25 | TCC/进程归属：SR/AX 由签名 app/helper 持 responsible process；bridge/驱动不持 TCC；实时引擎随常驻服务；关窗仍保护；SR 重启、AX 热生效；双条件清理；撤销即时 disarm | **Core（新写）** | C-08 | 关窗仍保护/撤销 disarm/不误清测试 |
 | SKY-26 | 失败安全红线"宁可不开，绝不错杀"：离线不吞、半残 tap 回滚、不误杀音量/亮度/IME、不删独立 Karabiner、TCC 双保护 | **Core（验收不变量）** | C-08 | 安全红线测试 |
@@ -93,7 +93,7 @@
 | OS-29 | STT：Apple/Doubao/本地 Qwen3-ASR/SenseVoice/Whisper/X-ASR/Parakeet；Silero VAD/early/intent/rewrite/fallback | **Core**（统一进 E-02；Mars 排除） | E-02 | 语音测试 |
 | OS-30 | TTS：Gemini/Doubao TTS、live voice；原"永不用系统声" | **Core（裁决调整）** | E-03 | 云端/live 为主，本机 AVSpeech/系统 TTS 兜底 |
 | OS-31 | 实时：Gemini Live/Doubao Seed-Realtime/Mars-Live/live video | **Core**（统一 live；Mars 排除） | E-05 | live fake 测试 |
-| OS-32 | macOS App UI：HUD、菜单栏、**Settings 14 面板**、**Onboarding 6 页**、拖拽 helper、任务板、输出卡、光标 companion、point overlay、What's New、URL scheme、离线日志、更新器、登录项/Dock、Connected Agents 预设 | **Core（新 UI 重做）** | H-02 | 行为/截图测试；Account/Purchase 删除；Support 本地化 |
+| OS-32 | macOS App UI：HUD、菜单栏、**Settings 14 面板**、**Onboarding 7 页**（含披露/接收方/驱动扩展）、拖拽 helper、任务板、输出卡、光标 companion、point overlay、What's New、URL scheme、离线日志、更新器、登录项/Dock、Connected Agents 预设 | **Core（新 UI 重做）** | H-02 | 行为/截图测试；Account/Purchase 删除；Support 本地化 |
 | OS-33 | macOS helper 安全缺口：请求级 token、helper 侧 high-risk/密码拒绝、secure 字段遮盖、新增错误码 | **Core（新写）** | B-06/C-01 | 安全测试 |
 | OS-34 | macOS helper 多屏/全屏/区域抓屏 + display/scale/旋转/镜像分组/离屏 Space + 镜像/display graph 接口 | **Core（新写）** | C-01/D-01 | 多屏测试 |
 | OS-35 | Windows helper + WinUI App 全产品线 | **1.1** | N-01 | 源码/CI/协议测试保留 |
@@ -209,6 +209,9 @@
 | X-30 | CI 必需 job（fmt/clippy/单测/协议/安全/rust-anything/helper/E2E/UI/bench/audit/secret scan/Windows-Linux compile/签名公证） | **Core（工程）** | I-09 | CI 配置审查 |
 | X-31 | ADR-0001..0004 定稿（Tauri 窗口、实时运行时、同步 PR、插件 SDK） | **Core（工程）** | I-08 | ADR owner/里程碑 |
 | X-34 | E-07 语音前端/协议测试、X-31 ADR、X-32 映射表入 docs/audit/、SKY-14 更新器 6 线程 Range/重定向白名单 | **Core（工程）** | E-07/I-02/I-05 | 测试/文档核对 |
+| X-35 | 统一 Action IR（ActionPlan/Step/Receipt，ADR-0005）：命名空间/坐标/快照/5 态/错误码/line 与 step 适配/IR 可选协议字段 | **Core** | A-01/A-04/C-06/F-03 | 黄金样例/roundtrip/过期测试 |
+| X-36 | gd-ref.v1 参考 sidecar（ADR-0007/sidecar-contract.md）：握手/请求/应答/事件/cancel/shutdown/超时/安全；fake/ref/recorded；CI 不连上游 | **Core（工程）** | I-02/ADR-0007 | sidecar 帧/错误/权限测试 |
+| X-37 | ADR-0005..0007（Action IR/workspace+async/error/gd-ref）与 Phase 0 spike 记录 | **Core（工程）** | I-08 | ADR/审计文档核对 |
 | X-32 | 上游工具/测试映射与对等子集清单（6+11→16；207 test files/10 e2e；4,166 用例子集） | **Core（工程）** | I-02/A-04 | 映射表入 `docs/audit/` |
 | X-33 | Context Hub（OpenSkydive 未实现提案） | **1.1** | OS-45 | 保留评估，不纳入 1.0 |
 

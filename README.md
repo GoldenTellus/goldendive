@@ -6,7 +6,7 @@ goldendive 1.0 的目标是把三个项目的**所有功能能力满血包含**�
 
 ## 当前状态
 
-**规划阶段（v1.0 规格已冻结，尚未开始实现）**。
+**Phase 0（规格已冻结，正在做 spike / ADR / Rust 骨架）**。
 
 ## 文档
 
@@ -17,8 +17,17 @@ goldendive 1.0 的目标是把三个项目的**所有功能能力满血包含**�
 | [docs/feature-inventory.md](docs/feature-inventory.md) | **三项目全量功能台账**：逐项映射到 1.0 / BYOK / 插件 / 1.1 / 不做，并标注验收点 |
 | [docs/acceptance.md](docs/acceptance.md) | 验收 KPI、测试矩阵、基准/回归门禁 |
 | [docs/adr/0000-architecture.md](docs/adr/0000-architecture.md) | 架构决策：Rust 内核、原生胶水、Tauri 2 + React + Glisse、单一安全真理源、三上游模型 |
+| [docs/adr/0001-windows-ui.md](docs/adr/0001-windows-ui.md) | 窗口/Overlay 与 UI 行为规格 |
+| [docs/adr/0002-live-runtime.md](docs/adr/0002-live-runtime.md) | 实时语音/Skydive 运行时 |
+| [docs/adr/0003-upstream-sync-provenance.md](docs/adr/0003-upstream-sync-provenance.md) | 上游同步 PR / provenance |
+| [docs/adr/0004-plugin-sdk.md](docs/adr/0004-plugin-sdk.md) | 插件 SDK / manifest |
+| [docs/adr/0005-action-ir.md](docs/adr/0005-action-ir.md) | 统一动作 IR |
+| [docs/adr/0006-rust-workspace.md](docs/adr/0006-rust-workspace.md) | Rust workspace / async / 错误模型 |
+| [docs/adr/0007-reference-sidecar.md](docs/adr/0007-reference-sidecar.md) | gd-ref 参考 sidecar |
 | [docs/upstreams.md](docs/upstreams.md) | 上游基线冻结、同步流程 |
 | [docs/maintenance.md](docs/maintenance.md) | **长期上游维护协议**：maintainer agent 如何跟踪三上游更新、triage、授权边界、移植、PR 与账本 |
+| [docs/sidecar-contract.md](docs/sidecar-contract.md) | gd-ref.v1 参考 sidecar 契约（dev-only） |
+| [docs/audit/phase0.md](docs/audit/phase0.md) | Phase 0 spike 结论与待 owner 执行清单 |
 | [docs/upstream-ledger.md](docs/upstream-ledger.md) | 上游同步账本（基线冻结记录） |
 | [docs/audit/](docs/audit/) | 文档/上游能力回溯审计记录 |
 | [NOTICE.md](NOTICE.md) / [LICENSE](LICENSE) | 来源与许可边界（非商用；StarDive 新增部分 PolyForm Noncommercial，其余 MIT） |

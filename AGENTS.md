@@ -5,8 +5,8 @@
 
 ## 0. 当前阶段（先看这里）
 
-- 文档基线：`v1.0-scope-2`（含二轮审计修订）。**实现尚未开始。**
-- 下一步：Phase 0 的 7 个 spike + ADR-0001..0004 定稿（见 `docs/scope.md` §6 / I-08）。
+- 文档基线：`v1.0-scope-3`（含 Phase 0 spike 修订）。**实现已进入 Phase 0。**
+- 下一步：Phase 0 的 7 个 spike / ADR-0001..0007 定稿与 Rust 骨架（见 `docs/scope.md` §6 / I-08、docs/adr/、docs/audit/phase0.md）。
 - 在 Phase 0 结论出来前，不要大规模写 UI/实时/反检测实现代码；可以做接口骨架、fixture、协议类型与测试。
 
 ## 1. 开工前必读（按顺序）
