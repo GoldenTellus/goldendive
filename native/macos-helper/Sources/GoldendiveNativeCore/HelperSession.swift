@@ -14,19 +14,20 @@ public enum SessionOutcome {
 
 /// Protocol dispatcher for the macOS native helper scaffold.
 ///
-/// Truthfulness rule: operations that would need OS authority (AX tree, screen
-/// capture, input injection, hashing) return `unimplemented` and never touch OS
-/// input or pretend success. Only `ping`/`health` (read-only TCC preflight),
-/// `reset`, and `shutdown`/`bye` are implemented.
+/// Truthfulness rule: operations that would need OS authority (screen capture,
+/// input injection, hashing, AX actions) return `unimplemented` and never touch
+/// OS input or pretend success. Implemented: `ping`/`health` (read-only TCC
+/// preflight), read-only `ax`, `reset`, and `shutdown`/`bye`.
 public struct HelperSession {
     public let pid: Int
     public let version: String
     public let auth: HelperAuth
     private let permissions: PermissionProbing
+    private var axService: AXQueryService
     private var state: HelperState
 
     private static let knownUnimplementedOps: Set<String> = [
-        "ax", "frame", "act", "query", "hash",
+        "frame", "act", "query", "hash",
         "pid", "quit", "windows", "window", "element", "click", "drag", "scroll",
         "type", "typetarget", "key", "screenshot", "fullscreen", "region", "displays",
         "display_frame", "mirror_status"
@@ -37,12 +38,14 @@ public struct HelperSession {
         version: String = helperVersion,
         auth: HelperAuth,
         permissions: PermissionProbing = SystemPermissionProbe(),
+        axService: AXQueryService = AXQueryService(),
         state: HelperState = HelperState()
     ) {
         self.pid = pid
         self.version = version
         self.auth = auth
         self.permissions = permissions
+        self.axService = axService
         self.state = state
     }
 
@@ -94,6 +97,12 @@ public struct HelperSession {
         case "health":
             state.noteRequest()
             return .reply(Reply.success(id: id, payload: statusPayload()))
+        case "ax":
+            state.noteRequest()
+            let accessibility = permissions.current().accessibility
+            return .reply(
+                axService.handle(id: id, fields: request.fields, accessibility: accessibility)
+            )
         case "reset":
             if let app = request.fields["app"], !(app is String), !(app is NSNull) {
                 state.noteRequest()

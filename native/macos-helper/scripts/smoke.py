@@ -105,28 +105,29 @@ def scenario_auth(binary):
         b'{"id":1,"op":"ping"}\n',
         b'{"id":2,"op":"ping","auth":"wrong-token"}\n',
         b'{"id":3,"op":"reset","auth":"wrong-token"}\n',
-        b'{"id":4,"op":"ping","auth":"smoke-token-9f3c"}\n',
-        b'{"id":5,"op":"health","auth":"smoke-token-9f3c"}\n',
+        b'{"id":4,"op":"ax","app":"Finder"}\n',
+        b'{"id":5,"op":"ping","auth":"smoke-token-9f3c"}\n',
+        b'{"id":6,"op":"health","auth":"smoke-token-9f3c"}\n',
         b'not json\n',
-        b'{"id":6,"op":"shutdown","auth":"smoke-token-9f3c"}\n',
+        b'{"id":7,"op":"shutdown","auth":"smoke-token-9f3c"}\n',
     ]
     proc = run_helper(binary, b"".join(lines), token=token)
     replies, stderr = decode_replies(proc, "auth")
-    expect(len(replies) == 7, f"auth: expected 7 replies, got {len(replies)}")
-    for index, expected_id in enumerate([1, 2, 3]):
+    expect(len(replies) == 8, f"auth: expected 8 replies, got {len(replies)}")
+    for index, expected_id in enumerate([1, 2, 3, 4]):
         reply = replies[index]
         expect(reply["id"] == expected_id, f"auth: reply {index} id mismatch")
         expect(reply["ok"] is False, f"auth: reply {index} must fail")
         expect(reply.get("code") == "auth_failed", f"auth: reply {index} code invalid")
         expect(str(reply.get("error", "")).startswith("auth_failed:"), "auth error prefix missing")
-    ping, health = replies[3], replies[4]
-    expect(ping["id"] == 4 and ping["ok"] is True and ping.get("auth_required") is True, "authed ping failed")
-    expect(health["id"] == 5 and health["ok"] is True and health.get("auth_required") is True, "authed health failed")
-    malformed = replies[5]
+    ping, health = replies[4], replies[5]
+    expect(ping["id"] == 5 and ping["ok"] is True and ping.get("auth_required") is True, "authed ping failed")
+    expect(health["id"] == 6 and health["ok"] is True and health.get("auth_required") is True, "authed health failed")
+    malformed = replies[6]
     expect(malformed["id"] == 0 and malformed["ok"] is False, "malformed reply invalid")
     expect(malformed.get("code") == "invalid_args", "malformed with token should be invalid_args")
-    shutdown = replies[6]
-    expect(shutdown["id"] == 6 and shutdown["ok"] is True and shutdown.get("shutdown") is True, "authed shutdown failed")
+    shutdown = replies[7]
+    expect(shutdown["id"] == 7 and shutdown["ok"] is True and shutdown.get("shutdown") is True, "authed shutdown failed")
     combined = proc.stdout.decode("utf-8", "replace") + stderr
     expect(token not in combined, "auth token leaked to stdout/stderr")
     expect("wrong-token" not in proc.stdout.decode("utf-8", "replace"), "wrong token echoed")
@@ -184,9 +185,12 @@ def scenario_malformed_and_ops(binary):
 
     unsupported = replies[8]
     expect(unsupported["id"] == 8 and unsupported.get("code") == "unsupported", "unknown op must be unsupported")
-    for offset, op in enumerate(["ax", "frame", "act", "query", "hash"]):
-        reply = replies[9 + offset]
-        expect(reply["id"] == 9 + offset, f"{op}: id mismatch")
+    missing_app = replies[9]
+    expect(missing_app["id"] == 9 and missing_app.get("code") == "invalid_args", "ax without app must be invalid_args")
+    expect(str(missing_app.get("error", "")).startswith("invalid_args:"), "ax missing app error prefix")
+    for offset, op in enumerate(["frame", "act", "query", "hash"]):
+        reply = replies[10 + offset]
+        expect(reply["id"] == 10 + offset, f"{op}: id mismatch")
         expect(reply["ok"] is False and reply.get("code") == "unimplemented", f"{op}: must be unimplemented")
         expect(str(reply.get("error", "")).startswith("unimplemented:"), f"{op}: error prefix missing")
         expect(set(reply.keys()) == {"id", "ok", "code", "error"}, f"{op}: unexpected payload fields")
@@ -206,6 +210,135 @@ def scenario_malformed_and_ops(binary):
     expect("stderr" not in proc.stdout.decode("utf-8", "replace"), "stdout must not contain diagnostics")
     expect("goldendive-native:" in stderr, "expected diagnostics on stderr")
     print("PASS malformed/non-utf8/oversized/unknown/unimplemented/recovery")
+
+
+def validate_ax_payload(reply):
+    expect(reply["ok"] is True, "ax success reply must be ok")
+    expect("code" not in reply and "error" not in reply, "ax success must omit code/error")
+    text = reply.get("text")
+    expect(isinstance(text, str) and text, "ax text must be non-empty string")
+    expect(len(text) <= 300_000, f"ax text too long: {len(text)}")
+    capture_id = reply.get("capture_id")
+    expect(
+        isinstance(capture_id, str) and capture_id.startswith("c") and capture_id[1:].isdigit(),
+        "ax capture_id invalid",
+    )
+    table = reply.get("table")
+    expect(
+        isinstance(table, str) and table.startswith("t") and table[1:].isdigit(),
+        "ax table invalid",
+    )
+    expect(isinstance(reply.get("app"), str) and reply["app"], "ax app invalid")
+    pid = reply.get("pid")
+    expect(isinstance(pid, int) and not isinstance(pid, bool) and pid > 0, "ax pid invalid")
+    expect(isinstance(reply.get("truncated"), bool), "ax truncated must be bool")
+    elements = reply.get("elements")
+    expect(isinstance(elements, list) and len(elements) <= 150, "ax elements must be a list <=150")
+    expect(reply.get("element_count") == len(elements), "ax element_count mismatch")
+    if "frame" in reply:
+        frame = reply["frame"]
+        expect(isinstance(frame, list) and len(frame) == 2, "ax frame must be [w,h]")
+        for value in frame:
+            expect(
+                isinstance(value, int) and not isinstance(value, bool) and value >= 0,
+                "ax frame value invalid",
+            )
+    seen_n = set()
+    for index, element in enumerate(elements):
+        expect(isinstance(element, dict), f"ax element {index} is not an object")
+        role = element.get("role")
+        expect(isinstance(role, str) and role, f"ax element {index} role invalid")
+        expect(
+            "secure" not in role.lower() and "password" not in role.lower(),
+            f"ax element {index} leaked secure role",
+        )
+        expect("value" not in element, f"ax element {index} must not include value")
+        n = element.get("n")
+        expect(isinstance(n, int) and not isinstance(n, bool) and n >= 1, f"ax element {index} n invalid")
+        expect(n not in seen_n, f"ax element {index} duplicate n")
+        seen_n.add(n)
+        for key in ("x", "y", "w", "h"):
+            value = element.get(key)
+            expect(isinstance(value, int) and not isinstance(value, bool), f"ax element {index} {key} invalid")
+        for key in ("title", "label", "placeholder", "id", "help", "ancestor", "dialog", "layer"):
+            if key in element:
+                expect(isinstance(element[key], str), f"ax element {index} {key} must be string")
+        for key in ("enabled", "can_type"):
+            if key in element:
+                expect(isinstance(element[key], bool), f"ax element {index} {key} must be bool")
+
+
+def scenario_ax(binary):
+    probe = run_helper(binary, b'{"id":1,"op":"ping"}\n{"id":2,"op":"shutdown"}\n')
+    probe_replies, _ = decode_replies(probe, "ax-probe")
+    accessibility = bool(probe_replies[0].get("accessibility"))
+    lines = [
+        b'{"id":1,"op":"ax"}\n',
+        b'{"id":2,"op":"ax","app":123}\n',
+        b'{"id":3,"op":"ax","app":""}\n',
+        b'{"id":4,"op":"ax","app":"Goldendive-Smoke-No-Such-App"}\n',
+    ]
+    proc = run_helper(binary, b"".join(lines))
+    replies, _ = decode_replies(proc, "ax-errors")
+    expect(len(replies) == 4, "ax-errors: expected 4 replies")
+    for index in (0, 1, 2):
+        reply = replies[index]
+        expect(reply["ok"] is False and reply.get("code") == "invalid_args", f"ax invalid args[{index}]")
+        expect(set(reply.keys()) == {"id", "ok", "code", "error"}, f"ax invalid args[{index}] keys")
+    unknown = replies[3]
+    expected_code = "not_found" if accessibility else "permission"
+    expect(
+        unknown["ok"] is False and unknown.get("code") == expected_code,
+        f"ax unknown app expected {expected_code}, got {unknown}",
+    )
+    expect(set(unknown.keys()) == {"id", "ok", "code", "error"}, "ax error must not carry payload")
+    expect(str(unknown.get("error", "")).startswith(expected_code + ":"), "ax error prefix missing")
+    if not accessibility:
+        follow = run_helper(binary, b'{"id":5,"op":"ax","app":"com.apple.finder"}\n{"id":6,"op":"shutdown"}\n')
+        follow_replies, _ = decode_replies(follow, "ax-denied")
+        denied = follow_replies[0]
+        expect(
+            denied["ok"] is False and denied.get("code") == "permission",
+            "ax must fail closed without permission",
+        )
+        expect(
+            denied.get("error") == "permission: accessibility permission is not granted",
+            "ax permission error text",
+        )
+        expect(set(denied.keys()) == {"id", "ok", "code", "error"}, "ax permission error payload")
+        print("PASS ax permission fail-closed")
+        return
+    candidates = [
+        "com.apple.dock",
+        "com.apple.finder",
+        "com.apple.systemuiserver",
+        "com.apple.WindowManager",
+    ]
+    lines = [
+        json.dumps({"id": 10 + offset, "op": "ax", "app": app}).encode() + b"\n"
+        for offset, app in enumerate(candidates)
+    ]
+    lines.append(b'{"id":99,"op":"shutdown"}\n')
+    proc = run_helper(binary, b"".join(lines))
+    replies, _ = decode_replies(proc, "ax-live")
+    validated = False
+    for offset, app in enumerate(candidates):
+        reply = replies[offset]
+        if reply["ok"]:
+            validate_ax_payload(reply)
+            expect(reply["id"] == 10 + offset, f"ax live {app}: id mismatch")
+            validated = True
+            break
+        expect(
+            reply.get("code") in {"not_found", "ambiguous", "permission", "failed"},
+            f"ax live {app}: unexpected code {reply.get('code')}",
+        )
+        expect(set(reply.keys()) == {"id", "ok", "code", "error"}, f"ax live {app}: error payload")
+    expect(
+        validated,
+        "ax live: accessibility available but no system app resolved for a bounded-shape check",
+    )
+    print("PASS ax permission available bounded-shape")
 
 
 def scenario_interactive(binary):
@@ -249,6 +382,7 @@ def main():
         scenario_dev_mode,
         scenario_auth,
         scenario_malformed_and_ops,
+        scenario_ax,
         scenario_interactive,
     ):
         scenario(binary)

@@ -11,7 +11,8 @@ func makeSession(
     accessibility: Bool = true,
     screenRecording: Bool = false,
     pid: Int = 4242,
-    version: String = "test-version"
+    version: String = "test-version",
+    axService: AXQueryService = AXQueryService()
 ) -> HelperSession {
     HelperSession(
         pid: pid,
@@ -19,7 +20,8 @@ func makeSession(
         auth: HelperAuth(token: token),
         permissions: StubPermissions(
             status: PermissionStatus(accessibility: accessibility, screenRecording: screenRecording)
-        )
+        ),
+        axService: axService
     )
 }
 
