@@ -53,8 +53,13 @@
 | #41 | `c215f03` | `gd-safety` 规则对等扩展（110 例 StarDive fixture；POSIX/Windows/agent/combos/fast/floor/typed_line/Unicode；独立复核 PASS） | 223 |
 | #47 | `ba9cc2f` | `gd-protocol` WireCommand private-click/single-window 校验 + 修正 after_click/open_folder 类型 | 231 |
 | #48 | `03c8681` | `gd-core` ActionResult 规范化移植 + `gd-ref action.normalize` | 231 |
+| #50 | `c2c39bd` | `plugins/sample-minimal` 示例插件包 + `gd-plugin` PluginHost/Executor + catalog version | 234 |
+| #51 | `f66cd2f` | `gd-config` ProcessEnv SecretEnv 适配器（doctor 使用） | 235 |
+| #52 | `d2346aa` | `gd-mcp` Streamable HTTP 请求/响应纯映射（POST /mcp、限流/错误码、stdio 一致） | 239 |
+| #53 | `c1306a2` | `native/macos-helper` Swift JSONL helper 协议骨架（ping/health/reset/shutdown；37 Swift 测试+smoke） | 239 |
+| #54 | `279d38d` | CI 增加 macOS native helper swift test + release build job | CI 绿 |
 
-当前 `cargo test --workspace --all-targets`：**231 passed, 0 failed**（2026-12-25 在 `03c8681` 本地复核）；CI 配置见 `.github/workflows/ci.yml`（三平台均跑 `cargo test --workspace --all-targets`；macOS 额外 fmt/clippy）。
+当前 `cargo test --workspace --all-targets`：**239 passed, 0 failed**（2026-12-25 在 `279d38d` 本地复核；另有 native/macos-helper Swift 37 tests）；CI 配置见 `.github/workflows/ci.yml`（三平台均跑 `cargo test --workspace --all-targets`；macOS 额外 fmt/clippy）。
 
 ## 尚未完成（1.0 仍需继续）
 
@@ -65,13 +70,14 @@
 - gd-model 的真实 HTTP/SSE/WS provider 传输（TLS/连接/超时/重连/relay/chain/fallback）；gd-vision 真实视觉 provider。
 - gd-agent 真实模型 planner 接入（当前 Session loop 走 LineParser/IR/FakeProvider 契约）、thread/projection/merge/closing 完整流程。
 - gd-live 的真实 Qwen Direct/Seed Realtime/其它适配器、音频管线；gd-stt 的真实 VAD/ASR/TTS 模型推理与语音管线（当前 VAD/instant/注册表/traits/PCM 工具）。
-- gd-mcp 的 HTTP transport 与真实工具 handler（stdio/JSON-RPC 已实现）；gd-plugin 示例插件包与执行；gd-discovery 目录版本/guide。
+- gd-mcp：HTTP 请求/响应映射与 stdio/JSON-RPC 已实现；TCP/HTTP listener、SSE/GET stream/session 管理、真实工具 handler 与 HTTP 控制面（OS-27）仍待实现。
+- gd-plugin 示例插件包/loader/catalog/PluginHost 已落；剪映/Excel 垂直插件与真实执行绑定待实现；gd-discovery 目录版本/guide 细化。
 - gd-ref 剩余 socket/`--socket`、`deadline_ms` 超时执行、协议事件流、ref/recorded 后端与真实上游参考适配器。
 - CLI 全量对等（A-06/SD-22）：当前 status/doctor/traces/help/version；serve/mcp/run/stop/queue/logs/models/update 仍待实现。
 - rust-anything ≥3 crate gate/CI contract（当前仅 action-result 试点）。
 - 依赖审批/许可审计与 `cargo audit`/`cargo deny` CI 门禁（详见 `docs/audit/user-actions.md`）。
 - gd-desktop 的 Tauri 实际窗口/原生插件（NSPanel/level/sharing/ignoresMouse/NSVisualEffectView/CGEventTap）；`apps/desktop` 正式应用。
-- macOS 原生 helper（Swift/ObjC/C）实际实现；Skypro HID/mirror 组件迁移；TCC/驱动/权限。
+- native/macos-helper Swift 协议骨架已落（ping/health/reset/shutdown，37 tests+smoke，CI macOS job）；AX/抓屏/输入/mirror 真实 op、socket/0600/同 UID 校验、签名 bundle/TCC 与 Skypro HID/mirror 迁移仍待实现（owner 真机门禁）。
 - 真实验收 KPI（95%/P50/P95/反检测 E2E）、打包签名/公证、发布、基准。
 - 真实 BYOK/真机/权限类验证清单见 `docs/audit/user-actions.md`。
 

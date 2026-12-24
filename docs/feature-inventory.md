@@ -188,7 +188,7 @@
 | X-09 | 基准方法 + 可复现结果（独立 readback/reps/机器版本/跳过规则） | **Core（工程）** | I-03 | benchmark 报告 |
 | X-10 | 许可证/provenance/NOTICE/根 LICENSE | **Core（合规）** | 1.3 | 文件核对 |
 | X-11 | 首启本地模型/BYOK 向导 + fallback | **Core（新写）** | E-06/F-06 | 首启测试 |
-| X-12 | 插件机制：ActionCatalog + Plugin SDK + manifest + 安全文件 loader + 至少 1 个示例插件包（Excel 或最小示例）；Excel/剪映插件包为 Plugin | **Core** | G-03/F-07/N-07 | 插件加载/执行测试；ADR-0004（loader/catalog 已落，示例插件包/执行待补） |
+| X-12 | 插件机制：ActionCatalog + Plugin SDK + manifest + 安全文件 loader + 至少 1 个示例插件包（Excel 或最小示例）；Excel/剪映插件包为 Plugin | **Core** | G-03/F-07/N-07 | 插件加载/执行测试；ADR-0004（loader/catalog/sample-minimal/PluginHost 已落，Excel/剪映插件包待补） |
 | X-13 | 三语 en/zh-Hans/zh-Hant + 无障碍门槛（VoiceOver/键盘/减少动态/对比度≥4.5:1） | **Core** | H-04 | 无障碍测试 |
 | X-14 | 默认无遥测、日志脱敏、本地诊断包 | **Core** | I-06 | 隐私测试 |
 | X-15 | 自有签名更新源 + Ed25519/清单 + 原子替换/回滚 + 自动检查 UI | **Core** | I-05 | 更新测试 |
