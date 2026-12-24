@@ -1,6 +1,7 @@
 //! CLI argument handling (Phase 1 skeleton).
 #![forbid(unsafe_code)]
 
+pub mod doctor;
 use gd_protocol::{PROTOCOL_ID, SESSION_PATH};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,9 +29,7 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
         "status" => Ok(format!(
             "protocol={PROTOCOL_ID} path={SESSION_PATH} status=phase1-skeleton"
         )),
-        "doctor" => Ok(
-            "doctor: phase1-skeleton; helper/vision/providers checks land in later phases".into(),
-        ),
+        "doctor" => Ok(doctor::report()),
         "serve" | "mcp" | "run" | "stop" | "traces" | "queue" | "logs" | "models" | "update" => {
             Err(CliError::NotImplemented(Box::leak(
                 cmd.to_string().into_boxed_str(),
