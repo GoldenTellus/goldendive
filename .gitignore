@@ -2,3 +2,7 @@
 **/node_modules
 .DS_Store
 *.log
+
+# Swift Package Manager build artifacts (native macOS helper)
+/native/macos-helper/.build/
+/native/macos-helper/.swiftpm/
