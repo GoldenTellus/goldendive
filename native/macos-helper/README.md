@@ -51,16 +51,32 @@ op runs. The helper **never launches or activates** an app.
   `!AXIsProcessTrusted()` returns `{"ok":false,"code":"permission","error":"permission: accessibility permission is not granted"}`
   without prompting.
 - Tree source: `AXUIElementCreateApplication(pid)`, then main window →
-  focused window → first window → app element fallback. Messaging timeout is set
-  to 0.5 s. Only public read-only calls are used: `AXUIElementCopyAttributeValue`
-  and `AXUIElementCopyMultipleAttributeValues` for role/subrole/title/
-  description/placeholder/identifier/help/enabled/position/size/children.
-  Per-attribute errors/timeouts are ignored (missing fields omitted).
+  focused window → first window → app element fallback. Only public read-only
+  calls are used: `AXUIElementCopyAttributeValue` and
+  `AXUIElementCopyMultipleAttributeValues`. A 0.5 s AX messaging timeout is set
+  on the application element and on **each element before its first attribute
+  read**; this is per-element, not a global wall-clock deadline (caps bound total
+  work).
+- Fail-closed security gate (before any other attribute or children): only
+  **role, subrole and identifier** are read first. `attributeUnsupported` and
+  `noValue` for subrole/identifier are treated as absent; any other error
+  (`cannotComplete`, `apiDisabled`, timeout, `invalidUIElement`, `failure`, …)
+  skips that node **and its subtree** and marks `truncated:true`. A missing,
+  empty, non-string or errored role also skips the node/subtree fail-closed.
+  Only after the gate passes are title/description/placeholder/help/enabled/
+  position/size read; post-gate property errors are ignored (optional fields
+  omitted) and do not mark truncation. Children are requested last, after the
+  gate and secure checks.
 - Bounds: at most **150 elements** (`AXElements.elements.maxItems`), depth **24**,
-  **1200 visited nodes**, **80 children per node**; single-line text fields are
-  trimmed and capped at **200 chars** (+ `…`); traversal stops at the caps and
-  sets `truncated:true`. Cycles/duplicate elements are suppressed with
-  CFHash+CFEqual in the reader and identity checks in the builder.
+  **1200 visited nodes**, **80 children per node**; single-line text fields and
+  `role` are cleaned and capped at **200 chars** (+ `…`, humanized/capped after
+  cleaning). Traversal stops at the caps. `truncated:true` is set when the reader
+  hits depth/visited/children caps or drops nodes/subtrees due to gate/children
+  read errors (secure skips and cycle/duplicate skips are intentional and do not
+  set truncation), OR when the builder caps elements/depth/children; the reader
+  and builder truncation flags are OR-ed into the payload. Cycles/duplicate
+  elements are suppressed with CFHash+CFEqual in the reader and identity checks
+  in the builder.
 - Coordinates: `x`/`y`/`w`/`h` are rounded `AXPosition`/`AXSize` global screen
   points. If an element exposes no frame they are `0` (documented sentinel, never
   fabricated coordinates); `frame` is omitted when no window frame is available.
@@ -177,15 +193,20 @@ Example exchange (development mode, no token configured):
 - No input injection, no CGEvent/AX UI actions, no screen capture, and no
   private APIs are called. `health` performs read-only permission preflights;
   `ax` performs only read-only AX queries and never prompts.
-- `ax` hard security boundary: `AXSecureTextField`/password fields (detected by
-  role, subrole, or identifier containing `secure`/`password`/`passcode`) are
-  skipped **before** their children are requested (role/subrole-secure fields are
-  skipped before any other attribute), so their subtrees never appear or get
-  traversed; `AXValue` is never read for any element (`value` never emitted).
-  No text content that may be a credential is returned beyond normal non-secure
-  titles/labels/placeholders/help. Errors echo only a sanitized/bounded `app`
-  query or system message; auth tokens and `auth` values never appear in
-  replies, errors, or logs.
+- `ax` hard security boundary: the secure-field heuristic is explicit and
+  case-insensitive — if **role, subrole or identifier** contains `secure`,
+  `password` or `passcode`, the element is treated as secure. This can
+  false-positive (e.g. an identifier containing `secure`) and intentionally
+  skips the element/subtree fail-closed. The gate reads only role/subrole/
+  identifier first: role-subrole-secure fields stop before identifier/props/
+  children; identifier-secure fields stop before title/description/placeholder/
+  help/enabled/position/size and before children are requested. Their subtrees
+  never appear or get traversed; `AXValue` is never read for any element
+  (`value` never emitted). A missing/empty/errored gate attribute skips the node
+  and subtree fail-closed. No text content that may be a credential is returned
+  beyond normal non-secure titles/labels/placeholders/help. Errors echo only a
+  sanitized/bounded `app` query or system message; auth tokens and `auth` values
+  never appear in replies, errors, or logs.
 - The token must come from env/Keychain of the spawning process; do not put it
   in scripts committed to the repo or in argv. Same-user processes can read the
   environment of a process they can inspect; the real socket transport will add
@@ -208,7 +229,7 @@ Prerequisites: macOS 14+ arm64 and Xcode/Swift 6.3 (`swift --version`);
 ```sh
 cd native/macos-helper
 make build          # swift build -> .build/debug/GoldendiveNative
-make test           # swift test (63 unit tests)
+make test           # swift test (78 unit tests)
 make smoke          # builds + runs scripts/smoke.py against the binary
 make release        # swift build -c release
 ```
@@ -246,8 +267,12 @@ printf '%s\n' '{"id":1,"op":"health","auth":"dev-token"}' \
     secure-field detection, role and single-line text helpers.
   - `AXTreeBuilder.swift` — pure bounded tree builder, secure subtree skipping,
     caps/cycle handling, deterministic indices and text rendering.
-  - `AXReader.swift` / `AXReadSupport.swift` — public read-only ApplicationServices
-    AX reader with CFEqual cycle tracking and per-attribute error tolerance.
+  - `AXReadBackend.swift` — injectable AX attribute read layer and public
+    ApplicationServices backend mapping `attributeUnsupported`/`noValue` to
+    absent and other errors to fail-closed outcomes.
+  - `AXReader.swift` / `AXReaderWalk.swift` / `AXReadSupport.swift` — read-only
+    AX tree reader with fail-closed role/subrole/identifier gate, per-element
+    timeout, CFHash+CFEqual cycle tracking, caps and truncation reporting.
   - `AppResolver.swift` — running-app resolution (`NSRunningApplication`) and pure
     bundle-id/localized-name selection with `not_found`/`ambiguous`.
   - `AXOperation.swift` — `ax` op validation, permission gate, error mapping and
@@ -255,7 +280,8 @@ printf '%s\n' '{"id":1,"op":"health","auth":"dev-token"}' \
 - `Sources/GoldendiveNative/main.swift` — wiring, stdio loop, shutdown/EOF.
 - `Tests/GoldendiveNativeTests/` — XCTest unit tests (framing, parsing, auth,
   replies, session dispatch, unimplemented ops, AX builder/security/caps,
-  app selection, `ax` op payload/error/auth/permission).
+  reader gate ordering/errors/truncation via fake backend, app selection,
+  `ax` op payload/error/auth/permission).
 - `scripts/smoke.py` — spawns the binary and asserts JSONL behavior end-to-end,
   including `ax` permission fail-closed and bounded-shape checks when granted.
 

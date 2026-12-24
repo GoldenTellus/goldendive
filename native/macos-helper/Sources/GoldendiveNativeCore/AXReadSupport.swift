@@ -1,16 +1,37 @@
 import ApplicationServices
 import Foundation
 
-/// Tracks AX elements already visited using CFHash buckets plus CFEqual, avoiding cycles.
-struct ElementIdentitySet {
-    private var buckets: [CFHashCode: [AXUIElement]] = [:]
+struct RawProperties {
+    var title = ""
+    var description = ""
+    var placeholder = ""
+    var help = ""
+    var enabled: Bool?
+    var frame: AXFrame?
+}
 
-    mutating func insert(_ element: AXUIElement) -> Bool {
-        let hash = CFHash(element)
-        if let existing = buckets[hash], existing.contains(where: { CFEqual($0, element) }) {
+struct SecurityGate {
+    let role: String
+    let subrole: String
+    let identifier: String
+}
+
+/// Element identity using the backend's hash/equality (CFHash+CFEqual live).
+struct ElementIdentitySet {
+    let backend: AXReadingBackend
+    private var buckets: [Int: [AnyObject]] = [:]
+
+    init(backend: AXReadingBackend) {
+        self.backend = backend
+    }
+
+    mutating func insert(_ element: AnyObject) -> Bool {
+        let key = backend.hash(element)
+        if let existing = buckets[key],
+           existing.contains(where: { backend.isEqual($0, element) }) {
             return false
         }
-        buckets[hash, default: []].append(element)
+        buckets[key, default: []].append(element)
         return true
     }
 }

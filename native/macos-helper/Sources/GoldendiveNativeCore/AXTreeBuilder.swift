@@ -103,10 +103,12 @@ private struct BuilderState {
         let ancestor = named ? nil : nearestAncestorName(ancestors)
         let dialog = dialogText(ancestors)
         let layer = ancestors.reversed().compactMap { AXRole.layer(for: $0.rawRole) }.first
-        let canType = AXRole.isEditable(node.role, subrole: node.subrole) && node.enabled != false
+        let rawRole = AXText.clean(node.role, limit: limit)
+        let role = AXText.clean(AXRole.humanize(rawRole), limit: limit)
+        let canType = AXRole.isEditable(rawRole, subrole: node.subrole) && node.enabled != false
         return AXElementInfo(
             n: elements.count + 1,
-            role: AXRole.humanize(node.role),
+            role: role,
             title: title.isEmpty ? nil : title,
             label: label.isEmpty ? nil : label,
             placeholder: placeholder.isEmpty ? nil : placeholder,

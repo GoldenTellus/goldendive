@@ -10,11 +10,20 @@ public struct AXReadResult: Equatable {
     public var root: AXNode?
     public var windowTitle: String?
     public var windowFrame: AXFrame?
+    /// True when the reader hit depth/visited/children caps or skipped nodes
+    /// because of read errors/security-gate failures (secure skips excluded).
+    public var truncated: Bool
 
-    public init(root: AXNode?, windowTitle: String?, windowFrame: AXFrame?) {
+    public init(
+        root: AXNode?,
+        windowTitle: String?,
+        windowFrame: AXFrame?,
+        truncated: Bool = false
+    ) {
         self.root = root
         self.windowTitle = windowTitle
         self.windowFrame = windowFrame
+        self.truncated = truncated
     }
 }
 
@@ -25,165 +34,61 @@ public protocol AXTreeReading {
 
 /// Real read-only AX reader built on public ApplicationServices calls.
 /// No AX actions, no private APIs, no prompts, no network and no AXValue reads.
+/// Attributes are read through an injectable backend so ordering and error
+/// semantics are unit-testable without TCC.
 public struct SystemAXTreeReader: AXTreeReading {
-    fileprivate static var propertyAttributes: CFArray {
-        [
-            kAXTitleAttribute, kAXDescriptionAttribute, "AXPlaceholderValue",
-            kAXIdentifierAttribute, kAXHelpAttribute, kAXEnabledAttribute,
-            kAXPositionAttribute, kAXSizeAttribute
-        ] as CFArray
+    private let backend: AXReadingBackend
+    private let messagingTimeout: Float
+
+    public init(
+        backend: AXReadingBackend = SystemAXBackend(),
+        messagingTimeout: Float = 0.5
+    ) {
+        self.backend = backend
+        self.messagingTimeout = messagingTimeout
     }
 
-    public init() {}
-
     public func read(pid: pid_t, limits: AXTreeLimits) throws -> AXReadResult {
-        let appElement = AXUIElementCreateApplication(pid)
-        _ = AXUIElementSetMessagingTimeout(appElement, 0.5)
-        let window = try firstWindow(appElement)
+        let appElement = backend.applicationElement(pid: pid)
+        // Best-effort per-element timeout; also set on each element before its
+        // first attribute read in WalkContext (no global wall-clock deadline).
+        backend.setMessagingTimeout(appElement, seconds: messagingTimeout)
+        let window = firstWindow(appElement)
         let rootElement = window ?? appElement
-        var context = WalkContext(limits: limits)
-        var identities = ElementIdentitySet()
-        let root = try context.readNode(rootElement, depth: 0, identity: &identities)
-        let isWindow = root.map { $0.role == (kAXWindowRole as String) } ?? false
+        var context = WalkContext(
+            backend: backend,
+            limits: limits,
+            messagingTimeout: messagingTimeout
+        )
+        var identities = ElementIdentitySet(backend: backend)
+        let root = context.readNode(rootElement, depth: 0, identity: &identities)
+        let isWindow = root.map { $0.role == "AXWindow" } ?? false
         return AXReadResult(
             root: root,
             windowTitle: isWindow ? root?.title : nil,
-            windowFrame: isWindow ? root?.frame : nil
+            windowFrame: isWindow ? root?.frame : nil,
+            truncated: context.truncated
         )
     }
 
-    private func firstWindow(_ app: AXUIElement) throws -> AXUIElement? {
-        if let main = try elementAttribute(app, kAXMainWindowAttribute) {
+    private func firstWindow(_ app: AnyObject) -> AnyObject? {
+        if let main = elementAttribute(app, kAXMainWindowAttribute) {
             return main
         }
-        if let focused = try elementAttribute(app, kAXFocusedWindowAttribute) {
+        if let focused = elementAttribute(app, kAXFocusedWindowAttribute) {
             return focused
         }
-        if let windows = try copyAttribute(app, kAXWindowsAttribute) as? [AXUIElement],
-           let first = windows.first {
+        if case .value(let value) = backend.readAttribute(app, kAXWindowsAttribute),
+           let windows = value as? [AnyObject],
+           let first = windows.first(where: { backend.isElement($0) }) {
             return first
         }
         return nil
     }
 
-    private func elementAttribute(_ element: AXUIElement, _ name: String) throws -> AXUIElement? {
-        guard let value = try copyAttribute(element, name) else { return nil }
-        guard CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement)
-    }
-
-    private func copyAttribute(_ element: AXUIElement, _ name: String) throws -> AnyObject? {
-        var ref: CFTypeRef?
-        let error = AXUIElementCopyAttributeValue(element, name as CFString, &ref)
-        if error == .apiDisabled { throw AXReadError.permission }
-        guard error == .success, let ref else { return nil }
-        return ref
-    }
-}
-
-private struct RawProperties {
-    var title = ""
-    var description = ""
-    var placeholder = ""
-    var identifier = ""
-    var help = ""
-    var enabled: Bool?
-    var frame: AXFrame?
-}
-
-private struct WalkContext {
-    let limits: AXTreeLimits
-    var visited = 0
-    var nextIdentity: UInt64 = 0
-
-    mutating func readNode(
-        _ element: AXUIElement,
-        depth: Int,
-        identity: inout ElementIdentitySet
-    ) throws -> AXNode? {
-        if visited >= limits.maxVisitedNodes || depth > limits.maxDepth { return nil }
-        visited += 1
-        let (role, subrole) = try readRoleSubrole(element)
-        guard !role.isEmpty else { return nil }
-        // Skip the secure field and its whole subtree before reading any other attribute.
-        if AXSecurity.isSecure(role: role, subrole: subrole) { return nil }
-        guard identity.insert(element) else { return nil }
-        let props = try readProperties(element)
-        if AXSecurity.isSecure(role: role, subrole: subrole, identifier: props.identifier) {
-            return nil
-        }
-        // Children are fetched only after the secure/identifier check so secure
-        // subtrees are never traversed (nor even requested).
-        let rawChildren = try readChildren(element)
-        var children: [AXNode] = []
-        let limit = min(rawChildren.count, limits.maxChildrenPerList)
-        for index in 0..<limit {
-            if let child = try readNode(
-                rawChildren[index], depth: depth + 1, identity: &identity
-            ) {
-                children.append(child)
-            }
-        }
-        nextIdentity &+= 1
-        return AXNode(
-            identity: nextIdentity,
-            role: role,
-            subrole: subrole,
-            title: props.title,
-            label: props.description,
-            placeholder: props.placeholder,
-            identifier: props.identifier,
-            help: props.help,
-            enabled: props.enabled,
-            frame: props.frame,
-            children: children
-        )
-    }
-
-    private func readRoleSubrole(_ element: AXUIElement) throws -> (String, String) {
-        let attributes = [kAXRoleAttribute, kAXSubroleAttribute] as CFArray
-        var ref: CFArray?
-        let error = AXUIElementCopyMultipleAttributeValues(element, attributes, [], &ref)
-        if error == .apiDisabled { throw AXReadError.permission }
-        if error == .success, let values = ref as? [AnyObject], values.count >= 2 {
-            return (stringValue(values[0]), stringValue(values[1]))
-        }
-        return (try singleString(element, kAXRoleAttribute), try singleString(element, kAXSubroleAttribute))
-    }
-
-    private func singleString(_ element: AXUIElement, _ name: String) throws -> String {
-        var ref: CFTypeRef?
-        let error = AXUIElementCopyAttributeValue(element, name as CFString, &ref)
-        if error == .apiDisabled { throw AXReadError.permission }
-        guard error == .success, let ref else { return "" }
-        return stringValue(ref)
-    }
-
-    private func readProperties(_ element: AXUIElement) throws -> RawProperties {
-        var ref: CFArray?
-        let error = AXUIElementCopyMultipleAttributeValues(
-            element, SystemAXTreeReader.propertyAttributes, [], &ref
-        )
-        if error == .apiDisabled { throw AXReadError.permission }
-        guard error == .success, let values = ref as? [AnyObject], values.count >= 8 else {
-            return RawProperties()
-        }
-        var props = RawProperties()
-        props.title = stringValue(values[0])
-        props.description = stringValue(values[1])
-        props.placeholder = stringValue(values[2])
-        props.identifier = stringValue(values[3])
-        props.help = stringValue(values[4])
-        props.enabled = boolValue(values[5])
-        props.frame = frameValue(position: values[6], size: values[7])
-        return props
-    }
-
-    private func readChildren(_ element: AXUIElement) throws -> [AXUIElement] {
-        var ref: CFTypeRef?
-        let error = AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &ref)
-        if error == .apiDisabled { throw AXReadError.permission }
-        guard error == .success, let ref else { return [] }
-        return (ref as? [AXUIElement]) ?? []
+    private func elementAttribute(_ element: AnyObject, _ name: String) -> AnyObject? {
+        guard case .value(let value) = backend.readAttribute(element, name),
+              backend.isElement(value) else { return nil }
+        return value
     }
 }

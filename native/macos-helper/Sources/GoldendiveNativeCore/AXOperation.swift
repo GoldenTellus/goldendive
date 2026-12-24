@@ -80,6 +80,7 @@ public struct AXQueryService {
             windowFrame: read.windowFrame,
             limits: limits
         )
+        let truncated = snapshot.truncated || read.truncated
         captureSequence &+= 1
         let captureID = "c\(captureSequence)"
         let table = "t\(captureSequence)"
@@ -91,7 +92,7 @@ public struct AXQueryService {
             "pid": Int(resolved.pid),
             "elements": snapshot.elements.map { $0.jsonObject() },
             "element_count": snapshot.elements.count,
-            "truncated": snapshot.truncated
+            "truncated": truncated
         ]
         if let bundleID = resolved.bundleID {
             let cleaned = AXText.clean(bundleID, limit: 120)

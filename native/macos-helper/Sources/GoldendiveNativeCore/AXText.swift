@@ -19,7 +19,7 @@ public enum AXRole {
         let stripped = raw.hasPrefix("AX") ? String(raw.dropFirst(2)) : raw
         var out = ""
         for character in stripped {
-            if character.isUppercase && !out.isEmpty { out.append(" ") }
+            if character.isUppercase && !out.isEmpty && out.last != " " { out.append(" ") }
             out.append(character.lowercased())
         }
         return out.isEmpty ? "element" : out
