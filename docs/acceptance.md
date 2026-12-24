@@ -30,7 +30,7 @@
 - 四端契约测试：Rust core、协议 crate、macOS 原生客户端、未来 Windows/Linux client 对同一组 schema 例子结果一致（当前仅 `gd-protocol` 单 crate 的 schema 示例解/重编码测试；四端仍待补）。
 - 鉴权测试：owner HMAC 双向证明（含 session/token fallback）、MCP Bearer 常量时间、per-client token allowlist、loopback 拒绝外部地址、失败 401/403。
 - **egress 白名单测试（SD-45/X-26）**：MCP caller 仅用户配置或 allowed 列表；loopback 例外；CWD TOML 不可信；未授权即拒绝且不回退。
-- 统一 MCP 工具契约：16 工具参数/返回/错误；HTTP 与 stdio 一致；`compact`；`act_together` 2–5 计划/命名 cursor。
+- 统一 MCP 工具契约：16 工具参数/返回/错误；HTTP 与 stdio 一致（已实现 JSON-RPC dispatcher、JSONL stdio、Streamable HTTP 纯请求/响应映射；TCP listener/SSE/session 与真实工具 handler 待补）；`compact`；`act_together` 2–5 计划/命名 cursor。
 - HTTP 控制面：`/health`、`/agent`（含 SSE Last-Event-ID 重放）、`/channel`、`/point`、`/voice`、`/providers`、`/browsers`、`/guides`、`/shutdown`；`/agent/task` 全链路（apps 1–8、409、503、工具限制、max_turns 1–40/默认 20、max_seconds 10–900/默认 300、approve、approval_seconds、挂起/审批/恢复、无记忆、状态/30 步）。
 - Relay/自定义 API（OS-42）：providers.list/set/test/use/remove、格式 auto、base URL 归一、test max_tokens=1、列模型、fallback 触发码、冷却 60s、key 0600/Keychain 脱敏。
 - CLI 子命令冒烟；URL scheme 路由；启动参数（实有 + goldendive 内部 e2e 参数）。
