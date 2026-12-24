@@ -1,0 +1,166 @@
+# goldendive 1.0 验收标准（Acceptance）
+
+> 状态：**v1.0-scope-2** · 配套 [scope.md](scope.md) 与 [feature-inventory.md](feature-inventory.md)。
+> 状态为 Core / Core（新写）/ Core（工程）/ Core（内部*）/ BYOK / Plugin 的每条 inventory 必须能在本文找到对应验证门禁（逐条映射见 §4）。
+
+## 1. 发布 KPI（硬门槛）
+
+| 指标 | 目标 | 样本/口径 |
+|---|---|---|
+| 明确目标成功率 | **≥ 95%** | 真机、签名测试客户端、隔离目录、至少 100 次真实任务；按七组合分层；离线/模拟/真机分开报告 |
+| 明确指令首击延迟 P50 | **≤ 1.0 s** | 从用户说完/发出指令到首个输入事件；真机 |
+| 明确指令首击延迟 P95 | **≤ 2.0 s** | 同上 |
+| 歧义误操作 | **0** | 歧义/不该执行的指令不得产生任何 MUTATING 命令 |
+| 重复派发 | **0** | 同一指令不得重复执行 |
+| 反检测 E2E | **32/32 通过** | f42 泄漏=0；卡键=0；硬件事件放行≥60；孤儿按下不粘 |
+| 安全测试 | 全部通过 | 零高危绕过；密码字段零输入；确认超时零误执行 |
+| 基准回归 | 不劣于基线 | 工具通过率、中位耗时、token、指针移动、前台变化、残留进程；回归偏差 ≤10% |
+
+**分层口径（SD-34 / I-04）**：
+- 7 组合 = 整屏/私密 × guide/dry-run/background/drive；每个组合 **≥100 有效样本**。
+- guide / dry-run：**零派发**（不产生任何输入）。
+- 六段延迟：语音结束→final→首指令→首输入等六段分别报告 P50/P95。
+- 性能预算（I-03）：helper ping/health P50≤50ms、P95≤150ms；ax/frame P50≤300ms、P95≤800ms（warm）；冷启动到 HUD ready ≤3s；idle RSS ≤300MB；overlay ≥30fps；pointer-check median/p95 与 vhid-off 差值（≥100 样本/模式）。
+- 若某指标未达成，对应能力不算 1.0 完成；不得用上游旧数字代替 goldendive 实测。
+
+## 2. 功能验收矩阵
+
+### 2.1 协议 / 接口（A-01..A-07；SD-01/02/21/22；OS-01/08/27/41/42；X-02/19）
+- 协议 schema 校验：`goldendive.protocol.v1` 全部 35 事件/21 基线能力位（含 ax.directory/ax.directory.local/ax.query；+macOS 可选 ax.controls、ax.controls.confirm → 23）/4 模式/媒体头通过 Draft202012；kind 4 分片：每分片 1–8192B、body≤4MiB、offset0 32B SHA-256、同图像同 seq、`>IIIBI`+`>H`+FrameMeta≤2048B+掩码 JPEG，含分片重组测试。
+- 四端契约测试：Rust core、协议 crate、macOS 原生客户端、未来 Windows/Linux client 对同一组 schema 例子结果一致。
+- 鉴权测试：owner HMAC 双向证明（含 session/token fallback）、MCP Bearer 常量时间、per-client token allowlist、loopback 拒绝外部地址、失败 401/403。
+- **egress 白名单测试（SD-45/X-26）**：MCP caller 仅用户配置或 allowed 列表；loopback 例外；CWD TOML 不可信；未授权即拒绝且不回退。
+- 统一 MCP 工具契约：16 工具参数/返回/错误；HTTP 与 stdio 一致；`compact`；`act_together` 2–5 计划/命名 cursor。
+- HTTP 控制面：`/health`、`/agent`（含 SSE Last-Event-ID 重放）、`/channel`、`/point`、`/voice`、`/providers`、`/browsers`、`/guides`、`/shutdown`；`/agent/task` 全链路（apps 1–8、409、503、工具限制、max_turns 1–40/默认 20、max_seconds 10–900/默认 300、approve、approval_seconds、挂起/审批/恢复、无记忆、状态/30 步）。
+- Relay/自定义 API（OS-42）：providers.list/set/test/use/remove、格式 auto、base URL 归一、test max_tokens=1、列模型、fallback 触发码、冷却 60s、key 0600/Keychain 脱敏。
+- CLI 子命令冒烟；URL scheme 路由；启动参数（实有 + goldendive 内部 e2e 参数）。
+
+### 2.2 安全（B-01..B-06；SD-04/05/27/41/45；SKY-23/25；X-01/04/25/26）
+- SafetyGate 四层逐层单测：硬拒绝、确认组合、decider（正常/超时/异常/畸形/无 score）、floor、Cancel/No 例外；多语支付/删除。
+- fast-path 测试（允许/拒绝条件）、fast-path 撤回（held 键/鼠标）、`ordered_verdict` 顺序复检、`typed_line` 整行检查、unknown 不重放、重复动作跳过、stuck 3 次、done/拒绝余行。
+- 确认协议：60s 默认超时=拒绝（UI 可配 1–10s、悬停暂停；/agent/task approval_seconds 5–900 默认 300）、`withdrawn`、`confirmations=false` 特例、owner 直接任务特例、只读意图 `readonly_mode` 硬拒绝 `blocked_readonly`。
+- 高风险 denylist（macOS + 未来 Windows 列表；含 iPhone Mirroring）、密码框零输入、Keychain 注入、chatguard、WeChat 前台、锁屏/非控制台拒绝、自动暂停（锁屏/息屏/休眠/切换用户立即暂停关麦；唤醒不自动恢复；静默超时默认 5 分钟、0/1/3/5/10、仅实时活跃且无任务/输入/审批计时、环境低噪不重置、语音/转写重置、超时收起小岛、显式唤起恢复）。
+- 首次使用披露/接收方：逐字披露、接收方计算与变更重确认、布局变化复核、菜单栏显示、同意前零会话/零抓帧、首次 Demo dry-run。
+- **SecureFieldMask 帧级测试**：bounds 遮黑、无法判定/AX 关闭/iframe 超预算/SecureInput 开启整帧扣住不发送、Private 帧不含绘制层。
+- 双层执行安全：helper 请求鉴权、helper 侧 high-risk/密码拒绝、secure 字段遮盖、socket 权限/跨 UID 拒绝、路径越界/symlink 拒绝。
+- 证据链测试：WireCommand 每字段履约（`frame_ts/epoch/elapsed_credit_ms/readonly_mode/ax_only/single_window/after_click/private_click_seq/open_folder/image`；`dir_local/directory_token`）；能力位 `input.bound_type/ax.controls/ax.controls.confirm/ax.directory.window`；ActionResult 5 态；observed/via。
+- egress 白名单、只读意图（中英/硬拒绝/新指令解除）、Skypro 接管白名单（默认仅自身 PID+start+签名、系统级 opt-in、relay 前硬拒绝、默认关/审计）。
+- 隐私测试：日志/轨迹脱敏（无密码/正文）、无远端遥测、`--redact` shapes、离线诊断包脱敏、末 64KB 复制脱敏。
+
+### 2.3 执行层（C-01..C-08；OS-05/06/07/09/10/11/12/34；SKY-01..12/23..26；SD-19/43/44；X-20/24）
+- helper 协议：全部 op roundtrip、新增 op 参数/返回、错误码（含新增 auth_failed/timeout/denied/unsupported/busy/stale）、health/session、单实例、并发 id、超时/重连、陈旧 helper 检测。
+- 控制 socket：7 命令语义、0600/getpeereid、UUID 路径/长 TMPDIR 回退、MCP 不可调用危险命令（mode/mirror/screenshot/inspect_windows/synth_click）、跨 UID/路径越界拒绝。
+- AX：树上限、capture_id 陈旧拒绝、owner 索引冲突、AXPress/ShowMenu、菜单守卫、字段聚焦、行选择、Electron AX、typetarget（role/label/multiline/window/refusal）。
+- **AX directory/controls**：ax.directory 行+dir token、ax.directory.local 签发 `dir_local-<UUID>`（动作重验/fail-closed）、ax.directory.window、open_folder 绑定/后台菜单/Drive 复核/不重放、ax.query/controls/table、350ms/3 候选/45s 失效/重查、单次授权卡（选择号≠授权）。
+- 输入：后台 public/SkyLight/Chromium/Electron 路径；type Unicode/中文/Emoji/换行/tab；PartialLanding；typetarget 拒绝；key repeat 1–200；drag 14 步；scroll 回退顺序；焦点恢复；手势锁；`copy`/`open` 正反例；微信 `act {window:<title>}` 逐键校验/Device Hub cmd 默认/iPhone Mirroring 高风险。
+- 应用/窗口：后台启动、实例/主窗选择、窗口列表、quit denylist、锁屏/会话状态；安装迁移/多副本/多实例。
+- 引擎/调度：步骤 DSL、`until` 五种等待正反例、prelocate、keepWidth、超时、lanes shared/exclusive、desk 跨进程锁、act_together 2–5 光标/并发规则/结果按 cursor。
+- Skypro E2E：32 项、四注入路径、4 SourceState、f42、Unicode/Emoji、200Hz、孤儿按下、SystemDefined、Session 隧道、看门狗、force-lock、物理接管；tap 重排/限流/重建/同步等待；passthrough 归一；degraded 状态；接管白名单正反例；macOS 14/15/26 兼容（0x4/0x5、音量/亮度键）；关闭窗口仍保护/撤销 disarm。
+- 驱动安装/卸载：SHA-256/TeamID、缓存复用、错误包拒绝、UUID 路径清理、manifest 8 键、复用 org.pqrs、flags、保留独立安装、旧路径清理、降权残留、pkgutil forget、失败回滚、驱动扩展授权。
+- 失败安全红线："宁可不开，绝不错杀"（离线不吞、半残 tap 回滚、不误杀音量/亮度/IME、不删独立 Karabiner、TCC 双保护）。
+- Tester 自检面板：sharingType 对比、截图、模拟点击、6 类事件分类/统计、日志冻结/复制；E2E 脚本驱动。
+
+### 2.4 看屏 / 视觉 / 多屏 / 镜像（D-01..D-07；OS-13/14/15/23/34/43；SKY-08/24；SD-16/18/26/37；X-28）
+- 抓屏：单窗/全屏/区域/多屏；分辨率 1280/2048/4096；display id/原点/scale/旋转/镜像分组/离屏 Space/权限失败；OCR zh-Hans/zh-Hant/en-US；hash；失败重试。
+- 实时流：fps≤30、seq/after/unchanged、JPEG/PNG、首帧 600ms 回退、指示器 linger/idle/用户停/禁用。
+- 帧差双口径：ChangeGate 96×60/1.5/2s；FrameGate 256×160/阈值 6；Skydive 30fps；4fps/JPEG 0.7/重复丢弃；Metal tile diff 32×32/3072B；token 预算 cruise 768/inspect 2048 vs 抓拍长边 2048px/4096。
+- 多屏联动：2–64 画面、镜像分组、参考屏只读 1fps/480px、无坐标映射、隐私暂停；screen.segments.v1：8KiB 段等待、≤4MiB body、1.5s 超时、2048B 元数据、参考屏每轮 2–3 张+缩略图、像素差阈值 12/千分之一/1024、≤3 参考图/≤2,097,152 px、本地 SenseVoice 750ms 静音复检、屏号语义、只发送已选屏、低带宽优先级、布局变化停会话。
+- Vision grounding：流式早停、batch/parallel/sequential、四种坐标约定、边界丢弃、fallback、TokenMeter。
+- Point/标注：Point 默认关/仅用户要求、批次 10 分钟/转发即关、目录产物、early 原图、mark_screen 全图形/ring 6s、forward 规则（≤4 图、恢复焦点/剪贴板、不 Return）；**指针通道 Dexter**：point instruction/单目标 app/pointer lane/Dexter protocol 106/虚拟光标/帧盾 Private/配置与降级/CLI --pointer/doctor。
+- Draw/ink：15 形状+clear、限额（每轮12/10s24/keep保留8/答案卡2/屏上总元素24、card 600/answer 4000/stroke 2–48）、@id/color/keep/width/speed/icon、ink.norm1000、元素跟随、Esc 清、不盖密码框。
+- Canvas：detect/draw/strokes、前台/desk/并发、PencilKit、超边缩放/居中。
+- Skypro 镜像：全局模式、发现条件/排除表 14/自身 PID/CG+SLS/32–64、置下只读、点击穿透、chrome 拖拽+80ms、重排≤3、3–50Hz、多屏、三计数暴露。
+- 覆盖层隐身：默认 sharingType=.none、设置开关默认关、`.readOnly` 仅开启时、Private 永不含绘制层。
+
+### 2.5 语音 / 实时（E-01..E-07；SD-09..17/35/41；OS-29/30/31/42；X-21）
+- STT 单测/集成：本地 SenseVoice/Qwen3-ASR/Whisper、云端 adapter fakes、Apple/Doubao/X-ASR/Parakeet 兼容、VAD/onset、early auto/on/off、部分转写、最终转写、120s 截断、停词/clean。
+- 语音输入：连续实时为主、PTT 可选条件（仅非实时/非 Skydive；实时模式退役/不同时占键；模式×按键矩阵）、快捷键冲突/录制、Esc 取消、语音键状态；`/agent/audio?ptt=1`（PCM16 16k、start/steer/stop/not_for_me、5s 预缓冲、SILENCE_MS=500、10min/3 次重连、自动增益）。
+- TTS：本机 AVSpeech/OpenAI `gpt-4o-mini-tts`/live voice_out/`say` 事件/本机 SFSpeech 回退/系统 TTS 兜底；朗读反馈/音色目录 `/agent/voice`、`/agent/voice/preview`、Settings›Voice›Voices；`speech_fallback`/`audio_end_id`；barge-in/回声过滤。
+- 本地语音模型管理：`/voice/models/*` 安装/取消/删除/加载、URL/文件夹添加、SHA、runtime 下载、`/voice/stream?fallback`。
+- instant：多语完整快捷词组（go back/forward/reload/new tab/undo/find/page/next/right click/press chord 等 + 西/中映射，15s/30 notches/85%/10 pages/60 chars 阈值）；routines：协议+客户端、name/request/target/steps 限额、不存敏感内容、32 条、缺失回 planner。
+- 实时/Skydive：Qwen Direct、Seed Realtime 双主；共享运行时（DSL/VAD/barge-in/overlay/TileDiff/ROI/cruise-inspect/四表记忆 TTL 配额 GC/主目标保护/16px/checkpoint/清除撤销/断线退避 1→32s/30s 重置/重连前复核会话模型共享授权麦克风/不重放音频工具调用历史转写/重取画面/未确认动作不补发/关麦取消/鉴权失败不重试）；wake 500ms 预录/5s 收束；可选 adapters fake；deepseek_vlm 归 planner/vision。
+- 本机 Skydive Replay（opt-in）：默认关；原声/画面/消息/动作录制、`run-…/index.html`、红色计时、停止监听/Esc/断线继续、100k 事件/256MiB、未加密警示、诊断包隔离、留存/清理；VoiceContext/Seed trace 保持 content-free。
+- 停止/暂停：双击 Esc 停任务+关麦+暂停+6s 收起；单次 Esc 清绘制；停止监听≠停止任务。
+- Provider/Decider/Relay：完整 BYOK 列表、fallback、Keychain/env、首启向导、本地模型安装；Relay add/test/use/remove/failover/冷却；模型/思考整句切换；reasoning level。
+- **BYOK 发布门禁（X-27）**：主通道（Qwen Direct/DashScope、Seed-Realtime/火山、Ark、OpenAI 或等价）各一次真实 key 冒烟；缺失 key 降级提示；无账号首启可用。
+
+### 2.6 Agent / Planner / 记忆 / 发现 / 策略（F-01..F-08；OS-16..20/24..26/41..43/45；SD-07/08/10/19/20/42/43/44；X-11/12/23）
+- StarDive Brain：StreamGuard、提前派发、并行安全评估、keeps_app、提前完成 0.8、done 复核、一次重试、重复动作、动态回合、stuck、只读意图。
+- OpenSkydive Agent：loop/thread/projection/预算/steer、并行工具调用、mergeSteps、skipClosing、closing readback、Verifier 盲判、idle、webcheck、failureKind、delegate verdict；speed 40/60/100、reasoning off/low/high、32768 token、STALL 5、循环 12×3、8 次 memory；内置工具集/前台门控/open_app 后台；pause 条件 5 失败/12-turn 循环 3 次。
+- 模型/思考切换："切到 sonnet"/"thinking off" 整句触发、无模型轮次即时切换。
+- 语音前置：early（STABLE_MS=600/控制台不提前/改口撤回）、clarify（TTL 60s/真实词冲突/首轮零工具）、cutoff（MAX_CONTINUES=3）、屏幕窗口上下文 MAX=8。
+- Observer/playbooks/resident/standby：triggers/8000 字/优先级、resident 15min/方向+量、standby 150s、agent-memory 8。
+- 原生 core.* 工具：10 工具 action/参数/readback、Apple Events、文件路径限制、sh 受控。
+- 记忆/任务：TaskStore tasks/notes/history、history/guide history/VoiceContext、fastbrain 四表（TTL/配额/脱敏/加密/GC）、memory 撤销、routines、主目标/16px/checkpoint/清除撤销。
+- 策略：Registry + 2048 策略（读棋盘/expectimax/每步核验/停止条件/不入例程/provider 无关）。
+- 发现/插件：4 工具渐进流程、核心目录（core/canvas/desk/point/providers）、插件加载/示例插件、catalog 版本/guide。
+- 自配置/预检：5 个 self-config 工具、permission preflight；服务监督（端口 18790+100、2→60 退避、0.3s 重启、SIGTERM 3s、清理 helper）。
+- Channel：Claude Code/Antigravity、standby/resident、delegate、channel attach/tools/call；/agent/task 全链路（§2.1）。
+- 浏览器：开关/热加载/损坏全关/browser_off/高风险/CDP lease/web-route/mcp grant 免 grant 范围。
+
+### 2.7 UI / UX（H-01..H-04；OS-32；SD-25/28/35；SKY-13；X-06/19/25）
+- Glisse 组件集成测试（Vitest）；主题 `--lg-*`；明/暗；三语（en/zh-Hans/zh-Hant）。
+- 窗口行为：HUD 非激活、Overlay 不抢焦点/点击穿透/贴边折返/默认 sharingType=.none、多屏、灵动岛 11 态、确认倒计时/超时拒绝、Esc×2、三问、六时钟 see/send/think/act/app/check。
+- 权限引导：四权限（录屏/AX/麦克风/输入监控）+ 驱动扩展、拖拽、吸附、60fps/15Hz/10Hz、断点恢复、授权后重启、撤销恢复、TCC 清理双条件、三态菜单图标 0/2、1/2、2/2。
+- Onboarding 6 页：欢迎/模型-BYOK/本地模型下载/权限/语音/快捷键；断点恢复。
+- Settings 14 面板：General/Safety & Privacy/About/Shortcuts/Voice/Skills/Memory/Model/Connected Agents/Service/Permissions/Browsers/HistoryTraces/Support（Account/Purchase 删除、Support 本地化、Skills/Memory 本地化）；搜索；URL scheme set；Connected Agents 12 客户端预设。
+- 首次披露/接收方 UI、布局变化复核、菜单栏接收方、同意前零抓帧；语音/快捷键/指针/登录项/自定义服务地址/历史搜索/旧步骤脱敏/`--self-test`。
+- 输出卡/字幕/答案卡/多 agent 光标 companion/任务板（4 行/6s/20s）/Point overlay/What's New/离线日志/Agent 菜单。
+- 无障碍：VoiceOver 标签、键盘可达/顺序、减少动态、增强对比 ≥4.5:1；Glisse 自带 reduced transparency/increased contrast/reduced motion；截图/行为回归。
+- 脚本化验收：启动参数、窗口列表、截图回归。
+- 安装/多副本/多实例/睡眠暂停（§2.2/2.3）在 UI 状态可见。
+
+### 2.8 工程 / 发布 / 运维（I-01..I-09；X-07/08/09/10/12/14/15/16/22/30/31/32）
+- CI 必需 job：fmt/clippy/单测、协议四端/schema、安全回归、rust-anything ≥3 crate、helper 构建/单测、Skypro E2E（实机/定时）、UI Vitest+截图/行为、benchmark（阈值）、cargo audit/deny、secret scan、Windows/Linux 编译+单测（不打包）、macOS 签名/公证门禁；分支保护/超时/缓存。
+- rust-anything：gd-safety、gd-protocol/DSL、gd-core 子集 bridge→record→diff→gate；contract digest 入 CI。
+- 基准：独立 readback、reps/中位、跳过规则、机器/版本；≥10 everyday fixture；可复现脚本与结果；性能预算（§1）。
+- 更新：DMG/签名/公证/ad-hoc；自有签名清单；SHA/代码签名/公证；原子 staging/回滚；更新前停服务/helper/bridge/tester；自动检查 UI；版本规范化。
+- 运维：traces 30 天/200MB/索引/`--json`；Seed trace 20 文件×8MiB/0600/0700/坐标仅本地；doctor（helper/权限/session/vision/provider/反检测）；queue；logs；离线诊断包脱敏；无遥测；末 64KB 日志复制；评测 CLI（skydive replay/grounding/eval/chrome-eval/advanced-eval/play-2048/osworld-bench、--record-video/--flywheel-dir）可运行。
+- 更新器专项：6 线程 Range/重定向白名单/自动检查 2.5s/可关/取消/重试/访达/网页回退/版本规范化；X-31 ADR-0001..0004；X-32 映射表入 docs/audit/；ADR-0001..0004 验收。
+- 合规：NOTICE/LICENSE/provenance 完整；PR 模板 `Source: repo@sha`；上游账本；许可名统一。
+
+## 3. "满血"核对流程（发布前）
+
+1. 逐行核对 [feature-inventory.md](feature-inventory.md)：
+   - Core / Core（新写）/ Core（工程）/ Core（内部*）→ 已实现且有对应测试（见 §4 映射）；
+   - BYOK → BYOK 真路径门禁（X-27）；
+   - Plugin → 插件 SDK + 示例插件可加载执行；
+   - 1.1 → 源码/CI/协议保留，scope 已声明；
+   - Excluded → scope §5 N-* 有理由与替代；
+   - Known limitation → UI/文档声明。
+2. 每个上游能力回溯审计，报告存入 `docs/audit/`。
+3. scope §2.1 七条裁决逐条有实现/测试。
+4. 未通过任一项：禁止发布 1.0。
+
+## 4. Inventory → Acceptance 映射（覆盖核对）
+
+| Inventory | 验收小节 | Inventory | 验收小节 |
+|---|---|---|---|
+| SKY-01..08 | §2.3/§2.4 | OS-01/02/03/04 | §2.1/§2.6 |
+| SKY-09/10 | §2.1/§2.3/§2.7 | OS-05..12 | §2.3 |
+| SKY-11/12 | §2.3/§2.8 | OS-13/14/15 | §2.4 |
+| SKY-13 | §2.7 | OS-16..19 | §2.6 |
+| SKY-14 | §2.8 | OS-20 | §2.6 |
+| SKY-15/16 | §2.2/§2.7 | OS-21/22 | §2.2/§2.6 |
+| SKY-17/24/26 | §2.3/§2.4/§2.8 | OS-23/43 | §2.4 |
+| SKY-23/25 | §2.2/§2.3 | OS-24/25/26 | §2.6 |
+| SD-01/02 | §2.1 | OS-27/41 | §2.1/§2.6 |
+| SD-03/04/05 | §2.2/§2.3 | OS-28 | N-05 |
+| SD-06/07/08 | §2.3/§2.6 | OS-29/30/31 | §2.5 |
+| SD-09/10 | §2.5/§2.6 | OS-32 | §2.7 |
+| SD-11/12/13 | §2.5 | OS-33/34 | §2.2/§2.3 |
+| SD-14..17 | §2.5 | OS-35..37/44/45 | N-01/N-11/1.1 |
+| SD-18 | §2.4 | OS-38/42/46 | §2.1/§2.8 |
+| SD-19/20 | §2.3/§2.6 | OS-39 | 见 X-11 |
+| SD-21/22/23 | §2.1/§2.5 | OS-40 | §2.7 |
+| SD-24 | N-05 | X-01..04 | §2.1/§2.2 |
+| SD-25/26/27/28 | §2.2/§2.4/§2.7 | X-05..10 | §2.8 |
+| SD-29/30 | N-01 | X-11/12/23 | §2.6/§2.7 |
+| SD-31/32 | §2.8 | X-13/14/15/16 | §2.7/§2.8 |
+| SD-33 | §2.8 | X-17/18 | §3 |
+| SD-34 | §1 | X-19/20/21 | §2.1/§2.3/§2.5 |
+| SD-35/36/37/38/39/40 | §2.5/§2.8/§2.4/§2.7/§2.3 | X-22/24/25/26/27/28/29/30/31/32/33 | §2.1/§2.2/§2.6/§2.7/§2.8/1.1 |
+| SD-41/42/43/44/45 | §2.2/§2.3/§2.6 | | |
+
+
+> 补充映射：SD-46（指针通道）→ §2.4/§2.5；SD-47（Replay）→ §2.5/§2.8；SD-48（披露/接收方）→ §2.2/§2.7；SD-49（设置/历史/自检）→ §2.7；SD-50（instant/Seed trace/评测）→ §2.5/§2.8；OS-47..49（语音前端/音色/模型）→ §2.5；OS-50/51（early/clarify/cutoff/窗口定向）→ §2.2/§2.6；SKY-18..22/27 为 Excluded/Known limitation，按 scope §5 N-* 处理。

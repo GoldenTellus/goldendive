@@ -1,0 +1,22 @@
+# 审计记录（Audit）
+
+本目录保存 goldendive 范围/功能覆盖/文档质量审计记录。
+
+## 2026-12-25 文档与满血覆盖审计（5 个子 agent）
+
+审计对象：`docs/scope.md`、`docs/feature-inventory.md`、`docs/acceptance.md`、`docs/adr/0000-architecture.md`、`README.md`、`NOTICE.md`、`docs/upstreams.md`。
+上游基线：Skypro v0.0.6 (`155208f`)、OpenSkydive v0.1.53 (`d4d9796d`)、StarDive v0.0.22 (`4ac750f3`)。
+
+五路审计：
+1. Skypro 覆盖审计：发现 P0（接管范围/能力边界/TCC 归属/macOS 14-15-26 兼容/Tester/更新器/socket 暴露）、P1（tap 退避/驱动 flags/镜像细节/权限细节/日志/UUID/更新器 UX/测试矩阵/红线）、P2。
+2. OpenSkydive 覆盖审计：发现 P0（`/agent/task`、Relay、Canvas、chatgpt backend、act_together 归属）、P1（until/agent 工具/observer-playbooks/native-tools 细节/point/onboarding 与 settings/benchmark）、P2。
+3. StarDive 覆盖审计：发现 P0（自动暂停双机制、SecureFieldMask 帧级遮蔽、只读意图护栏）、P1（能力位/目录控件/重连/wake/主目标/16px/checkpoint/Overlay 隐身/copy/strategies/PTT 退役）、P2（draw 计数/三表/TaskStore/routines/帧差双口径/KPI 分层/TTS/Raixis/edition/onboarding）。
+4. 内部一致性与颗粒度审计：发现 P0/P1/P2（scope↔inventory 双向缺项、acceptance 缺 ID 映射、repeat 冲突、draw 计数、desk 归属、工具映射、插件交付、LICENSE、BYOK 门禁、默认值、CI、crate 映射、N 清单）。
+5. 历史缺口闭合审计：11 项历史缺口 8 完整闭合、3 部分闭合、0 未闭合；新增 P0 egress 白名单与若干 P1。
+
+处理：以上发现已合入 `v1.0-scope-2` 文档修订（scope/inventory/acceptance/ADR/NOTICE/README 等）；后续每个上游能力回溯审计继续记录于本目录。
+
+## 残余与复核（2026-12-25 第二轮）
+
+- 第一轮 11 项历史缺口：8 完整闭环、3 部分闭环，已全部在 v1.0-scope-2 中补写；第二轮复核发现的 P0（ADR 15→16 工具、ADR D7 口径、crate 映射 gd-platform/gd-plugin、kind4 分片语义、native-tools 精确 action 表、Dexter 指针通道、Skydive Replay、首次披露/接收方同意、语音前端/语音模型管理、early/clarify/cutoff）已在 `v1.0-scope-3` 修订中补齐（本次文件）。
+- 待后续核验项：ADR-0001..0004 定稿、X-32 工具/上游测试映射表落 `docs/audit/`、P1 细节（多屏 8KiB/参考图阈值、确认倒计时/PTT/TTS 语义矩阵、Seed trace 限额、instant 完整词组、微信窗口定向/Device Hub）已写入 scope/inventory/acceptance。
