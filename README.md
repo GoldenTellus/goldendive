@@ -44,4 +44,4 @@ goldendive 1.0 的目标是把三个项目的**所有功能能力满血包含**�
 | OpenSkydive | v0.1.53 | `d4d9796d` |
 | StarDive | v0.0.22 | `4ac750f3` |
 
-后续上游更新通过同步 PR 进入 goldendive，见 [docs/upstreams.md](docs/upstreams.md)。
+后续上游更新通过同步 PR 进入 goldendive，见 [docs/upstreams.md](docs/upstreams.md) 与 [docs/maintenance.md](docs/maintenance.md)。

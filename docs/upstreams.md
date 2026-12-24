@@ -22,6 +22,7 @@
 
 ## 3. 同步账本（Upstream Ledger）
 
+> 长期维护职责、授权边界与完整流程见 [maintenance.md](maintenance.md)。
 每次同步在 `docs/upstream-ledger.md` 追加一行：
 
 | 字段 | 说明 |
