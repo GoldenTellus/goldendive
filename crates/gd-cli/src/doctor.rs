@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use gd_config::Config;
+use gd_config::{Config, ProcessEnv, SecretEnv};
 use gd_platform::{helper_candidates, PlatformKind, StatePaths};
 
 /// Build a local diagnostic report (no secrets printed) for a home + platform.
@@ -27,7 +27,7 @@ pub fn doctor_for(home: &Path, platform: PlatformKind) -> String {
                     let key = provider
                         .api_key_env
                         .as_deref()
-                        .map(|name| std::env::var(name).is_ok_and(|v| !v.trim().is_empty()))
+                        .map(|name| ProcessEnv.get(name).is_some_and(|v| !v.trim().is_empty()))
                         .unwrap_or(false);
                     lines.push(format!(
                         "provider={} model={} key_configured={key}",

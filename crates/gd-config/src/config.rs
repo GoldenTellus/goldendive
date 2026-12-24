@@ -72,6 +72,16 @@ pub trait SecretEnv {
     fn get(&self, name: &str) -> Option<String>;
 }
 
+/// Process environment adapter; reads only the named env var (never logs values).
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ProcessEnv;
+
+impl SecretEnv for ProcessEnv {
+    fn get(&self, name: &str) -> Option<String> {
+        std::env::var(name).ok()
+    }
+}
+
 impl SecretEnv for std::collections::HashMap<String, String> {
     fn get(&self, name: &str) -> Option<String> {
         std::collections::HashMap::get(self, name).cloned()

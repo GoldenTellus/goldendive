@@ -1,0 +1,29 @@
+{
+  "id": "sample.minimal",
+  "name": "Sample Minimal Plugin",
+  "version": "0.1.0",
+  "api_version": 1,
+  "min_goldendive": "1.0.0",
+  "license": "MIT",
+  "source": "original",
+  "actions": [
+    {
+      "id": "sample.echo",
+      "summary": "Echo input text back (reference plugin action)",
+      "guide": "Pass {\"text\": \"...\"}; returns the same text. Used to demonstrate plugin loading and execution.",
+      "mutating": false
+    },
+    {
+      "id": "sample.note",
+      "summary": "Return a local note summary (reference plugin action)",
+      "guide": "Pass {\"text\": \"...\"}; returns a note record without writing files or network.",
+      "mutating": false
+    }
+  ],
+  "permissions": {
+    "apps": [],
+    "needs_foreground": false,
+    "writes_files": false,
+    "network": false
+  }
+}
