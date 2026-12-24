@@ -33,3 +33,13 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test (all platforms)
         run: cargo test --workspace --all-targets
+
+  native-macos-helper:
+    name: native macOS helper (swift test)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift test
+        run: swift test --package-path native/macos-helper
+      - name: Swift release build
+        run: swift build -c release --package-path native/macos-helper
