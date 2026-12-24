@@ -7,4 +7,4 @@ pub mod types;
 
 pub use incremental::LineParser;
 pub use parse::parse_line;
-pub use types::{Command, Element, ParsedLine, Rejected};
+pub use types::{Command, Element, ElementTable, ParsedLine, Rejected};

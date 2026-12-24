@@ -12,6 +12,7 @@ name = "gd-ref-fake"
 path = "src/bin/gd-ref-fake.rs"
 
 [dependencies]
+gd-core = { path = "../gd-core" }
 gd-protocol = { path = "../gd-protocol" }
 gd-safety = { path = "../gd-safety" }
 serde.workspace = true

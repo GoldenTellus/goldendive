@@ -22,12 +22,13 @@
 | #14 | `3232d5b` | `gd-live` 状态机/重连/四表记忆/Replay/FakeAdapter + `gd-plugin` manifest/registry | 89 |
 | #15 | `2ce94c7` | `gd-desktop` 窗口 spec/HUD/Island/ConfirmTimer + `gd-macos-client` JSONL client | 101 |
 | #16 | `bad2820` | `gd-config` 校验/密钥解析 + `gd-trace` 脱敏/存储 + `gd-cli` 基础命令 | 107 |
+| #17 | `1ab262f` | `gd-core` 行命令 DSL 初始解析器（parse_line/LineParser/element/draw/边界与测试） | 112 |
 
-当前 `cargo test --workspace --all-targets`：**107 passed, 0 failed**；CI macOS/Ubuntu/Windows 全绿。
+当前 `cargo test --workspace --all-targets`：**112 passed, 0 failed**；CI macOS/Ubuntu/Windows 全绿。
 
 ## 尚未完成（1.0 仍需继续）
 
-- 协议全部 35 事件的强类型 payload 模型（当前为 EventType/Envelope+WireCommand/CommandResult 核心类型）；LineParser/命令 DSL 完整解析（待下一 PR）。
+- 协议全部 35 事件的强类型 payload 模型（当前为 EventType/Envelope+WireCommand/CommandResult 核心类型）；LineParser 需补齐与 StarDive `commands.py`/`draw.py` 的完全对等（draw 选项/按键归一化/norm1000/code fence/参数形状）并用上游 fixture 对拍。
 - gd-core Engine 的完整 steps 执行（目前只分派 op + 简化 until）、act_together 运行时、真实跨进程 desk/live queue。
 - gd-model 的 HTTP/SSE/WS provider 实现、relay/chain、真实 provider fallback；gd-vision 真实视觉 provider。
 - gd-agent 实际 planner loop、thread/projection、merge/closing 完整流程。
