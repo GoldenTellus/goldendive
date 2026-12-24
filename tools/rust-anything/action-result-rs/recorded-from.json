@@ -1,0 +1,122 @@
+{
+  "unit": "src/action-result.js",
+  "files": 1,
+  "fingerprint": "24cd233cfb62ee0f",
+  "file_sha256": {
+    "src/action-result.js": "4f53dd686501e09b6db74e2c0b67dd687efb5443a50165bee006151385f2d81d"
+  },
+  "closure": 2,
+  "producer": {
+    "version": "6.4.0",
+    "sha256": "d00a11a77aea4c40838e11bf97e37a7940733a84537214c0bb4bed9dfb85a866",
+    "target": "aarch64-macos"
+  },
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null,
+    "localtime": "Asia/Shanghai"
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": "C.UTF-8",
+    "LC_MESSAGES": null,
+    "LANG": "C.UTF-8"
+  },
+  "cases": 118,
+  "cases_hash": "a47fe1d435e9bfb1",
+  "coverage": {
+    "lines": 111,
+    "reached": 111,
+    "files": [
+      {
+        "file": "src/action-result.js",
+        "lines": 111,
+        "reached": 111,
+        "missed": ""
+      }
+    ]
+  },
+  "generated": 118,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "ran": [
+    "src/action-result.js"
+  ],
+  "reach": {
+    "outcomes": 110,
+    "reached": 105,
+    "unreached": [
+      {
+        "file": "src/action-result.js",
+        "line": 39,
+        "column": 55,
+        "condition": "route",
+        "never": "true"
+      },
+      {
+        "file": "src/action-result.js",
+        "line": 56,
+        "column": 21,
+        "condition": "typeof note === \"string\"",
+        "never": "false"
+      },
+      {
+        "file": "src/action-result.js",
+        "line": 79,
+        "column": 22,
+        "condition": "err?.message ?? err",
+        "never": "false"
+      },
+      {
+        "file": "src/action-result.js",
+        "line": 116,
+        "column": 41,
+        "condition": "e.evidence",
+        "never": "false"
+      },
+      {
+        "file": "src/action-result.js",
+        "line": 117,
+        "column": 64,
+        "condition": "e.evidence",
+        "never": "false"
+      }
+    ],
+    "never_evaluated": [],
+    "tried": 0,
+    "kept": 0
+  },
+  "runtime": {
+    "program": "node",
+    "version": "v24.16.0",
+    "v8": "13.6.233.17-node.49",
+    "icu": "78.3",
+    "unicode": "17.0",
+    "tz": "2026b",
+    "cldr": "48.0",
+    "intl_locale": "en-US"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "tools/rust-anything/action-result-rs",
+      "--count",
+      "0",
+      "--inputs",
+      "tools/rust-anything/action-result-rs/inputs.jsonl",
+      "--from-tests",
+      "--",
+      "node",
+      "--test",
+      "test/action-result.test.js"
+    ],
+    "cwd": "../../.."
+  }
+}

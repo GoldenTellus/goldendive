@@ -1,0 +1,84 @@
+{"fn": "actionResult", "args": [{"effect": "confirmed"}]}
+{"fn": "actionResult", "args": [{"effect": "partial"}]}
+{"fn": "actionResult", "args": [{"effect": "unverifiable"}]}
+{"fn": "actionResult", "args": [{"effect": "suspected_noop"}]}
+{"fn": "actionResult", "args": [{"effect": "refused"}]}
+{"fn": "actionResult", "args": [{"effect": "bogus"}]}
+{"fn": "actionResult", "args": [{"effect": null}]}
+{"fn": "actionResult", "args": [{}]}
+{"fn": "actionResult", "args": [{"effect": "confirmed", "route": "skylight", "evidence": "ev", "hint": "hi"}]}
+{"fn": "actionResult", "args": [{"effect": "confirmed", "route": "", "evidence": "", "hint": ""}]}
+{"fn": "actionResult", "args": [{"effect": "confirmed", "route": 123, "evidence": 0, "hint": false}]}
+{"fn": "fromHelperReply", "args": ["click"]}
+{"fn": "fromHelperReply", "args": ["click", {}]}
+{"fn": "fromHelperReply", "args": ["type"]}
+{"fn": "fromHelperReply", "args": ["type", {}]}
+{"fn": "fromHelperReply", "args": ["key"]}
+{"fn": "fromHelperReply", "args": ["key", {}]}
+{"fn": "fromHelperReply", "args": [""]}
+{"fn": "fromHelperReply", "args": ["", {}]}
+{"fn": "fromHelperReply", "args": ["type", {"effect": "confirmed", "route": "skylight", "evidence": "ax readback matched"}]}
+{"fn": "fromHelperReply", "args": ["type", {"effect": "bogus", "route": "x"}]}
+{"fn": "fromHelperReply", "args": ["type", {"route": "skylight", "verified": true}]}
+{"fn": "fromHelperReply", "args": ["click", {"covered": "covered by Finder"}]}
+{"fn": "fromHelperReply", "args": ["click", {"chose": "2D Bar", "route": "ax"}]}
+{"fn": "fromHelperReply", "args": ["click", {"items": ["a", "b"]}]}
+{"fn": "fromHelperReply", "args": ["key", {"focusTaken": true}]}
+{"fn": "fromHelperReply", "args": ["key", {"focusTaken": true, "verified": true}]}
+{"fn": "fromHelperReply", "args": ["key", {"effect": "refused", "hint": "no"}]}
+{"fn": "resultForStep", "args": [{"wait": {"ax_contains": "x"}}, "held after 1 poll(s)"]}
+{"fn": "resultForStep", "args": [{"wait": true}]}
+{"fn": "resultForStep", "args": [{"click": 1}, "", {"effect": "confirmed", "route": "ax", "evidence": "e"}]}
+{"fn": "resultForStep", "args": [{"quit": true}, "app still running"]}
+{"fn": "resultForStep", "args": [{"quit": true}, "quit ok"]}
+{"fn": "resultForStep", "args": [{"draw": {"pen": []}}, "drew"]}
+{"fn": "resultForStep", "args": [{"fill": {}}, "filled"]}
+{"fn": "resultForStep", "args": [{"write": {}}, "wrote"]}
+{"fn": "resultForStep", "args": [{"chart": {}}, "charted"]}
+{"fn": "resultForStep", "args": [{"note": "x"}, "noted"]}
+{"fn": "resultForStep", "args": [{"icon": "star"}, "icon"]}
+{"fn": "resultForStep", "args": [{"shift": {"by": 1}}, "shifted"]}
+{"fn": "resultForStep", "args": [{"jianying": {}}, "edited"]}
+{"fn": "resultForStep", "args": [{"locate_click": "button"}, "located", {"route": "vision"}]}
+{"fn": "resultForStep", "args": [{"locate_click": "button"}, "located"]}
+{"fn": "resultForStep", "args": [{"click": 1}, "noted"]}
+{"fn": "resultForStep", "args": [{"click": 1}, {"note": "x"}, {}]}
+{"fn": "resultForError", "args": ["needs-focus: inactive editor"]}
+{"fn": "resultForError", "args": ["permission: accessibility"]}
+{"fn": "resultForError", "args": ["screen-locked: desktop locked"]}
+{"fn": "resultForError", "args": ["needs-focus"]}
+{"fn": "resultForError", "args": ["x needs-focus y"]}
+{"fn": "resultForError", "args": ["high-risk: app refused"]}
+{"fn": "resultForError", "args": ["not opened"]}
+{"fn": "resultForError", "args": ["interrupted after typing 3 of 10 characters"]}
+{"fn": "resultForError", "args": ["skylight route landed partial text"]}
+{"fn": "resultForError", "args": ["partial/corrupted"]}
+{"fn": "resultForError", "args": ["condition {\"ax_contains\":\"42\"} not met in 1000 ms (4 polls)"]}
+{"fn": "resultForError", "args": ["nothing changed"]}
+{"fn": "resultForError", "args": ["did not accept"]}
+{"fn": "resultForError", "args": ["no change"]}
+{"fn": "resultForError", "args": ["unexpected socket reset"]}
+{"fn": "resultForError", "args": [""]}
+{"fn": "resultForError", "args": [{"message": "needs-focus: inactive editor"}]}
+{"fn": "resultForError", "args": [{"message": "unexpected"}]}
+{"fn": "resultForError", "args": ["message", {"refused": true}]}
+{"fn": "resultForError", "args": ["message", {"aborted": true}]}
+{"fn": "resultForError", "args": [{"message": "nothing changed"}, {}]}
+{"fn": "resultForError", "args": [{"message": "not met in 5 ms"}, {}]}
+{"fn": "summarizeEffects", "args": []}
+{"fn": "summarizeEffects", "args": [[]]}
+{"fn": "summarizeEffects", "args": [[{"effect": "unverifiable"}]]}
+{"fn": "summarizeEffects", "args": [[{"effect": "unverifiable"}, {"effect": "confirmed"}]]}
+{"fn": "summarizeEffects", "args": [[{"effect": "confirmed"}, {"effect": "suspected_noop"}]]}
+{"fn": "summarizeEffects", "args": [[{"effect": "suspected_noop"}, {"effect": "partial"}]]}
+{"fn": "summarizeEffects", "args": [[{"effect": "partial"}, {"effect": "refused"}]]}
+{"fn": "summarizeEffects", "args": [[{"effect": "refused"}, {"effect": "partial"}]]}
+{"fn": "summarizeEffects", "args": [[{"effect": "unknown"}]]}
+{"fn": "summarizeEffects", "args": [[{}, {"effect": null}]]}
+{"fn": "summarizeEffects", "args": [[{"effect": "confirmed"}, {"effect": "unverifiable"}]]}
+{"fn": "stepNote", "args": [{}]}
+{"fn": "stepNote", "args": [{"effect": "suspected_noop", "note": "clicked", "evidence": "none", "hint": "try again"}]}
+{"fn": "stepNote", "args": [{"effect": "suspected_noop", "note": "clicked", "evidence": "none"}]}
+{"fn": "stepNote", "args": [{"effect": "confirmed", "note": "clicked", "evidence": "chose the menu item X"}]}
+{"fn": "stepNote", "args": [{"effect": "confirmed", "note": "clicked", "evidence": "other"}]}
+{"fn": "stepNote", "args": [{"effect": "partial", "note": "typed", "evidence": "x", "hint": "y"}]}
