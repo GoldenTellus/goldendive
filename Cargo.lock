@@ -63,6 +63,9 @@ version = "0.1.0"
 dependencies = [
  "gd-core",
  "gd-model",
+ "gd-protocol",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
