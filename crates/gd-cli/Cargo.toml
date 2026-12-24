@@ -10,4 +10,9 @@ rust-version.workspace = true
 name = "goldendive"
 path = "src/main.rs"
 
+[lib]
+name = "gd_cli"
+path = "src/lib.rs"
+
 [dependencies]
+gd-protocol = { path = "../gd-protocol" }
