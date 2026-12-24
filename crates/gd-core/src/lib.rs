@@ -19,4 +19,4 @@ pub use ir::{
     CoordSpace, FrameRef, PlanGroup, Receipt, Step, Target,
 };
 pub use lanes::{classify_step, lane_key, Desk, StepClass};
-pub use line::{parse_line, Command, Element, LineParser, ParsedLine, Rejected};
+pub use line::{parse_line, Command, Element, ElementTable, LineParser, ParsedLine, Rejected};

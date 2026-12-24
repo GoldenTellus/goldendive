@@ -73,9 +73,46 @@ fn handshake_ping_safety_and_errors() {
         &mut stdin,
         &json!({"v":"gd-ref.v1","id":4,"op":"lines.parse","args":{"line":"say hi"}}),
     );
-    let stub = read_json(&mut reader);
-    assert_eq!(stub["ok"], false);
-    assert_eq!(stub["error"]["code"], "not_implemented");
+    let parsed = read_json(&mut reader);
+    assert_eq!(parsed["ok"], true);
+    assert_eq!(parsed["result"]["kind"], "command");
+    assert_eq!(parsed["result"]["command"]["verb"], "say");
+    assert_eq!(parsed["result"]["command"]["args"]["text"], "hi");
+
+    send(
+        &mut stdin,
+        &json!({"v":"gd-ref.v1","id":40,"op":"lines.parse","args":{"line":"click 2000 10","width":1280,"height":800}}),
+    );
+    let rejected = read_json(&mut reader);
+    assert_eq!(rejected["ok"], true);
+    assert_eq!(rejected["result"]["kind"], "rejected");
+
+    send(
+        &mut stdin,
+        &json!({"v":"gd-ref.v1","id":41,"op":"lines.parse","args":{"line":"Some prose","width":1280,"height":800}}),
+    );
+    let none = read_json(&mut reader);
+    assert_eq!(none["ok"], true);
+    assert_eq!(none["result"]["kind"], "none");
+
+    send(
+        &mut stdin,
+        &json!({"v":"gd-ref.v1","id":42,"op":"lines.parse","args":{}}),
+    );
+    let missing_line = read_json(&mut reader);
+    assert_eq!(missing_line["ok"], false);
+    assert_eq!(missing_line["error"]["code"], "bad_request");
+
+    send(
+        &mut stdin,
+        &json!({"v":"gd-ref.v1","id":43,"op":"lines.feed","args":{"chunks":["click 1 2\nclick ", "3 4\nprose line\n"],"width":1280,"height":800}}),
+    );
+    let feed = read_json(&mut reader);
+    assert_eq!(feed["ok"], true);
+    assert_eq!(feed["result"]["events"].as_array().unwrap().len(), 2);
+    assert_eq!(feed["result"]["events"][0]["command"]["verb"], "click");
+    assert_eq!(feed["result"]["prose"], json!(["prose line"]));
+    assert_eq!(feed["result"]["pending"], "");
 
     send(
         &mut stdin,
