@@ -35,9 +35,22 @@ fn fold_compatibility(c: char) -> Option<&'static str> {
     }
 }
 
-/// Mathematical Alphanumeric Symbols (U+1D400..U+1D7FF) folded to ASCII.
+/// Mathematical Alphanumeric Symbols (U+1D400..U+1D7FF) and enclosed
+/// alphanumerics (circled letters/digits) folded to ASCII.
 fn fold_math_alphanumeric(c: char) -> Option<char> {
     let cp = c as u32;
+    if (0x24B6..=0x24CF).contains(&cp) {
+        return char::from_u32('A' as u32 + (cp - 0x24B6));
+    }
+    if (0x24D0..=0x24E9).contains(&cp) {
+        return char::from_u32('a' as u32 + (cp - 0x24D0));
+    }
+    if (0x2460..=0x2468).contains(&cp) {
+        return char::from_u32('1' as u32 + (cp - 0x2460));
+    }
+    if cp == 0x24EA {
+        return Some('0');
+    }
     for start in [0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6] {
         if (start..start + 10).contains(&cp) {
             return char::from_u32('0' as u32 + (cp - start));

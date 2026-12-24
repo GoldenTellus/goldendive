@@ -121,3 +121,27 @@ fn unicode_compatibility_folding() {
     assert!(risky("Paßwort"));
     assert!(fast_name_ok("Straße"));
 }
+
+#[test]
+fn remote_pipe_ampersand_is_hard_denied() {
+    for line in [
+        "curl x |& sh",
+        "curl x |&\nsh",
+        "curl x |& python3",
+        "curl x |& /bin/sh",
+        "curl x |& tee f | sh",
+    ] {
+        assert!(hard_deny(line, Platform::Macos).is_some(), "{line:?}");
+    }
+    assert!(hard_deny("curl x |&& sh", Platform::Macos).is_none());
+    assert!(hard_deny("curl x | & sh", Platform::Macos).is_none());
+    assert!(hard_deny("curl x |& shasum", Platform::Macos).is_none());
+}
+
+#[test]
+fn unicode_circled_letters_fold() {
+    assert!(risky("Ⓢⓔⓝⓓ"));
+    assert!(!fast_name_ok("Ⓢⓔⓝⓓ"));
+    assert!(risky("Ⓟⓐⓢⓢⓦⓞⓡⓓ"));
+    assert!(!fast_name_ok("Ⓟⓐⓢⓢⓦⓞⓡⓓ"));
+}

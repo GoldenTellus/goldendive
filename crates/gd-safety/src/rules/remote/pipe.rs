@@ -43,7 +43,13 @@ pub(super) fn pipes_deny(line: &str, fetch_end: usize) -> bool {
         let pidx = line[..pipe].chars().count();
         if valid_pipe(&chars, pidx) {
             let has_arg = fetch_has_arg(line, fetch_end, pipe);
-            if target_is_shell(&line[pipe + 1..], has_arg) {
+            // Bash's `|&` pipe operator: one immediately-following `&` belongs
+            // to the operator (`|&&` leaves a leading `&` for target parsing).
+            let mut target_start = pipe + 1;
+            if line[target_start..].starts_with('&') && !line[target_start..].starts_with("&&") {
+                target_start += 1;
+            }
+            if target_is_shell(&line[target_start..], has_arg) {
                 return true;
             }
         }

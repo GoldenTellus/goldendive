@@ -27,7 +27,7 @@ fn fixture_metadata_matches_upstream_baseline() {
         .unwrap_or("")
         .contains("PolyForm-Noncommercial"));
     let cases = doc["cases"].as_array().expect("cases array");
-    assert_eq!(cases.len(), 100);
+    assert_eq!(cases.len(), 110);
     assert_eq!(
         doc["case_count"].as_u64().map(|n| n as usize),
         Some(cases.len())
