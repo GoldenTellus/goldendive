@@ -1,55 +1,23 @@
-//! SafetyGate contracts (Phase 0 skeleton; rule engine lands in PR3).
+//! goldendive SafetyGate (Phase 1 initial implementation).
+//!
+//! Layering follows `docs/scope.md` B-01/B-02:
+//! hard deny -> must confirm -> risk decider -> dangerous-name floor.
+//! The rule tables are an initial subset; full StarDive parity fixtures land separately.
 #![forbid(unsafe_code)]
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Verdict {
-    Allow,
-    Confirm,
-    Deny,
-}
+pub mod approval;
+pub mod egress;
+pub mod gate;
+pub mod rules;
+pub mod types;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GateContext {
-    pub mode: crate::ModeView,
-    pub readonly: bool,
-    pub held_keys: Vec<String>,
-    pub typed_line: String,
-}
-
-/// Minimal structural view used by the skeleton; replaced by `gd-protocol::Mode` in PR2.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ModeView {
-    Guide,
-    DryRun,
-    Background,
-    Drive,
-}
-
-pub trait RiskDecider: Send + Sync {
-    fn score(&self, command: &str) -> Option<f32>;
-}
-
-/// Placeholder gate that fails closed until the real four-layer engine lands.
-pub struct SafetyGate;
-
-impl SafetyGate {
-    pub fn evaluate(_command: &str, _ctx: &GateContext) -> Verdict {
-        // Skeleton: fail closed; do not use for runtime decisions.
-        Verdict::Confirm
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn skeleton_gate_fails_closed() {
-        let ctx = GateContext {
-            mode: ModeView::DryRun,
-            readonly: false,
-            held_keys: vec![],
-            typed_line: String::new(),
-        };
-        assert_eq!(SafetyGate::evaluate("click 1 2", &ctx), Verdict::Confirm);
-    }
-}
+pub use approval::{Approval, ConfirmDecision, ConfirmRequest, DenyAllApproval};
+pub use egress::{Caller, EgressDeny, EgressPolicy};
+pub use gate::{evaluate, ordered_verdict, typed_line_verdict, SafetyGate};
+pub use rules::{
+    floor_confirms, hard_deny, is_mutating, must_confirm, readonly_allows, FastPathInput,
+};
+pub use types::{
+    DeciderOutcome, Decision, FieldInfo, GateContext, Layer, Platform, RiskDecider, Verdict,
+    RISK_THRESHOLD,
+};
