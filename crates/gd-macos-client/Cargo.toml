@@ -7,3 +7,5 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+gd-platform = { path = "../gd-platform" }
+serde_json.workspace = true
