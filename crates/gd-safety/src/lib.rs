@@ -18,6 +18,6 @@ pub use rules::{
     floor_confirms, hard_deny, is_mutating, must_confirm, readonly_allows, FastPathInput,
 };
 pub use types::{
-    DeciderOutcome, Decision, FieldInfo, GateContext, Layer, Platform, RiskDecider, Verdict,
-    RISK_THRESHOLD,
+    DeciderOutcome, Decision, FieldInfo, GateContext, Layer, LocalDecider, Platform, RiskDecider,
+    Verdict, RISK_THRESHOLD,
 };

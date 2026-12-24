@@ -126,6 +126,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gd-ref"
+version = "0.1.0"
+dependencies = [
+ "gd-protocol",
+ "gd-safety",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "gd-safety"
 version = "0.1.0"
 dependencies = [

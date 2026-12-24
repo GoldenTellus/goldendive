@@ -19,7 +19,8 @@ members = [
   "crates/gd-windows",
   "crates/gd-linux",
   "crates/gd-desktop",
-  "crates/gd-cli"
+  "crates/gd-cli",
+  "crates/gd-ref"
 ]
 
 [workspace.package]

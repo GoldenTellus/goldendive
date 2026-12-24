@@ -20,7 +20,7 @@ goldendive 的目标是把三个互补但独立的项目合并成一个产品，
 ### D1. Rust 统一业务内核 + 原生胶水（Rust-first，不是 Rust-only）
 
 - 业务逻辑全部进入 Rust workspace：协议、会话、安全闸、引擎/DSL、provider/decider、视觉 grounding、planner/verifier、MCP、STT 接口、配置/轨迹、CLI。
-- Crate 映射：`gd-protocol`、`gd-safety`、`gd-core`、`gd-platform`、`gd-model`、`gd-vision`、`gd-agent`、`gd-live`、`gd-stt`、`gd-mcp`、`gd-discovery`、`gd-plugin`、`gd-config`、`gd-trace`、`gd-desktop`、`gd-cli`、`gd-macos-client`、`gd-windows`（1.1）、`gd-linux`（1.1）。
+- Crate 映射：`gd-protocol`、`gd-safety`、`gd-core`、`gd-platform`、`gd-model`、`gd-vision`、`gd-agent`、`gd-live`、`gd-stt`、`gd-mcp`、`gd-discovery`、`gd-plugin`、`gd-config`、`gd-trace`、`gd-desktop`、`gd-cli`、`gd-macos-client`、`gd-windows`（1.1）、`gd-linux`（1.1）；dev-only `gd-ref`（`publish=false`）。
 - macOS 平台胶水（AX、ScreenCaptureKit、CGEvent、SkyLight、EventTap、DriverKit 交互）保留 Swift/ObjC/C，通过稳定 JSONL helper 协议与 Rust 内核通信；不为了语言纯洁性重写系统私有 API。
 - 理由：Rust 提供单二进制、强类型协议/安全模型、并发安全、与 Tauri/Rust 客户端一致；原生胶水降低 macOS 私有 API 风险。
 - 约束：新增纯逻辑模块优先 Rust；跨平台抽象在 `gd-platform`（gd-core 依赖它）；单文件 ≤200 行目标、硬上限 300。
