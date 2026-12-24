@@ -18,7 +18,7 @@
 8. `gd-agent`（Planner/Verifier/Judge/Closing/Observer traits + fake）
 9. `gd-mcp`（16 工具 ToolSpec/registry）
 10. `gd-live`（实时/Skydive/Replay 类型与接口）、`gd-plugin`（Manifest/Loader）
-11. `gd-macos-client`（helper JSONL 客户端/鉴权/超时重连/fake）、`gd-windows`/`gd-linux`（1.1 compile-only）
+11. `gd-macos-client`（helper JSONL 客户端/鉴权/超时重连/fake）、`gd-windows`/`gd-linux`（1.1 compile-only）；dev-only：`crates/gd-ref`（gd-ref.v1 参考 sidecar，`publish = false`，不发布）
 12. `gd-cli`、`gd-desktop`（Tauri 宿主 command 占位）+ `apps/desktop` 空壳
 
 依赖 DAG：`gd-protocol` 零业务依赖；`gd-safety` 只依赖 `gd-protocol`；`gd-core` 依赖 `gd-protocol + gd-safety + gd-platform`；`gd-model` 实现 `gd-safety::RiskDecider`；上层聚合。**不得循环依赖**；不新增 `gd-common`（错误类型膨胀再走 ADR）。

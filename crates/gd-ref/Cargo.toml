@@ -1,0 +1,18 @@
+[package]
+name = "gd-ref"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "gd-ref-fake"
+path = "src/bin/gd-ref-fake.rs"
+
+[dependencies]
+gd-protocol = { path = "../gd-protocol" }
+gd-safety = { path = "../gd-safety" }
+serde.workspace = true
+serde_json.workspace = true

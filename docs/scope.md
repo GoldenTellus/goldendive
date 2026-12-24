@@ -372,7 +372,7 @@
 ### I. 工程、测试、发布与运维
 
 - **I-01 仓库结构与 crate 映射**
-  - Rust workspace：`gd-protocol`（协议类型/事件）、`gd-safety`（SafetyGate/审批/egress）、`gd-core`（DSL/engine/lanes/desk/executor 接口）、`gd-platform`（平台 trait/路径/helper 发现/平台实现）、`gd-model`（provider/streaming/decider）、`gd-vision`（grounding/OCR 接口/token meter）、`gd-agent`（planner/verifier/judge/closing/observer）、`gd-live`（实时/Skydive/语音/Replay）、`gd-stt`（STT/VAD/instant/TTS 接口/语音模型管理）、`gd-mcp`（MCP server/tools）、`gd-discovery`（catalog）、`gd-plugin`（插件 SDK/manifest/loader）、`gd-config`、`gd-trace`、`gd-desktop`（Tauri 宿主）、`gd-cli`、`gd-macos-client`、`gd-windows`（1.1）、`gd-linux`（1.1）。
+  - Rust workspace：`gd-protocol`（协议类型/事件）、`gd-safety`（SafetyGate/审批/egress）、`gd-core`（DSL/engine/lanes/desk/executor 接口）、`gd-platform`（平台 trait/路径/helper 发现/平台实现）、`gd-model`（provider/streaming/decider）、`gd-vision`（grounding/OCR 接口/token meter）、`gd-agent`（planner/verifier/judge/closing/observer）、`gd-live`（实时/Skydive/语音/Replay）、`gd-stt`（STT/VAD/instant/TTS 接口/语音模型管理）、`gd-mcp`（MCP server/tools）、`gd-discovery`（catalog）、`gd-plugin`（插件 SDK/manifest/loader）、`gd-config`、`gd-trace`、`gd-desktop`（Tauri 宿主）、`gd-cli`、`gd-macos-client`、`gd-windows`（1.1）、`gd-linux`（1.1）；**dev-only**：`gd-ref`（gd-ref.v1 参考 sidecar，`publish = false`，不发布）。
   - `native/macos-helper`（Swift/ObjC/C）；`apps/desktop`（Tauri + React/Glisse）；`protocol/schema`；`fixtures`；`docs/adr`；`LICENSES`。
   - 单文件目标≤200 行、硬上限 300；大模块拆分。
 - **I-02 测试矩阵（必须包含）**
