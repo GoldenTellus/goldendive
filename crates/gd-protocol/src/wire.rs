@@ -20,7 +20,7 @@ pub struct WireCommand {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub epoch: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub elapsed_credit_ms: Option<u32>,
+    pub elapsed_credit_ms: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub readonly_mode: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
