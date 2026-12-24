@@ -1,6 +1,6 @@
 # goldendive 1.0 范围规格（Scope）
 
-> 状态：**已冻结（v1.0-scope-2，吸收 5 份文档审计修订）** · 最后更新：2026-12-25
+> 状态：**已冻结（v1.0-scope-3，Phase 0 spike 修订）** · 最后更新：2026-12-25
 > 本文档是 goldendive 1.0 的唯一范围真源。任何上游能力若未在本文档或 [feature-inventory.md](feature-inventory.md) 中出现，视为遗漏，必须补充后才能宣称"满血"。
 
 ## 0. 目标与"满血"定义
@@ -68,6 +68,7 @@
   - 能力位：21 项 schema 基线（含 `ax.directory`、`ax.directory.local`、`ax.directory.window`、`ax.query`）+ macOS 可选 `ax.controls`、`ax.controls.confirm`（macOS 实际最多通告 23 项）；`input.bound_type` 是能力位（字段是 `after_click`，不是命令字段）。
   - 媒体二进制帧：13 字节头 `>BdI`（kind:u8, ts:f64, seq:u32）；kind 1 `screen_frame`(JPEG) / 2 `audio_in`(24kHz PCM16) / 3 `voice_out` / 4 `display_segment`。kind 4 分片帧：每分片 payload 1–8192B；整幅 body ≤4MiB；同一图像共享 seq；分片头 `>IIIBI`（display/offset/length/priority/source_seq）；body 在 offset 0 前置整幅 body 的 32B SHA-256，随后 `>H` 元数据长度 + `FrameMeta` JSON（≤2048B）+ 掩码 JPEG。
   - 全部事件在统一内核有强类型模型；运行时校验与 Draft202012Validator 测试一致；事件名/能力名去 `freefall` 前缀；兼容规则：仅新增可选字段，破坏性变更开 v2。
+  - **统一动作 IR（ADR-0005）**：`gd-core` 定义 `ActionPlan/Step/Receipt`；`WireCommand` 可选 `ir` 与 `plan_id/cursor/capture_id`；`CommandResult` 可选 `plan_id/step_id/effect/route/hint/error_code`；`line` 与 `ir` 同时存在必须一致；4 模式/只读/证据/5 态 effect 统一。
   - 四端一致性测试：Rust core、协议 crate、macOS 原生客户端、未来 Windows/Linux 客户端。
 - **A-02 四模式状态机**
   - `guide` / `dry-run` / `background` / `drive`；回合上限：guide/dry-run 6；background 6（硬上限 10）；drive 10（硬上限 16）；可按"已验证进展"逐回合延长。
@@ -167,7 +168,7 @@
   - 文本：AXSelectedText 插入并回读；失败逐字符带 windowNumber CGEvent Unicode；`\n/\t` 转键；Electron 强制回读；PartialLanding 补后缀/拒绝；虚拟编辑器识别、列表焦点拒绝、文件名选择、尾随换行。
   - 按键：xdotool 风格解析；**repeat 1–200**；临时切 AX main window；菜单快捷键；`copy X Y W H`：brain 裁当前帧 PNG 随命令下发，客户端只写剪贴板、不注入输入；回执 `via=clipboard/copied=picture`；dry-run 只报告，Guide 拒绝；无图/非 PNG/画面已变/写失败均拒绝。
   - `typetarget` 与焦点守卫：输入后若目标抢占前台且未开新窗/sheet/panel，恢复原前台；`focusTaken/focusMs` 返回；新窗/sheet/panel 例外。
-  - **反检测边界**：键盘仅承诺前台；后台 PostToPid 键盘直通；鼠标 PostToPid 走 VHID 仅作 best-effort。
+  - **反检测边界**：键盘仅承诺前台；后台 PostToPid 键盘直通；鼠标 PostToPid 仅当前台同一窗口时可走 HID，否则 passthrough（不得把后台定向鼠标变成全局 VHID 点击）。
   - **微信窗口定向 / Device Hub**：`act {window:<title>}` 仅支持 type/key/wait，逐键校验窗口标题；Device Hub 坐标点击默认 `cmd`、`[]` 普通点击；iPhone Mirroring 列高风险。
 - **C-04 应用/窗口/会话/生命周期**
   - 应用解析：bundle id/名称/路径；后台启动 `activates=false` 等窗 3s；InstancePick 主实例、WindowPick 主窗、WindowList；quit `NSRunningApplication.terminate` 拒绝 Finder/Dock/登录窗/SystemUIServer/CC/NC/WindowManager/自身。
@@ -188,12 +189,14 @@
   - 默认按目标窗口后台定向；`public`/`sky` 路由；Electron 默认 SkyLight + brief-focus 回退；ChromiumClick primer；`AXPointerFallback` 300 节点/深 16/0.65s 预算。
   - 高风险 deny、密码框、chatguard、WeChat 前台路由、锁屏守卫在进入 helper 前/helper 内生效（B-04/B-06）。
 - **C-08 Skypro 反检测模式（可选，默认关闭）**
-  - **接管范围与授权**：默认仅接管 goldendive 自身进程（PID + start time + 代码签名白名单）的合成输入；其他合成事件原样放行；系统级接管必须 UI 显式 opt-in；relay 前执行密码/安全输入/高风险/锁屏/未确认动作硬拒绝；启用写审计；默认关闭。上游"所有 f41>0 全接管"行为不得沿用为默认。
+  - **接管范围与授权**：默认仅接管 goldendive 自身进程（PID + start time + SecCode 签名/Team ID 白名单）的合成输入；其他合成事件原样放行；系统级接管必须 UI 显式 opt-in；删除/禁用上游"所有 f41>0 全接管"与"f41==0 && f87==0 也 relay"默认行为；事件形状白名单（无 f40/51/91/92 定向字段、非 IME、非 SystemDefined、非离线）；鼠标/滚轮与键盘同样检查定向字段；relay 前执行密码/安全输入/高风险/锁屏/未确认动作硬拒绝；启用写审计；默认关闭。
   - **能力边界**：仅承诺前台、可由 USB HID 表达的事件（鼠标 move/down/up/drag/3 键、滚轮、ANSI/keypad 键、修饰键、6KRO）；Unicode/IME、SystemDefined、后台 PostToPid 键盘、后端离线为 native passthrough；**f87 缺失但在线仍重建 VHID**（不 passthrough）；`degraded` 为 goldendive 新状态：`degraded{reasons[],counts}` + UI 标记；非标准路径 IME 不旁路、蓝牙/绘图板/手势/consumer 键不支持（限制）。
   - **5 tap 管线**：HID/Session/Annotated 三层共 5 个 tap（HID head、Session head/tail、Annotated head/tail）；三前置（SR + AX + VHID ready）全就绪才启用；五 tap 缺一整体回滚/重试（同步等待 80ms）；陌生 tap 插入检测/重排限流（最小间隔 100ms、2s 内最多 8 次、退避 2s）；tap 禁用重启用/失败重建；旧 generation tap 直通不变量；5s（就绪）/1s（未就绪）健康巡检。
   - 字段语义与 f42 隧道：f41 来源 PID、f42 userData（TTL 1.5s）、f45 state、f87 registry ID、f40 PostToPid、f101 私有位、f7；出口断言 `f41==0 && f87!=0 && f42==0 && f45==1`，不符修正并计数；IME PID/启动时间缓存旁路。
   - 合成重建 76B `SDBridgeRequest` / 32B `SDBridgeReply`；root bridge → Karabiner v9（proto=7、5s 心跳）；256 槽队列合并/驱逐/epoch；光标闭环收敛（1px 微步/warp 回退/28→2/40 步/8ms）；6KRO+修饰；滚动 14ms。
-  - **失败安全红线（"宁可不开，绝不错杀"）**：离线 fail-open 绝不吞输入；物理鼠标键/Esc 立即 `ResetAll`；鼠标 1.5s/键盘 3s 卡键看门狗；force-lock 状态机；退出 reset；不误杀音量/亮度/IME；不删除独立 Karabiner 安装；TCC 双保护。
+  - **失败安全红线（"宁可不开，绝不错杀"）**：离线 fail-open 绝不吞输入；物理鼠标键/Esc 立即 `ResetAll`；鼠标 1.5s/键盘 3s 卡键看门狗；**显式输入租约可续期以覆盖 hold_ms（最大 5000ms），无租约仍按 1.5s/3s**；force-lock 状态机；退出 reset；不误杀音量/亮度/IME；不删除独立 Karabiner 安装；TCC 双保护。
+  - **自身 tap 与 bridge 鉴权**：自身 listen-only tap（语音键/指针/测试）需注册识别，避免视为陌生 tap 触发 reseat；root bridge 增加请求级 token/HMAC 鉴权与审计（不限于同 UID getpeereid）。
+  - **可见性 fallback**：若 `postToPid`/SkyLight 在某类事件不可见，标 `degraded.visibility`；后台继续走 OpenSkydive helper；不得将后台定向事件改走 HID；Go/No-Go 以真机 T2/T3 矩阵为准（见 docs/audit/phase0.md）。
   - **驱动**：Karabiner-DriverKit-VirtualHIDDevice **v9.0.0** 离线包；SHA-256 `854caad5ccd5bbcd06614bb7421b2202f328816cc3a14cb0a7fbb80c680fcc24` + Team ID `G43BCU2T37` 双校验；root staging/TOCTOU 防；UUID 化 support/LaunchDaemon/socket/manifest（8 键）；失败回滚；复用既有 `org.pqrs` daemon；`--allow-uid`；安装 flags `--skip-activate/--reinstall-driver`/本地 pkg；卸载 `--driver-only/--skip-deactivate`、仅 `SDInstallKarabinerPkgInstalled=true` 才反激活/清驱动、旧静态路径清理、降权清用户残留、`pkgutil --forget`、保留独立安装；驱动扩展授权进权限引导。
   - **TCC/进程归属**：SR/AX 由 goldendive 签名 app/原生 helper 作为 responsible process 持有；bridge/驱动不持 TCC；实时引擎随常驻服务而非窗口生命周期，关窗仍保护；录屏重启，AX 热生效；TCC 清理双条件（`/Applications/goldendive.app` 或该路径不存在且新子进程未授权）；权限撤销即时 disarm。
   - **macOS 兼容层**：集中 `sd_macos_compat` 策略：macOS 14 `slsCaptureOpts=0x4`；15/26+ `0x5`（0x4 会空帧）；SystemDefined 从 Annotated 排除并在 Session 归一；启动日志输出策略摘要；14/15/26 三版本回归测试。
@@ -225,11 +228,12 @@
 - **D-06 绘制、ink、canvas 与覆盖层隐身**
   - **draw**：15 种形状/动作（box/highlight/circle/ellipse/line/arrow/stroke/step/label/card/text/pen/marker/erase/answer，`highlight` 保留别名）+ `clear`；每轮≤12 条、10s≤24 条、**keep/@id 保留≤8 个**、答案卡≤2/轮、**屏上总元素≤24**；card≤600 字、answer≤4000 字、stroke 2–48 点；`@id`/color/keep/width 1–24/speed/icon 选项；`ink.norm1000`；元素跟随；不盖密码框；单次 Esc 清绘制；`draw.event` 回报。
   - **canvas**：`canvas.detect`（最大纯色矩形）、`canvas.draw`（前台+desk 锁+自动 fit/smooth、PencilKit 必须 draw）、`canvas.strokes`（后台 shared）；仅用户要求画图时可调用；超边缩放/居中/并发/前台恢复。
-  - **覆盖层隐身**：Overlay/Draw/Island/确认条默认 `sharingType=.none`，对屏幕共享/系统录制/模型抓屏不可见；设置"让模型看到浮层/绘制"默认关，开启时绘制层以 `.readOnly` 进入帧；Private 帧永不含绘制层。
+  - **覆盖层隐身**：Overlay/Draw/Island/确认条/Point/permission-helper 默认显式 `sharingType=.none`，对屏幕共享/系统录制/模型抓屏不可见；设置"让模型看到浮层/绘制"默认关；仅 `captureMode == .screen && !isPrivate` 开启时绘制层以 `.readOnly` 进入帧并通知抓屏、重发窗口清单；Private 帧永不含绘制层。
 - **D-07 Skypro 受保护窗口镜像**
   - SCK 优先；检测 `sharingType=none` 切 SkyLight 镜像。
   - 全局模式（无按窗选择）；发现：on-screen only/ExcludeDesktopElements；sharingState=0、layer 0–19、尺寸≥40×40、alpha≥0.05、排除表 14 项（Dock/控制中心/自身等）、自身 PID 跳过、CG+SLS 双判；跟踪≤32、镜像≤64。
   - 渲染：无边框、不抢焦点、`ignoresMouseEvents=YES`、`sharingType=ReadOnly`、同层 `NSWindowBelow`/`SLSOrderWindow` 置目标下；CG→Cocoa 适配；保护窗口 chrome 拖拽判定 + 80ms 抑制、移动中隐藏不抓帧；重排重试≤3；E-core 自适应 3–50Hz（拖拽 50Hz/前台 30FPS/短空闲 ~7Hz/深空闲 3Hz/后台 1.25–3Hz/无窗 1.25Hz）；多屏归属；`frames/captureCalls/captureFails` 暴露诊断。
+  - **显式 sharingType**：所有浮层（overlay/draw/island/confirm/point/permission-helper）显式 `.none`；HUD/output 的取值由 PoC 确定并以探针验收；上游未设置的窗口不得假设默认值。
 
 - **D-08 指针通道（StarDive Dexter）**
 - 统一 `point` 工具语义：优先目标定位/指针通道（`point "instruction"`）；OpenSkydive 的截图标注/转发走 `execute_action` 的 `point.capture|list|forward`（D-05）。
@@ -238,7 +242,7 @@
 ### E. 语音、实时语音与模型
 
 - **E-01 语音输入**
-  - 连续实时语音（主）+ PTT（可选；仅非实时/非 Skydive 模式；实时模式退役 PTT 快捷键）+ 文字 + 命令行；语音键支持 Fn/左 Ctrl/右 Cmd 等配置；tap 开听/tap 发送/按住说话/Esc 取消；快捷键冲突检测/回退/录制。
+  - 连续实时语音（主）+ PTT（可选；仅非实时/非 Skydive 模式；实时模式退役 PTT 快捷键）+ 文字 + 命令行；语音键：左⌃默认、Fn、左/右⌥、右⌘、Off；一下开听/一下发送、按住说话；按住期间其他键取消；语音模式停顿 1–4s（默认 2s，0.5 步长）且需识别器 finalized；噪声底约 10s 自适应；tap/hold/tap-to-send 行为按模式矩阵验收；快捷键冲突检测/回退/录制。
   - 协议事件：`input.text.append`、`input.audio.end`、`live.start/stop`、`media.frame.meta`、`ax.result/elements`、`memory.set`、`routines.set`、`answer.insert`、`draw.event`。
   - **实时音频监听 `/agent/audio?ptt=1`**：PCM16 16kHz→brain/listener；命令 `start_task/steer_task/stop_task/not_for_me`；5s 预缓冲；`SILENCE_MS=500`；10min/3 次失败重连；自动增益。
   - **停止/暂停语义**：双击 Esc = 停任务 + 关麦 + 原地暂停 + 6s 收起；"停止监听"不停止任务；"停止任务"独立；单次 Esc 清绘制。
@@ -341,22 +345,26 @@
   - macOS 原生能力：Tauri 窗口 + `objc2`/少量 Swift 插件实现非激活面板、screenSaver 级 overlay、点击穿透、多 Space、多屏、菜单栏/托盘、全局热键、NSVisualEffectView 底层（玻璃透桌面场景）；Phase 0 spike 结论落 ADR-0001。
 - **H-02 窗口、页面与功能**
   - 主窗口 Dashboard：任务、历史、轨迹、模型/provider、服务状态、诊断、离线日志、设置/权限/关于。
-  - HUD 命令栏：非激活、idle/running/queued/finished/failed 态、steer/continue/⌘N、70–160% 缩放、拖拽/记忆位置、队列、监听态、快捷键录制、命令历史。
+  - HUD 命令栏：非激活 floating、run 阶段 idle/running/queued/finished/failed 与聆听独立、输入 fresh/steer/continueLast、⌘N 新任务、⌘=/+/-/0 缩放 70–160%（步长 10%）、点击才取 key、拖 ≥3pt、点外关闭空闲栏、Esc 顺序先停听→停 run→关、默认指针屏顶中/记忆左上角并夹边、队列、快捷键录制、命令历史。
   - Overlay 覆盖层：多屏、透明、点击穿透、贴边折返、不抢焦点、绘制/标注/确认高亮/预演；host 点击接管仅 pill；默认 `sharingType=.none`。
   - 灵动岛/状态胶囊：11 态（隐藏/邀请/就绪/输入/听/处理/工作/审批/回复/完成/问题）、字幕、确认倒计时、超时=拒绝、VoiceOver；双击 Esc 暂停 6s 收起。
-  - 权限引导：录屏/辅助功能/麦克风/**输入监控** + 驱动扩展；→ 对应 4 权限 + 扩展；浮窗/拖拽授权/吸附系统设置、60fps 跟随/15Hz 窗矩形/10Hz TCC 轮询、仅系统设置或自身前台显示、关闭自动消失、上下翻转/夹边；断点恢复、授权后重启、权限撤销恢复、`tccutil` 重置管理员回退；Skypro 三态菜单图标（0/2、1/2、2/2 对应 SR+AX）。
+  - 权限引导：顺序 **AX → 录屏 → 麦克风 → 输入监控** + 驱动扩展（与 AX 重复授权策略、`tccutil` 白名单明确）；仅 AX/录屏可拖；授权不弹系统 alert，打开系统设置并停靠 helper；**权限引导 HUD（新设计）与拖拽 helper（平台行为：0.4s 轮询/10s 自动关）分开实现/验收，不强制套用 Skypro 的 60fps/15Hz/10Hz**；仅系统设置或自身前台显示、关闭自动消失、上下翻转/夹边；断点恢复、授权后重启、权限撤销恢复、`tccutil` 重置管理员回退；Skypro 三态菜单图标（0/2、1/2、2/2 对应 SR+AX）。
   - 菜单栏/托盘：状态图标（三态准备度）、暂停/停止/打开 HUD/设置/历史/退出；Dock 交互、登录项；三态图标（0/2、1/2、2/2）。
   - **Settings 14 面板**：General、Safety & Privacy、About、Shortcuts、Voice、Skills、Memory、Model、Connected Agents、Service、Permissions、Browsers、History/Traces、Support（本地诊断/反馈）；移除 Account/Purchase/credits；Skills/Memory 本地化；搜索；`goldendive://set`；Connected Agents 预设（Claude Code、Codex、OpenCode、DeepSeek Harness、Cursor、WorkBuddy 等 12 个已验证客户端）。
-  - **Onboarding 6 页**：欢迎、模型-BYOK、本地模型下载、权限、语音、快捷键；断点恢复、可选练习任务。
-  - 输出卡/字幕/转录/答案卡/多 agent 光标 companion（多屏坐标正确）；任务板（最多 4 行/6s 活跃/20s 消失）；Point overlay；What's New（静态）；离线日志导出/脱敏；Agent 菜单（模型/思考/速度/decider）。
+  - **Onboarding 7 页**：欢迎 → 首次披露/接收方同意 → 模型-BYOK → 本地模型下载 → 权限（4 项 + 驱动扩展）→ 语音 → 快捷键；门槛页不可跳过；重启恢复不隐含同意；完成需 consent 覆盖且门槛均 seen；断点恢复、可选练习任务；同意前不建会话、不抓帧。
+  - 输出卡/字幕/转录/答案卡/多 agent 光标 companion（多屏坐标正确）；输出卡 20s（2–60）淡出、悬停暂停/离开重计、sign-in/allow/转录/可 key/排队不消失、透明边穿透、默认栏下/动作点、拖动固定；任务板（最多 4 行、6s 无步骤判完成、20s 移除、多余 +N）；Point overlay（每屏 screenSaver 非激活点击穿透、标记 3s 淡出、指针上下文跳过自身忽略鼠标窗口）；What's New（静态）；离线日志导出/脱敏；Agent 菜单（模型/思考/速度/decider）。
   - 启动参数/URL scheme/窗口列表；脚本化验收；截图回归。
   - 首次使用披露/接收方同意相关 UI：首次披露、接收方变更提示、布局变化复核、菜单栏接收方、未同意零抓帧。
 - **H-03 交互不变量（必须保留，Glisse 重做按行为验收）**
   - Overlay 不抢焦点/点击穿透/贴边折返；仅 pill 接管鼠标；Overlay/Draw/Island/确认条默认 `sharingType=.none`，设置"让模型看到浮层/绘制"默认关，开启才 `.readOnly`；Private 永不含绘制层。
-  - 确认超时=拒绝；**三问**（看哪个 app / 是否真操作 / 如何停）；**六时钟**（see/send/think/act/app/check，历史/弹层展示）；权限拖拽；确认条倒计时；Esc×2 停止/单次 Esc 清绘制；绘制不盖密码框；答案卡复制/滚动；历史/轨迹可回放；Onboarding 断点恢复；VoiceOver/键盘/减少动态/增强对比；系统明暗跟随。
+  - 确认超时=拒绝；确认 UI 默认 3s（1–10s，越界夹紧、悬停暂停本地计时、`requestWindow` 到期不可暂停、`manualOnly` 禁 hover）与 API 默认 60s（`/agent/task` approval_seconds 5–900 默认 300）并存；拒绝始终计数；批准仅点击/键盘、注入/过早点击忽略、"允许本次"无 Return、Esc=拒绝、语音确认不可用提示、VoiceOver 播报倒计时。
+  - **三问（可测字段）**：ready/approval/history 必须显示 ①看哪个 app + 接收方 ②动作 + 麦克风态 ③停止/拒绝路径。
+  - **六时钟**：see/send/think/act/app/check；`act` 展示时拆出 `waiting`（`act-waiting` 与 waiting 分列）；totalMs 求和；展示位置必须定义。
+  - **Esc 矩阵**：单次用户 Esc → 停朗读+清 ink/绘制（不吞普通 Esc、不把停止监听当停止任务）；1s 内第二次 → killAll（停任务/审批/采集、label→paused、实时语音 listeningPaused）；confirm 中 Esc=拒绝；文本输入/弹窗焦点按归属处理；HUD 顺序先停听→停 run→关。
+  - 权限拖拽；确认条倒计时；绘制不盖密码框；答案卡复制/滚动；历史/轨迹可回放；Onboarding 断点恢复；VoiceOver/键盘/减少动态/增强对比；系统明暗跟随。
   - 语音波形/静音指示；回声/噪声提示；barge-in 反馈；停止监听≠停止任务；双击 Esc 暂停 6s 收起；失败/降级提示（反检测 degraded、权限缺失、模型不可用）。
-  - 首次共享前披露与接收方同意（同意前不建会话、不抓帧）；接收方/布局变化再确认；菜单栏显示接收方。
-  - 模式×按键矩阵：非实时/非 Skydive 模式 PTT 可选；实时/Skydive 模式退役 PTT 快捷键，连续语音与 PTT 不同时占用同一键。
+  - 首次共享前披露与接收方同意（同意前不建会话、不抓帧）；接收方=planner/live/STT/decider/key 并集，loopback/本地模型不列；接收方/布局变化再确认；菜单栏显示接收方；旧 consent 迁移。
+  - 模式×按键矩阵：非实时/非 Skydive 模式 PTT 可选；实时/Skydive 模式退役 PTT 快捷键，连续语音与 PTT 不同时占用同一键；语音键五键+Off；停顿 1–4s 默认 2s（0.5 步长）且需识别器 finalized；噪声底 ~10s 自适应；STABLE_MS=600 与停顿阈值分开。
 - **H-04 语言/主题/无障碍**
   - en / zh-Hans / zh-Hant（跟随系统/可切换）；明/暗主题（亮色新设计）；无障碍检查项：VoiceOver 标签、键盘可达/顺序、减少动态、增强对比（目标 ≥4.5:1）、Glisse 自带 reduced transparency/increased contrast/reduced motion 不重复实现；无障碍测试为发布门槛。
   - 不搬任何旧品牌资产：图标/Logo/截图/营销站/Payment/Brands 全部原创。
@@ -399,7 +407,7 @@
   - 上游同步 provenance/PR 模板；非商用许可边界；第三方 NOTICE；依赖新增需 owner 同意。
 - **I-08 文档/ADR/记录**
   - 架构 ADR、scope、feature-inventory、acceptance、upstreams、provenance、release notes、`docs/audit/` 上游回溯审计。
-  - 高风险选择必须有 ADR；ADR-0001（Tauri 窗口/overlay 实现）、ADR-0002（实时/Skydive 运行时）、ADR-0003（同步 PR/provenance）、ADR-0004（插件 SDK/manifest）在 Phase 0/1 定稿并入验收。
+  - 高风险选择必须有 ADR；ADR-0001（窗口/overlay）、ADR-0002（实时/Skydive 运行时）、ADR-0003（同步 PR/provenance）、ADR-0004（插件 SDK/manifest）、ADR-0005（Action IR）、ADR-0006（Rust workspace/async/错误）、ADR-0007（gd-ref sidecar）已在 Phase 0 落盘；PoC/BYOK 结果回填后转为定稿。
 - **I-09 CI 门禁**
   - 必需 job：fmt/clippy/单测、协议四端/schema、安全回归、rust-anything 3 crate、helper 构建/单测、Skypro E2E（实机/定时）、UI Vitest + 截图/行为、benchmark（有阈值）、cargo audit/deny、secret scan、Windows/Linux 编译+单测（不打包）、macOS 签名/公证门禁；分支保护与超时/缓存规则。
 

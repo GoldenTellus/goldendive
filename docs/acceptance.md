@@ -1,6 +1,6 @@
 # goldendive 1.0 验收标准（Acceptance）
 
-> 状态：**v1.0-scope-2** · 配套 [scope.md](scope.md) 与 [feature-inventory.md](feature-inventory.md)。
+> 状态：**v1.0-scope-3** · 配套 [scope.md](scope.md) 与 [feature-inventory.md](feature-inventory.md)。
 > 状态为 Core / Core（新写）/ Core（工程）/ Core（内部*）/ BYOK / Plugin 的每条 inventory 必须能在本文找到对应验证门禁（逐条映射见 §4）。
 
 ## 1. 发布 KPI（硬门槛）
@@ -100,12 +100,12 @@
 
 ### 2.7 UI / UX（H-01..H-04；OS-32；SD-25/28/35；SKY-13；X-06/19/25）
 - Glisse 组件集成测试（Vitest）；主题 `--lg-*`；明/暗；三语（en/zh-Hans/zh-Hant）。
-- 窗口行为：HUD 非激活、Overlay 不抢焦点/点击穿透/贴边折返/默认 sharingType=.none、多屏、灵动岛 11 态、确认倒计时/超时拒绝、Esc×2、三问、六时钟 see/send/think/act/app/check。
-- 权限引导：四权限（录屏/AX/麦克风/输入监控）+ 驱动扩展、拖拽、吸附、60fps/15Hz/10Hz、断点恢复、授权后重启、撤销恢复、TCC 清理双条件、三态菜单图标 0/2、1/2、2/2。
-- Onboarding 6 页：欢迎/模型-BYOK/本地模型下载/权限/语音/快捷键；断点恢复。
+- 窗口行为：HUD 非激活/fresh-steer-continueLast/⌘N/70–160%/拖≥3pt/点击取 key/点外关/Esc 顺序；Overlay 不抢焦点/点击穿透/贴边折返/显式 sharingType=.none 探针；多屏；灵动岛 11 态；确认 UI 默认 3s（1–10）vs API 60s（/agent/task 5–900 默认 300）/hover/manualOnly/无 Return/Esc=拒绝/语音确认不可用提示；Esc 单次停朗读清 ink、1s 双击 killAll 矩阵；三问可测字段；六时钟 see/send/think/act/app/check + waiting 拆分与展示位置。
+- 权限引导：顺序 AX→录屏→麦克风→输入监控 + 驱动扩展（重复授权策略/`tccutil` 白名单）；拖拽仅 AX/录屏、吸附、helper 0.4s/10s 与权限 HUD 频率分开、断点恢复、授权后重启、撤销恢复、TCC 清理双条件、三态菜单图标 0/2、1/2、2/2。
+- Onboarding 7 页：欢迎 → 首次披露/接收方同意 → 模型-BYOK → 本地模型下载 → 权限（4 项+驱动扩展）→ 语音 → 快捷键；门槛不可跳、重启不隐含同意、consent 覆盖、断点恢复；同意前零会话/零抓帧。
 - Settings 14 面板：General/Safety & Privacy/About/Shortcuts/Voice/Skills/Memory/Model/Connected Agents/Service/Permissions/Browsers/HistoryTraces/Support（Account/Purchase 删除、Support 本地化、Skills/Memory 本地化）；搜索；URL scheme set；Connected Agents 12 客户端预设。
 - 首次披露/接收方 UI、布局变化复核、菜单栏接收方、同意前零抓帧；语音/快捷键/指针/登录项/自定义服务地址/历史搜索/旧步骤脱敏/`--self-test`。
-- 输出卡/字幕/答案卡/多 agent 光标 companion/任务板（4 行/6s/20s）/Point overlay/What's New/离线日志/Agent 菜单。
+- 输出卡 20s（2–60）/悬停暂停重计/held/栏下或动作点/拖动固定；字幕/答案卡/多 agent 光标 companion；任务板 4 行/6s/20s/+N；Point overlay 全屏 screenSaver 点击穿透/3s 淡出/指针上下文；What's New/离线日志/Agent 菜单；HUD 输出细节。
 - 无障碍：VoiceOver 标签、键盘可达/顺序、减少动态、增强对比 ≥4.5:1；Glisse 自带 reduced transparency/increased contrast/reduced motion；截图/行为回归。
 - 脚本化验收：启动参数、窗口列表、截图回归。
 - 安装/多副本/多实例/睡眠暂停（§2.2/2.3）在 UI 状态可见。
@@ -118,6 +118,14 @@
 - 运维：traces 30 天/200MB/索引/`--json`；Seed trace 20 文件×8MiB/0600/0700/坐标仅本地；doctor（helper/权限/session/vision/provider/反检测）；queue；logs；离线诊断包脱敏；无遥测；末 64KB 日志复制；评测 CLI（skydive replay/grounding/eval/chrome-eval/advanced-eval/play-2048/osworld-bench、--record-video/--flywheel-dir）可运行。
 - 更新器专项：6 线程 Range/重定向白名单/自动检查 2.5s/可关/取消/重试/访达/网页回退/版本规范化；X-31 ADR-0001..0004；X-32 映射表入 docs/audit/；ADR-0001..0004 验收。
 - 合规：NOTICE/LICENSE/provenance 完整；PR 模板 `Source: repo@sha`；上游账本；许可名统一。
+
+### 2.9 Phase 0 Spike 修订补充验收
+- 统一 Action IR（ADR-0005）：三套输入（StarDive line、OpenSkydive step、Skydive DSL）→ IR → wire → fake executor 黄金样例；`act_together` 2–5；坐标/快照性质（norm1000/px/crop/scale/display、ElementRef/table/capture_id/`c7:17` 过期）；`scroll.unit`/`wait`/`type.submit`/手势不静默近似；5 态 Receipt 与 `ok+observed` 映射一致；dry-run/guide 零输入。
+- 实时/Skydive（ADR-0002）：E0 协议回环、E1 坐标/快照、E2 FakeLiveBackend（16k/24k/20ms 包、barge-in/stop、四表/checkpoint、断线 1→32s/30s 重置/复核/不重放/重取画面/关麦取消/鉴权失败不重试）、E4 Replay（默认关/100k/256MiB/0700/脱敏/隔离）；Seed Agent 为可选 Core 适配器不得写不做。
+- UI（ADR-0001）：确认 UI 默认 3s（1–10）vs API 60s（/agent/task 5–900 默认 300）；hover/manualOnly/批准来源/无 Return/Esc=拒绝/语音确认不可用提示；Esc 单次 vs 双击 1s killAll 矩阵；Onboarding 7 页（含披露/接收方/驱动扩展）与断点/同意前零抓帧；四权限顺序 AX→录屏→麦克风→输入监控（拖拽仅 AX/录屏，helper 0.4s/10s 与 HUD 频率分开）；三问可测字段；六时钟 waiting 拆分与展示；Island/Pointer/HUD/Output 显式 sharingType 探针；HUD fresh/steer/continue、⌘N、70–160%、拖≥3pt、Esc 顺序；输出卡 20s/悬停重计/held/固定；任务板 4 行/6s/20s/+N；模型可见仅 screen capture && !private、切换即改 sharingType 并重发窗口清单；语音键 5 键+Off、停顿 1–4s 默认 2s、噪声底 10s、STABLE 600 分开；菜单栏/托盘/左键面板右键菜单/Dock/登录项。
+- Skypro（C-03/C-08）：sender 身份（PID+start+SecCode/TeamID）白名单 + 事件形状白名单；删除全量 f41>0 / f41==0&&f87==0 默认接管；鼠标/滚轮也检查 f40/定向字段；鼠标 PostToPid 仅前台同窗走 HID 否则 passthrough；hold_ms 租约续期覆盖 5000ms 与 1.5s 看门狗；自身 listen-only tap 注册、bridge 请求鉴权/审计；可见性矩阵 T1–T8 与真机 P0–P6；`degraded.visibility` 标记；E2E 断言重建（不依赖上游 [31] 矛盾计数）。
+- 参考 sidecar（ADR-0007）：gd-ref.v1 握手/请求/应答/事件/cancel/shutdown/超时/畸形 JSON/EOF/崩溃/权限；fake/ref/recorded 三后端；CI 不连上游；本地 GOLDENDIVE_REF_ROOT 只读。
+- rust-anything 试点：`action-result.js` 5 export bridge/record/diff/gate/contract；后续 `gate.py` 规则子集、`commands.py::parse_line`；开发产物在 tools/rust-anything，不进发布二进制。
 
 ## 3. "满血"核对流程（发布前）
 
@@ -164,3 +172,5 @@
 
 
 > 补充映射：SD-46（指针通道）→ §2.4/§2.5；SD-47（Replay）→ §2.5/§2.8；SD-48（披露/接收方）→ §2.2/§2.7；SD-49（设置/历史/自检）→ §2.7；SD-50（instant/Seed trace/评测）→ §2.5/§2.8；OS-47..49（语音前端/音色/模型）→ §2.5；OS-50/51（early/clarify/cutoff/窗口定向）→ §2.2/§2.6；SKY-18..22/27 为 Excluded/Known limitation，按 scope §5 N-* 处理。
+
+> Phase 0 补充映射：ADR-0005 Action IR → SD-06/OS-05/X-04/§2.9；ADR-0002 实时 → SD-14..17/46..50/OS-47..50/§2.9；ADR-0001 UI → SD-25/26/27/28/49/OS-32/51/§2.9；ADR-0007 sidecar → X-08/§2.9；ADR-0006 workspace → X-05/§2.8。

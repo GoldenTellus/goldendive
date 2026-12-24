@@ -1,0 +1,33 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/gd-protocol",
+  "crates/gd-config",
+  "crates/gd-trace",
+  "crates/gd-safety",
+  "crates/gd-platform",
+  "crates/gd-core",
+  "crates/gd-model",
+  "crates/gd-vision",
+  "crates/gd-stt",
+  "crates/gd-discovery",
+  "crates/gd-agent",
+  "crates/gd-mcp",
+  "crates/gd-live",
+  "crates/gd-plugin",
+  "crates/gd-macos-client",
+  "crates/gd-windows",
+  "crates/gd-linux",
+  "crates/gd-desktop",
+  "crates/gd-cli"
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "PolyForm-Noncommercial-1.0.0"
+repository = "https://github.com/GoldenTellus/goldendive"
+rust-version = "1.85"
+
+[profile.dev]
+debug = 1
