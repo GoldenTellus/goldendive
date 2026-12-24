@@ -1,0 +1,3579 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:goldendive:protocol:v1",
+  "title": "Goldendive client-brain protocol v1",
+  "description": "One WebSocket per session. Text frames carry one JSON envelope each and validate against this schema. Binary frames carry media (see x-media). Every client (macOS, Windows, Linux) and the brain are checked against this file by tests.",
+  "x-version": 1,
+  "x-endpoint": {
+    "path": "/v1/session",
+    "default_url": "ws://127.0.0.1:8765/v1/session",
+    "listen": "loopback only unless the user opts into a remote brain over wss://"
+  },
+  "x-media": {
+    "header_struct": ">BdI",
+    "header_bytes": 13,
+    "header_fields": [
+      "kind:uint8",
+      "ts:float64",
+      "seq:uint32"
+    ],
+    "byte_order": "header big endian, PCM16 samples little endian",
+    "kinds": {
+      "1": {
+        "name": "screen_frame",
+        "direction": "client-to-brain",
+        "payload": "JPEG"
+      },
+      "2": {
+        "name": "audio_in",
+        "direction": "client-to-brain",
+        "payload": "PCM16 24 kHz mono"
+      },
+      "3": {
+        "name": "voice_out",
+        "direction": "brain-to-client",
+        "payload": "PCM16 24 kHz mono"
+      },
+      "4": {
+        "name": "display_segment",
+        "direction": "client-to-brain",
+        "payload": "Negotiated screen.segments.v1 only. After >BdI, >IIIBI = display, offset, length, priority (2 foreground, 3 reference, 4 preview), source_seq. The per-source capture counter detects missing images separately from the global wire seq. Offset 0 includes a 32-byte SHA-256 of the entire body. Each packet then holds 1..8192 bytes of the body. Body = >H metadata length, FrameMeta JSON (<=2048 bytes), masked JPEG. One seq per image. See x-display-segments."
+      }
+    },
+    "frame_meta_event": "media.frame.meta"
+  },
+  "x-modes": [
+    "dry-run",
+    "background",
+    "drive",
+    "guide"
+  ],
+  "x-default-mode": "dry-run",
+  "x-capabilities": [
+    "ax.query",
+    "ax.directory",
+    "ax.directory.local",
+    "ax.directory.window",
+    "ax.elements",
+    "frame.inspect",
+    "vision.tile_grid",
+    "live",
+    "live.shared-displays",
+    "screen.segments.v1",
+    "voice.out",
+    "draw",
+    "draw.visible",
+    "ink.norm1000",
+    "routines",
+    "seed.direct",
+    "seed.jev",
+    "input.single_window",
+    "input.private_click",
+    "input.bound_type",
+    "audio.fallback_id"
+  ],
+  "x-display-segments": "Owner-only extension of live.shared-displays in screen mode. Requires both capabilities and session.created.display_segments=true. session.create lists ONLY explicitly selected logical sources (2..64), foreground first. That selection is immutable for the connection. Use kind 4 instead of kind 1 and separate media.frame.meta. Audio remains one ordinary kind 2 stream and can interrupt at every segment. Globally unique increasing sequence numbers on enqueue, delivery ordered within each display only. source_seq starts at one per display and advances before coalescing. Never skip a discontinuity in the foreground evidence. Max body 4 MiB, incomplete messages expire at 1.5 s. Only complete, validated foreground images enter the command history. Reference images are read-only and separately scheduled, never targets. Clear on hold/stop. Close and renegotiate when the sharing scope or layout changes.",
+  "x-shared-displays": "Without screen.segments.v1, the legacy grouping below is optional for Seed-Realtime. Only an owner client in screen mode whose user has selected multiple displays for sharing may advertise live.shared-displays. Send one privacy-filtered JPEG with media.frame.meta per shared display, distinct increasing seq and the same client ts for the group. The first session display is the active one. Always send it last in a group. Previous group members are read-only context, never input targets. Send changed displays and the active one for later groups. A list of display geometries alone does not enable this behavior.",
+  "x-client-errors": [
+    "stale_target",
+    "stale_context",
+    "readonly_mode",
+    "strategy_frame_advanced",
+    "read_only_display",
+    "no_frame_mapping",
+    "no_target_app",
+    "off_target_window",
+    "off_target_element",
+    "element_disabled",
+    "background_focus",
+    "bad_command",
+    "draw_limit",
+    "draw_secure_field",
+    "draw_paused"
+  ],
+  "x-observed-via": [
+    "ax-press",
+    "ax-focus",
+    "ax-insert",
+    "ax-value",
+    "ax-confirm",
+    "pid-events",
+    "hid-events",
+    "dry-run",
+    "noop",
+    "overlay"
+  ],
+  "x-draw": {
+    "description": "Drawing on the user's screen: shapes, ink and the written answer card, sent as ordinary computer.commands lines (acknowledged with observed.via overlay, never posting input) in every mode, Guide included. The brain sends the lines below only to clients whose session.create capabilities include draw; without it only point and the four v1 lines (circle X Y R, arrow X1 Y1 X2 Y2, highlight X Y W H, clear) go out. draw.visible: the client lets its drawing layer into the frames it sends, so the model sees its own marks. Coordinates are frame pixels; #N is an element of the named table (WireCommand.element) and the drawing follows that element. The macOS client implements all of it.",
+    "lines": [
+      "box X Y W H [\"label\"] | box #N [\"label\"]   (highlight is the same shape)",
+      "circle X Y R [\"label\"] | circle #N",
+      "ellipse X Y W H [\"label\"] | ellipse #N",
+      "line X1 Y1 X2 Y2",
+      "arrow X1 Y1 X2 Y2 [\"label\"] | arrow #N [\"label\"]   (curved unless straight)",
+      "stroke X1 Y1 X2 Y2 ...   (2-48 points, smoothed)",
+      "step K X Y [\"label\"] | step K #N [\"label\"]   (numbered badge, K 1-99)",
+      "label X Y \"text\" | label #N \"text\"   (1-120 chars, one line)",
+      "card X Y \"text\" | card #N \"text\"   (glass card, up to 600 chars, \\n for lines)",
+      "text X Y \"text\"",
+      "pen X Y DX DY [DX DY ...] | marker X Y DX DY [...]   (ink drawn at a pace from X Y, 1-64 relative moves; marker is a highlighter)",
+      "erase @id | erase X Y W H",
+      "clear",
+      "answer \"markdown\" | answer #N \"...\" | answer X Y \"...\"   (written answer card, up to 4000 chars)"
+    ],
+    "options": {
+      "@id": "1-24 of [A-Za-z0-9_-]; a later line with the same id replaces the drawing, erase @id removes it",
+      "color": "color=NAME or color=#RRGGBB[AA]; names: red orange yellow green mint teal cyan blue indigo purple pink brown gray white black (a bare name works too)",
+      "keep": "stays until erased, cleared or dismissed; otherwise a drawing fades after about 6 s",
+      "icon": "icon=NAME, an SF Symbol name on label, card, step and answer (other clients may show none)",
+      "width": "width=1..24 points (lines, arrows, outlines, ink)",
+      "speed": "speed=slow|normal|fast or 50..4000 points per second (pen, marker, stroke)",
+      "straight": "an arrow without its curve"
+    },
+    "limits": {
+      "brain": "at most 12 draw lines per model turn, 24 per 10 s, 8 kept drawings, 2 answer cards per turn; over a limit the line is refused with feedback and the run goes on",
+      "client": "at most 24 drawings on screen (the oldest one not kept fades first) and 8 kept (draw_limit); never over a secure text field (draw_secure_field: only the field's frame is read, never its value); drawing turned off by the user (draw_paused)"
+    },
+    "user": "One Esc clears every drawing (draw.event cleared); Esc twice still stops everything. A click on a drawing's outline, label or close button dismisses it; its context menu erases it or every drawing in its window. Drawings on a window or element follow it when it moves (draw.event moved).",
+    "x-todo": {
+      "windows": "TODO: not implemented; the Windows client does not send draw, so it only gets point and the v1 lines (which it acknowledges as no input).",
+      "linux": "TODO: not implemented; same as Windows."
+    }
+  },
+  "$ref": "#/$defs/Envelope",
+  "$defs": {
+    "Envelope": {
+      "type": "object",
+      "required": [
+        "type",
+        "data"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "session.create",
+            "input.text.append",
+            "input.audio.end",
+            "computer.command.results",
+            "computer.input.nack",
+            "task.activate",
+            "task.dismiss",
+            "task.finish",
+            "confirm.reply",
+            "client.state",
+            "media.frame.meta",
+            "live.start",
+            "live.stop",
+            "ax.result",
+            "ax.elements",
+            "memory.set",
+            "answer.insert",
+            "draw.event",
+            "routines.set",
+            "session.created",
+            "computer.label.updated",
+            "computer.commands",
+            "computer.safety.started",
+            "computer.safety.finished",
+            "confirm.request",
+            "ink.draw",
+            "say",
+            "task.updated",
+            "clock.report",
+            "error",
+            "live.state",
+            "live.transcript",
+            "live.activity",
+            "ax.query",
+            "frame.request"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "session": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
+        },
+        "ts": {
+          "type": "number",
+          "minimum": 0
+        },
+        "data": {
+          "type": "object"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "session.create"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/SessionCreate"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "input.text.append"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/InputTextAppend"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "input.audio.end"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/InputAudioEnd"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "computer.command.results"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/CommandResults"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "computer.input.nack"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/InputNack"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "task.activate",
+                  "task.dismiss",
+                  "task.finish"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/TaskAction"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "confirm.reply"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/ConfirmReply"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "client.state"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/ClientState"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "media.frame.meta"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/FrameMeta"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "live.start"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/LiveStart"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "live.stop"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/Empty"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "ax.result"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/AXResult"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "ax.elements"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/AXElements"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "memory.set"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/MemorySet"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "routines.set"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/RoutinesSet"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "answer.insert"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/AnswerInsert"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "draw.event"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/DrawEvent"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "session.created"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/BrainEnvelope",
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/SessionCreated"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "computer.label.updated"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/BrainEnvelope",
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/LabelUpdated"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "computer.commands"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/BrainEnvelope",
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/Commands"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "computer.safety.started",
+                  "computer.safety.finished"
+                ]
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/BrainEnvelope",
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/SafetyEvent"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "confirm.request"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/BrainEnvelope",
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/ConfirmRequest"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "ink.draw"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/BrainEnvelope",
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/InkDraw"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "say"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/BrainEnvelope",
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/Say"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "task.updated"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/BrainEnvelope",
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/TaskUpdated"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "clock.report"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/BrainEnvelope",
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/ClockReport"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "error"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/BrainEnvelope",
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/Error"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "live.state"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/BrainEnvelope",
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/LiveState"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "live.transcript"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/BrainEnvelope",
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/LiveTranscript"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "live.activity"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/BrainEnvelope",
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/LiveActivity"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "ax.query"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/BrainEnvelope",
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/AXQuery"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "frame.request"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/BrainEnvelope",
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/FrameRequest"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "BrainEnvelope": {
+      "description": "The brain always fills id, session and ts.",
+      "required": [
+        "type",
+        "id",
+        "session",
+        "ts",
+        "data"
+      ]
+    },
+    "Empty": {
+      "x-events": [
+        "live.stop"
+      ],
+      "x-direction": "client-to-brain",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "examples": [
+        {}
+      ]
+    },
+    "Rect": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "Size": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "DisplayId": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "SessionCreate": {
+      "x-events": [
+        "session.create"
+      ],
+      "x-direction": "client-to-brain",
+      "x-swift": "SessionCreate",
+      "description": "First event of every session. capture \"screen\" (the default) sends the full display; \"app\" (Private mode) only target_app's windows. Without capture, a client that names target_app is treated as \"app\" (older clients). confirmations false: the brain asks for confirmation only before quit and close shortcuts (deny rules still apply). app_notes false: the user's per-app notes are never sent to the model in this session. Guide explains and points, never acts.",
+      "type": "object",
+      "required": [
+        "mode",
+        "modes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "client": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "displays": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Display"
+          }
+        },
+        "modes": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "dry-run",
+              "background",
+              "drive",
+              "guide"
+            ]
+          }
+        },
+        "mode": {
+          "enum": [
+            "dry-run",
+            "background",
+            "drive",
+            "guide"
+          ]
+        },
+        "input_backend": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "target_app": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "drive_consent": {
+          "type": "boolean"
+        },
+        "capture": {
+          "enum": [
+            "screen",
+            "app"
+          ]
+        },
+        "confirmations": {
+          "type": "boolean"
+        },
+        "platform": {
+          "enum": [
+            "macos",
+            "windows",
+            "linux"
+          ],
+          "description": "The keyboard the planner writes for: ctrl shortcuts on windows and linux, cmd on macos. Absent: the brain assumes its own OS."
+        },
+        "app_notes": {
+          "type": "boolean"
+        },
+        "owner_nonce": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9]{32,128}$",
+          "description": "Fresh per session, from the app that started the brain only."
+        },
+        "owner_proof": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "hex HMAC-SHA256(owner token, \"goldendive owner app\\n\" + owner_nonce). The token itself is never sent."
+        }
+      },
+      "examples": [
+        {
+          "client": "Goldendive.app/0.3",
+          "displays": [
+            {
+              "id": 1,
+              "width_pt": 1512,
+              "height_pt": 982,
+              "scale": 2,
+              "origin": [
+                0,
+                0
+              ]
+            }
+          ],
+          "modes": [
+            "dry-run"
+          ],
+          "mode": "dry-run",
+          "input_backend": "dry-run",
+          "capabilities": [
+            "ax.query",
+            "ax.elements",
+            "live",
+            "voice.out"
+          ]
+        },
+        {
+          "client": "StarDive.app",
+          "platform": "macos",
+          "mode": "background",
+          "modes": [
+            "dry-run",
+            "background"
+          ],
+          "input_backend": "ax+pid",
+          "displays": [
+            {
+              "id": 1,
+              "width_pt": 1512,
+              "height_pt": 982,
+              "scale": 2,
+              "origin": [
+                0,
+                0
+              ]
+            }
+          ],
+          "capture": "app",
+          "target_app": "FixtureApp",
+          "capabilities": [
+            "ax.elements",
+            "input.single_window"
+          ]
+        },
+        {
+          "client": "stardive-windows",
+          "platform": "windows",
+          "mode": "background",
+          "modes": [
+            "dry-run",
+            "background"
+          ],
+          "input_backend": "win32",
+          "displays": [
+            {
+              "id": 1,
+              "width_pt": 1920,
+              "height_pt": 1080,
+              "scale": 1,
+              "origin": [
+                0,
+                0
+              ]
+            }
+          ],
+          "capture": "app",
+          "target_app": "FixtureApp",
+          "capabilities": [
+            "ax.elements",
+            "input.private_click",
+            "input.bound_type"
+          ]
+        },
+        {
+          "client": "StarDive.app",
+          "platform": "macos",
+          "modes": [
+            "dry-run"
+          ],
+          "mode": "dry-run",
+          "displays": [
+            {
+              "id": 1,
+              "width_pt": 1512,
+              "height_pt": 982,
+              "scale": 2,
+              "origin": [
+                0,
+                0
+              ]
+            }
+          ],
+          "input_backend": "dry-run",
+          "capabilities": [
+            "audio.fallback_id"
+          ]
+        }
+      ]
+    },
+    "Display": {
+      "x-swift": "DisplayInfo",
+      "x-direction": "client-to-brain",
+      "type": "object",
+      "required": [
+        "id",
+        "width_pt",
+        "height_pt",
+        "scale",
+        "origin"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DisplayId"
+        },
+        "width_pt": {
+          "type": "number",
+          "minimum": 0
+        },
+        "height_pt": {
+          "type": "number",
+          "minimum": 0
+        },
+        "scale": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "origin": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      },
+      "examples": [
+        {
+          "id": 1,
+          "width_pt": 1920,
+          "height_pt": 1080,
+          "scale": 1.25,
+          "origin": [
+            -1920,
+            0
+          ]
+        }
+      ]
+    },
+    "GuidePoints": {
+      "description": "Guide only. Locations for this question, in pixels of the already shared JPEG seq at release, from top left. No object identity or action consent. Ignore the whole selection if stale, unavailable, out of bounds or on a different display.",
+      "type": "object",
+      "required": [
+        "seq",
+        "points"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "points": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "items": {
+            "type": "object",
+            "required": [
+              "x",
+              "y"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "y": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "InputAudioEnd": {
+      "x-events": [
+        "input.audio.end"
+      ],
+      "x-direction": "client-to-brain",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pointer": {
+          "$ref": "#/$defs/ClientState/properties/pointer"
+        },
+        "guide_points": {
+          "$ref": "#/$defs/GuidePoints"
+        },
+        "discard": {
+          "const": true,
+          "description": "Drop only the current recording without transcription or a decision."
+        }
+      },
+      "examples": [
+        {},
+        {
+          "discard": true
+        },
+        {
+          "pointer": {
+            "x": -10,
+            "y": 32
+          },
+          "guide_points": {
+            "seq": 17,
+            "points": [
+              {
+                "x": 8,
+                "y": 3
+              },
+              {
+                "x": 64,
+                "y": 12
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "InputTextAppend": {
+      "x-events": [
+        "input.text.append"
+      ],
+      "x-direction": "client-to-brain",
+      "x-swift": "InputTextAppend",
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "pointer": {
+          "$ref": "#/$defs/ClientState/properties/pointer"
+        },
+        "guide_points": {
+          "$ref": "#/$defs/GuidePoints"
+        },
+        "routine_only": {
+          "type": "boolean",
+          "description": "Explicit Run button. Reject if the named routine is absent. Never treat the name as a new planner prompt."
+        },
+        "replay": {
+          "type": "boolean",
+          "description": "true: a History replay. The title may be model text, so the task starts with origin model and is never remembered. Absent or false: typed by the user."
+        },
+        "spoken": {
+          "type": "boolean",
+          "description": "true: the app transcribed a push to talk on device after the brain answered error speech_fallback. Handled like the brain's own transcript: noise tags dropped, a stop word stops, the pointer from input.audio.end is kept. Never with replay or routine_only."
+        },
+        "live_provider": {
+          "type": "string",
+          "description": "Optional realtime engine spec for typed commands routed through Qwen Live. Omitted or ignored when replay, routine_only, or spoken is true."
+        }
+      },
+      "if": {
+        "required": [
+          "guide_points"
+        ]
+      },
+      "then": {
+        "properties": {
+          "replay": {
+            "const": false
+          },
+          "spoken": {
+            "const": false
+          },
+          "routine_only": {
+            "const": false
+          }
+        }
+      },
+      "examples": [
+        {
+          "text": "show me a dry run"
+        },
+        {
+          "text": "show me a dry run",
+          "replay": true
+        },
+        {
+          "text": "run weekly report",
+          "routine_only": true
+        },
+        {
+          "text": "open safari",
+          "spoken": true
+        },
+        {
+          "text": "click send",
+          "live_provider": "qwen-direct:qwen3.8-omni-flash-realtime"
+        }
+      ]
+    },
+    "RoutineStep": {
+      "description": "Resolve a role and label in the live table. A type step uses a one-based word in the original request, never an arbitrary command or a field value. A plan step hands off to the normal planner.",
+      "type": "object",
+      "required": [
+        "action"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "press",
+            "focus",
+            "type",
+            "plan"
+          ]
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "word": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 512
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "action": {
+              "const": "plan"
+            }
+          },
+          "maxProperties": 1
+        },
+        {
+          "properties": {
+            "action": {
+              "enum": [
+                "press",
+                "focus",
+                "plan"
+              ]
+            }
+          },
+          "required": [
+            "role",
+            "label"
+          ],
+          "maxProperties": 3
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "type"
+            }
+          },
+          "required": [
+            "role",
+            "label",
+            "word"
+          ]
+        }
+      ]
+    },
+    "RoutinePlan": {
+      "type": "object",
+      "required": [
+        "request",
+        "target",
+        "steps"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "request": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": {
+            "$ref": "#/$defs/RoutineStep"
+          }
+        }
+      }
+    },
+    "RoutinesSet": {
+      "x-events": [
+        "routines.set"
+      ],
+      "x-direction": "client-to-brain",
+      "description": "Opt-in only. Replace this session's in-memory routines after session.created advertises support. An empty list clears them. This message never starts a task.",
+      "type": "object",
+      "required": [
+        "routines"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "routines": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "plan"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "plan": {
+                "$ref": "#/$defs/RoutinePlan"
+              }
+            }
+          }
+        }
+      },
+      "examples": [
+        {
+          "routines": []
+        },
+        {
+          "routines": [
+            {
+              "name": "weekly report",
+              "plan": {
+                "request": "Export this week",
+                "target": "FixtureApp",
+                "steps": [
+                  {
+                    "action": "press",
+                    "role": "AXButton",
+                    "label": "Export"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "MemorySet": {
+      "x-events": [
+        "memory.set"
+      ],
+      "x-direction": "client-to-brain",
+      "description": "The user's local memory (recent tasks, stated preferences) as planner context. The brain keeps it in the session only, adds it to the planner prompt, and leaves it out of run logs. Empty clears it.",
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "examples": [
+        {
+          "text": "Stated preferences: I use Arc"
+        },
+        {
+          "text": ""
+        }
+      ]
+    },
+    "AnswerInsert": {
+      "x-events": [
+        "answer.insert"
+      ],
+      "x-direction": "client-to-brain",
+      "description": "Type an answer into the focused field: one type line through the safety gate in the session's mode. Whitespace is collapsed and Unicode control and format characters are removed. A run that does not end ok sends error code insert.",
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "examples": [
+        {
+          "text": "The meeting is at 3 pm."
+        }
+      ]
+    },
+    "DrawEvent": {
+      "x-events": [
+        "draw.event"
+      ],
+      "x-direction": "client-to-brain",
+      "x-swift": "DrawEvent",
+      "description": "Something happened to the model's drawings that it did not do: the user cleared them (Esc, menu) or dismissed one, a drawing moved with its window or element (look again before clicking), or the user paused or resumed drawing. The brain turns it into one feedback line for the planner. ids are the drawings' @ids, when they had one. Only from clients with the draw capability. TODO: Windows and Linux.",
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "cleared",
+            "dismissed",
+            "moved",
+            "paused",
+            "resumed"
+          ]
+        },
+        "ids": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,24}$"
+          }
+        },
+        "by": {
+          "enum": [
+            "user",
+            "client"
+          ]
+        }
+      },
+      "examples": [
+        {
+          "kind": "cleared",
+          "by": "user"
+        },
+        {
+          "kind": "moved",
+          "ids": [
+            "save"
+          ],
+          "by": "client"
+        }
+      ]
+    },
+    "CommandResults": {
+      "x-events": [
+        "computer.command.results"
+      ],
+      "x-direction": "client-to-brain",
+      "x-swift": "CommandResults",
+      "type": "object",
+      "required": [
+        "results"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommandResult"
+          }
+        }
+      },
+      "examples": [
+        {
+          "results": [
+            {
+              "cmd_id": "0001",
+              "ok": true,
+              "at": 1.25,
+              "observed": {
+                "via": "dry-run",
+                "planned": [
+                  "mouse_move 640 360"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "results": [
+            {
+              "cmd_id": "0003",
+              "ok": true,
+              "at": 3.25,
+              "observed": {
+                "via": "hid-events",
+                "screen_x": "-21.5",
+                "screen_y": "82.0"
+              }
+            }
+          ]
+        },
+        {
+          "results": [
+            {
+              "cmd_id": "c_4",
+              "ok": true,
+              "at": 3.4,
+              "observed": {
+                "via": "pid-events",
+                "text_target": "bound",
+                "text_caret": [
+                  130,
+                  62,
+                  2,
+                  24
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "results": [
+            {
+              "cmd_id": "c_5",
+              "ok": true,
+              "at": 4.25,
+              "observed": {
+                "via": "ax-insert",
+                "ax_result": "insertion_verified"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "CommandResult": {
+      "x-swift": "CommandResult",
+      "x-direction": "client-to-brain",
+      "type": "object",
+      "required": [
+        "cmd_id",
+        "ok",
+        "at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "cmd_id": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "at": {
+          "type": "number",
+          "description": "Client clock (the session ts clock) when the OS event was posted."
+        },
+        "error": {
+          "type": "string"
+        },
+        "observed": {
+          "type": "object",
+          "description": "Optional client evidence. For Seed live macOS drive clicks, screen_x and screen_y are signed decimal strings in global Quartz points of the posted mouseDown. A Windows client with input.bound_type can report a single-use focused field and its collapsed text_caret [x,y,width,height] in frame pixels. For a background type bound by after_click, insertion_verified means the client read back the expected edit from that field. The field contents stay local.",
+          "dependentSchemas": {
+            "text_caret": {
+              "required": [
+                "via",
+                "text_target"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "via": {
+                  "const": "pid-events"
+                },
+                "text_target": {
+                  "const": "bound"
+                },
+                "text_caret": {
+                  "type": "array",
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 128
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "if": {
+            "required": [
+              "ax_result"
+            ],
+            "properties": {
+              "ax_result": {
+                "const": "insertion_verified"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "via"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "via": {
+                "enum": [
+                  "ax-insert",
+                  "ax-value"
+                ]
+              },
+              "ax_result": {
+                "const": "insertion_verified"
+              }
+            }
+          }
+        }
+      },
+      "examples": [
+        {
+          "cmd_id": "0002",
+          "ok": false,
+          "at": 2.5,
+          "error": "stale_target"
+        }
+      ]
+    },
+    "InputNack": {
+      "x-events": [
+        "computer.input.nack"
+      ],
+      "x-direction": "client-to-brain",
+      "x-swift": "InputNack",
+      "type": "object",
+      "required": [
+        "scope",
+        "cmd_ids",
+        "released"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "enum": [
+            "user-input",
+            "escape",
+            "permission"
+          ]
+        },
+        "cmd_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "released": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "examples": [
+        {
+          "scope": "escape",
+          "cmd_ids": [
+            "0003"
+          ],
+          "released": []
+        }
+      ]
+    },
+    "TaskAction": {
+      "x-events": [
+        "task.activate",
+        "task.dismiss",
+        "task.finish"
+      ],
+      "x-direction": "client-to-brain",
+      "type": "object",
+      "required": [
+        "task_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        }
+      },
+      "examples": [
+        {
+          "task_id": 1
+        }
+      ]
+    },
+    "ConfirmReply": {
+      "x-events": [
+        "confirm.reply"
+      ],
+      "x-direction": "client-to-brain",
+      "x-swift": "ConfirmReply",
+      "type": "object",
+      "required": [
+        "confirm_id",
+        "approved"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "confirm_id": {
+          "type": "string"
+        },
+        "approved": {
+          "type": "boolean"
+        }
+      },
+      "examples": [
+        {
+          "confirm_id": "0004",
+          "approved": false
+        }
+      ]
+    },
+    "ClientState": {
+      "x-events": [
+        "client.state"
+      ],
+      "x-direction": "client-to-brain",
+      "x-swift": "ClientState",
+      "description": "Sent on change. With a target app, frontmost_app is the target's name or null: another app's name is never sent.",
+      "type": "object",
+      "required": [
+        "held",
+        "pointer"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "held": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "frontmost_app": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "frontmost_bundle": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 255,
+          "description": "The macOS bundle id of the app frontmost_app names, under the same rule (with a target app, only the target's), and only while key lines go to that app (in Background mode keys go to the app last acted on, which may be behind). The safety gate lets Return in a text area run without asking only in a short list of document and editor apps it names. Absent: unknown."
+        },
+        "pointer": {
+          "type": "object",
+          "required": [
+            "x",
+            "y"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          }
+        },
+        "drive_consent": {
+          "type": "boolean"
+        },
+        "ax_focus": {
+          "type": "object",
+          "required": [
+            "role",
+            "title"
+          ],
+          "additionalProperties": false,
+          "description": "The focused element of the target app (the frontmost app without a target): what Space or Return would press. title is its name (title, description, placeholder, help, else its nearest named ancestor); context is the title and text of the dialog around it. Never a value.",
+          "properties": {
+            "role": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "context": {
+              "type": "string"
+            },
+            "after_cmd": {
+              "type": "string",
+              "description": "cmd_id of the last command the client had run when it read this focus; the brain ignores a focus read that a later focus-moving command may have made stale."
+            }
+          }
+        },
+        "frames_held": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Present while the client has held every frame for about 2 s because it cannot hide a password field or has no Accessibility access: the reason. The brain starts no turn and Live acts on nothing until it is gone and a newer frame arrives."
+        },
+        "frames_held_since": {
+          "type": "number",
+          "description": "Session clock time the hold began."
+        }
+      },
+      "examples": [
+        {
+          "held": [],
+          "frontmost_app": null,
+          "pointer": {
+            "x": 600,
+            "y": 400
+          }
+        }
+      ]
+    },
+    "FrameMeta": {
+      "x-events": [
+        "media.frame.meta"
+      ],
+      "x-direction": "client-to-brain",
+      "x-swift": "FrameMeta",
+      "type": "object",
+      "required": [
+        "seq"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "display": {
+          "$ref": "#/$defs/DisplayId"
+        },
+        "scale": {
+          "type": "number"
+        },
+        "changed_rect": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 4
+        },
+        "region": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "windows": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mapping_floor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Oldest frame sequence with a retained client input mapping after this capture. Optional on Windows full-screen live capture. Does not grant input authority or refresh stale pixels."
+        },
+        "captured": {
+          "type": "number",
+          "description": "When the frame's pixels were captured, on the same client clock as the frame's ts and a command result's at (never later than ts). The brain counts a frame captured after an input's at as showing that input, even when it arrives before the acknowledgement, and never one captured before. Without it the brain counts frames that arrive after the acknowledgement."
+        },
+        "tile_grid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "Base64-encoded 32x32 RGB tile grid (3072 raw bytes) computed from the privacy-masked frame on the client (e.g. Swift Metal). Never computed from unmasked secure fields or out-of-scope private windows."
+        },
+        "tile_diff_ratio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Fraction of 32x32 luma tiles differing by at least 12 from the client's previous emitted frame."
+        },
+        "tile_rgb_diff_ratio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Fraction of 32x32 RGB tiles whose max channel delta is at least 12 from the client's previous emitted frame."
+        }
+      },
+      "examples": [
+        {
+          "seq": 17,
+          "width": 1280,
+          "height": 800,
+          "display": 1,
+          "scale": 2,
+          "changed_rect": []
+        },
+        {
+          "seq": 18,
+          "width": 1280,
+          "height": 800,
+          "display": 1,
+          "scale": 2,
+          "changed_rect": [],
+          "captured": 12.483,
+          "mapping_floor": 3,
+          "tile_grid": "AAAA",
+          "tile_diff_ratio": 0.03125,
+          "tile_rgb_diff_ratio": 0.046875
+        }
+      ]
+    },
+    "LiveStart": {
+      "x-events": [
+        "live.start"
+      ],
+      "x-direction": "client-to-brain",
+      "x-swift": "LiveStart",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "speak": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Play the live model's voice. Spoken replies are opt-in: anything but true keeps it silent (transcripts still arrive)."
+        },
+        "record_replay": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "One explicit request from the local owner for a private Skydive replay. Applies to this live stream only. The service acknowledges recording with live.state.replay_id."
+        }
+      },
+      "examples": [
+        {},
+        {
+          "provider": "gemini-live",
+          "speak": true
+        },
+        {
+          "provider": "qwen-direct:qwen3.8-omni-flash-realtime",
+          "record_replay": true
+        },
+        {
+          "provider": "raixis-realtime:qwen3.8-omni-flash-realtime",
+          "speak": false
+        }
+      ]
+    },
+    "AXElement": {
+      "x-swift": "AXElementInfo",
+      "x-direction": "client-to-brain",
+      "description": "One element of the target app. Secure (password) fields and everything under them are never listed.",
+      "type": "object",
+      "required": [
+        "role",
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "n": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "role": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "placeholder": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "can_type": {
+          "type": "boolean",
+          "description": "False when the client cannot insert text with type #N. Omission leaves support unknown. This does not disable other element commands."
+        },
+        "help": {
+          "type": "string",
+          "description": "AX help text (tooltip)."
+        },
+        "ancestor": {
+          "type": "string",
+          "description": "For an element with no name: its nearest named ancestor (not a window)."
+        },
+        "dialog": {
+          "type": "string",
+          "description": "The title and text of the sheet, dialog or alert the element sits in."
+        },
+        "layer": {
+          "type": "string",
+          "enum": [
+            "menu",
+            "popover",
+            "sheet",
+            "dialog"
+          ],
+          "description": "The open menu, popover, sheet or dialog the element sits in, on top of the app. Listed first."
+        },
+        "x": {
+          "type": "integer"
+        },
+        "y": {
+          "type": "integer"
+        },
+        "w": {
+          "type": "integer"
+        },
+        "h": {
+          "type": "integer"
+        }
+      },
+      "examples": [
+        {
+          "n": 2,
+          "role": "field",
+          "placeholder": "Search",
+          "enabled": false,
+          "x": 10,
+          "y": 20,
+          "w": 200,
+          "h": 24
+        },
+        {
+          "n": 3,
+          "role": "combobox",
+          "title": "Search",
+          "can_type": false,
+          "x": 10,
+          "y": 50,
+          "w": 200,
+          "h": 24
+        }
+      ]
+    },
+    "AXResult": {
+      "x-events": [
+        "ax.result"
+      ],
+      "x-direction": "client-to-brain",
+      "x-swift": "AXResult",
+      "type": "object",
+      "required": [
+        "query_id",
+        "elements"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "query_id": {
+          "type": "string"
+        },
+        "open_state": {
+          "enum": [
+            "foreground",
+            "background",
+            "hidden",
+            "minimized",
+            "unknown"
+          ]
+        },
+        "app": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "directory_token": {
+          "type": "string",
+          "pattern": "^dir_[a-zA-Z0-9-]{1,60}$"
+        },
+        "directory_options": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "type": "string",
+            "pattern": "^pick_[a-zA-Z0-9-]{1,50}$"
+          }
+        },
+        "controls_table": {
+          "type": "string",
+          "pattern": "^ui_[a-zA-Z0-9-]{1,60}$"
+        },
+        "directory_status": {
+          "enum": [
+            "ready",
+            "missing",
+            "ambiguous",
+            "stale",
+            "pending",
+            "opened",
+            "not_front",
+            "blocked"
+          ]
+        },
+        "elements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AXElement"
+          }
+        },
+        "windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Rect"
+          }
+        },
+        "frame": {
+          "$ref": "#/$defs/Size"
+        }
+      },
+      "examples": [
+        {
+          "query_id": "ax_1",
+          "app": "FixtureApp",
+          "elements": [
+            {
+              "role": "button",
+              "title": "Search",
+              "x": 700,
+              "y": 130,
+              "w": 68,
+              "h": 28
+            }
+          ],
+          "frame": [
+            1280,
+            800
+          ]
+        }
+      ]
+    },
+    "AXElements": {
+      "x-events": [
+        "ax.elements"
+      ],
+      "x-direction": "client-to-brain",
+      "x-swift": "AXElements",
+      "description": "Only from a client bound to one target app (pid plus start time).",
+      "type": "object",
+      "required": [
+        "table",
+        "frame_seq",
+        "frame"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "table": {
+          "type": "string"
+        },
+        "frame_seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "frame": {
+          "$ref": "#/$defs/Size"
+        },
+        "elements": {
+          "type": "array",
+          "maxItems": 150,
+          "items": {
+            "$ref": "#/$defs/AXElement"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "unchanged": {
+          "type": "boolean"
+        }
+      },
+      "examples": [
+        {
+          "table": "t1",
+          "frame_seq": 17,
+          "frame": [
+            1280,
+            800
+          ],
+          "elements": [
+            {
+              "n": 1,
+              "role": "button",
+              "title": "Search",
+              "x": 700,
+              "y": 130,
+              "w": 68,
+              "h": 28
+            }
+          ]
+        }
+      ]
+    },
+    "SessionCreated": {
+      "x-events": [
+        "session.created"
+      ],
+      "x-direction": "brain-to-client",
+      "x-swift": "SessionCreated",
+      "type": "object",
+      "required": [
+        "session",
+        "brain"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "session": {
+          "type": "string"
+        },
+        "brain": {
+          "type": "string"
+        },
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decider": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "speech-to-text spec; the app names its company in the disclosure unless voice_local"
+        },
+        "routines": {
+          "type": "boolean",
+          "description": "The brain accepts routines.set from this client."
+        },
+        "discard_audio": {
+          "type": "boolean",
+          "description": "Supports discard on input.audio.end."
+        },
+        "speech_fallback_id": {
+          "type": "boolean",
+          "description": "Echo the recording end event ID in a request for on-device transcription. Only for audio.fallback_id clients."
+        },
+        "display_segments": {
+          "type": "boolean",
+          "description": "Accepts kind 4 for the selected display set after mutual owner verification."
+        },
+        "guide_points": {
+          "type": "boolean",
+          "description": "Accepts guide_points on Guide audio end and ordinary typed questions."
+        },
+        "voice_local": {
+          "type": "boolean",
+          "description": "speech-to-text runs on this Mac (whisper-local); Live is refused"
+        },
+        "owner_proof": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Only to the session that proved the owner token: hex HMAC-SHA256(owner token, \"goldendive owner brain\\n\" + owner_nonce). The app sends nothing else until it checks."
+        }
+      },
+      "examples": [
+        {
+          "session": "s_1",
+          "brain": "goldendive/0.2",
+          "provider": "fake:demo",
+          "decider": "local",
+          "stt": "off",
+          "voice_local": false
+        },
+        {
+          "session": "s_2",
+          "brain": "goldendive/0.2",
+          "display_segments": true
+        },
+        {
+          "session": "s_3",
+          "brain": "goldendive/0.2",
+          "speech_fallback_id": true
+        }
+      ]
+    },
+    "LabelUpdated": {
+      "x-events": [
+        "computer.label.updated"
+      ],
+      "x-direction": "brain-to-client",
+      "x-swift": "LabelUpdated",
+      "type": "object",
+      "required": [
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "\"Listening\" is the resting label: the brain sends it between tasks whether or not the client's microphone is open, and a client drops its pending commands and releases held input on it (as on \"Paused\"). A client shows it as listening only while its microphone is capturing, and as idle otherwise.",
+          "examples": [
+            "Listening",
+            "Thinking",
+            "Working",
+            "Paused",
+            "Waiting for you",
+            "Idle"
+          ]
+        },
+        "detail": {
+          "type": "string"
+        },
+        "nack_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "not": {
+            "pattern": "[^A-Za-z0-9_.:-]"
+          },
+          "description": "The envelope id of the local Escape stop acknowledged by this Paused label."
+        }
+      },
+      "if": {
+        "required": [
+          "nack_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "label": {
+            "const": "Paused"
+          }
+        }
+      },
+      "examples": [
+        {
+          "label": "Listening"
+        },
+        {
+          "label": "Paused",
+          "nack_id": "evt_stop1"
+        }
+      ]
+    },
+    "Commands": {
+      "x-events": [
+        "computer.commands"
+      ],
+      "x-direction": "brain-to-client",
+      "x-swift": "CommandsEvent",
+      "type": "object",
+      "required": [
+        "cmds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "cmds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WireCommand"
+          }
+        },
+        "turn": {
+          "type": "string"
+        },
+        "frame_seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frame_ts": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Source frame timestamp on the session or client clock for local stale-context fencing."
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Monotonically increasing turn/arbitration epoch for rejecting commands from superseded turns."
+        },
+        "readonly_mode": {
+          "type": "boolean",
+          "description": "True when this batch is read-only and must refuse mutating desktop input."
+        }
+      },
+      "examples": [
+        {
+          "cmds": [
+            {
+              "cmd_id": "0001",
+              "line": "click 640 360",
+              "seq": 17,
+              "frame_seq": 17,
+              "mode": "dry-run",
+              "target": {
+                "x": 640,
+                "y": 360,
+                "display": 1
+              }
+            }
+          ]
+        },
+        {
+          "cmds": [
+            {
+              "cmd_id": "0002",
+              "line": "wait 300",
+              "seq": 18,
+              "frame_seq": 18,
+              "mode": "drive",
+              "frame_ts": 12.5,
+              "epoch": 3,
+              "elapsed_credit_ms": 120.0
+            }
+          ],
+          "frame_seq": 18,
+          "frame_ts": 12.5,
+          "epoch": 3
+        }
+      ]
+    },
+    "WireCommand": {
+      "x-swift": "WireCommand",
+      "x-direction": "brain-to-client",
+      "type": "object",
+      "required": [
+        "cmd_id",
+        "line"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "private_click_seq"
+            ]
+          },
+          "then": {
+            "required": [
+              "seq",
+              "frame_seq",
+              "mode"
+            ],
+            "properties": {
+              "mode": {
+                "const": "background"
+              },
+              "line": {
+                "pattern": "^click [0-9]+ [0-9]+$"
+              },
+              "target": false,
+              "element": false,
+              "image": false,
+              "open_folder": false,
+              "after_click": false,
+              "ax_only": false,
+              "single_window": false,
+              "frame_ts": false,
+              "epoch": false,
+              "elapsed_credit_ms": false,
+              "readonly_mode": false
+            }
+          }
+        }
+      ],
+      "if": {
+        "required": [
+          "single_window"
+        ]
+      },
+      "then": {
+        "required": [
+          "mode",
+          "frame_seq"
+        ],
+        "properties": {
+          "mode": {
+            "const": "background"
+          },
+          "line": {
+            "enum": [
+              "press left",
+              "press right",
+              "press up",
+              "press down"
+            ]
+          },
+          "target": false,
+          "element": false,
+          "image": false,
+          "open_folder": false,
+          "after_click": false,
+          "ax_only": false,
+          "frame_ts": false,
+          "epoch": false,
+          "elapsed_credit_ms": false,
+          "readonly_mode": false
+        }
+      },
+      "properties": {
+        "cmd_id": {
+          "type": "string"
+        },
+        "line": {
+          "type": "string"
+        },
+        "private_click_seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Requires input.private_click. Last frame verified in the unbroken sequence starting at seq = frame_seq. The client must still have this exact latest frame and verify the original private window before one left click. Never downgrade."
+        },
+        "single_window": {
+          "type": "boolean",
+          "const": true,
+          "description": "Requires input.single_window in this private background session. Only a plain arrow press into the same uniquely visible standard window with non-editable, non-dialog focus. Refuse on uncertainty. Never downgrade to ordinary input."
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frame_seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frame_ts": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Source frame timestamp on the session or client clock used for local temporal fencing (frame_ts < last_interrupt_ts -> stale_context)."
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Monotonically increasing turn/arbitration epoch for dropping commands from superseded turns."
+        },
+        "elapsed_credit_ms": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Elapsed milliseconds already credited since frame capture toward a wait command."
+        },
+        "readonly_mode": {
+          "type": "boolean",
+          "description": "True when the command originates from a read-only turn; clients must refuse mutating desktop input."
+        },
+        "mode": {
+          "enum": [
+            "dry-run",
+            "background",
+            "drive",
+            "guide"
+          ]
+        },
+        "target": {
+          "type": "object",
+          "required": [
+            "x",
+            "y"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "display": {
+              "$ref": "#/$defs/DisplayId"
+            }
+          }
+        },
+        "element": {
+          "type": "object",
+          "required": [
+            "table",
+            "n"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "table": {
+              "type": "string"
+            },
+            "n": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "ax_only": {
+          "description": "Only with an element line that took the safety gate's fast path: act through AX only. If the element refuses AX focus, refuse the line with `ax_focus_failed` instead of clicking or typing at its centre; the brain checks it the normal way and sends it again without this flag.",
+          "type": "boolean"
+        },
+        "open_folder": {
+          "description": "macOS. With ax.directory a dir_ token binds one scoped row (n=1) to the negotiated gesture or demonstration. Otherwise single-app Background or Drive only. Bind a two-click line to a verified directory row. With ax.directory.local, an authenticated user request can use a verified local directory in Finder. Background may open it without activation; Drive can activate the matched window and must verify focus before double-click. Otherwise retain the original gesture and checks. No replay.",
+          "type": "object",
+          "required": [
+            "table",
+            "n"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "table": {
+              "type": "string"
+            },
+            "n": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "after_click": {
+          "description": "Background type only, following a click whose observed.text_target was bound. Require the same focused text element retained by the client for this command id. With input.bound_type on Windows, require a view captured after the binding result envelope ts. Both seq and frame_seq must name the latest verified frame and still match the client's current frame. Refuse if unavailable. Never fall back to keystrokes.",
+          "type": "string"
+        },
+        "image": {
+          "description": "Only with a `copy X Y W H` line: that region of frame `frame_seq`, cut by the brain, for the client to put on the clipboard.",
+          "type": "object",
+          "required": [
+            "png"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "png": {
+              "type": "string",
+              "description": "base64 PNG"
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "examples": [
+        {
+          "cmd_id": "0003",
+          "line": "press #2",
+          "seq": 18,
+          "frame_seq": 18,
+          "mode": "background",
+          "element": {
+            "table": "t1",
+            "n": 2
+          }
+        },
+        {
+          "cmd_id": "c_guard",
+          "line": "click 120 80",
+          "seq": 21,
+          "frame_seq": 21,
+          "private_click_seq": 23,
+          "mode": "background"
+        },
+        {
+          "cmd_id": "c_7",
+          "line": "press left",
+          "frame_seq": 21,
+          "mode": "background",
+          "single_window": true
+        },
+        {
+          "cmd_id": "c_6",
+          "line": "double 170 118",
+          "frame_seq": 20,
+          "mode": "background",
+          "open_folder": {
+            "table": "t2",
+            "n": 4
+          }
+        },
+        {
+          "cmd_id": "c_7",
+          "line": "double 170 118",
+          "frame_seq": 20,
+          "mode": "drive",
+          "open_folder": {
+            "table": "t2",
+            "n": 4
+          }
+        },
+        {
+          "cmd_id": "c_8",
+          "line": "type \"test\"",
+          "seq": 25,
+          "frame_seq": 25,
+          "mode": "background",
+          "after_click": "c_4"
+        },
+        {
+          "cmd_id": "c_5",
+          "line": "type \"test\"",
+          "frame_seq": 19,
+          "mode": "background",
+          "after_click": "c_4"
+        },
+        {
+          "cmd_id": "c_9",
+          "line": "wait 500",
+          "seq": 26,
+          "frame_seq": 26,
+          "mode": "drive",
+          "frame_ts": 12.5,
+          "epoch": 3,
+          "elapsed_credit_ms": 140.5
+        },
+        {
+          "cmd_id": "c_10",
+          "line": "click 120 80",
+          "seq": 26,
+          "frame_seq": 26,
+          "mode": "drive",
+          "frame_ts": 12.5,
+          "epoch": 3,
+          "readonly_mode": true
+        }
+      ]
+    },
+    "SafetyEvent": {
+      "x-events": [
+        "computer.safety.started",
+        "computer.safety.finished"
+      ],
+      "x-direction": "brain-to-client",
+      "x-swift": "SafetyEvent",
+      "type": "object",
+      "required": [
+        "cmd_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "cmd_id": {
+          "type": "string"
+        },
+        "risk": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "outcome": {
+          "enum": [
+            "allow",
+            "confirm",
+            "block"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target": {
+          "description": "Only on `computer.safety.started` for a line that acts at a point: where it will act, in pixels of frame `frame_seq`, so the overlay can fly there while the gate decides. Feedback only: nothing is posted until `computer.commands` brings the line, and a blocked line never comes.",
+          "type": "object",
+          "required": [
+            "x",
+            "y"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "display": {
+              "$ref": "#/$defs/DisplayId"
+            }
+          }
+        },
+        "frame_seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "withdrawn": {
+          "description": "Only on a second `computer.safety.finished` for a line that sent a `target` but was not sent after all (blocked, declined, stale target, repeat guard, stopped): the overlay goes back from that target.",
+          "type": "boolean"
+        }
+      },
+      "examples": [
+        {
+          "cmd_id": "0001",
+          "risk": 0.1,
+          "outcome": "allow",
+          "reason": "low risk"
+        },
+        {
+          "cmd_id": "0002",
+          "target": {
+            "x": 734,
+            "y": 144,
+            "display": 1
+          },
+          "frame_seq": 18
+        },
+        {
+          "cmd_id": "0002",
+          "withdrawn": true
+        }
+      ]
+    },
+    "ConfirmRequest": {
+      "x-events": [
+        "confirm.request"
+      ],
+      "x-direction": "brain-to-client",
+      "x-swift": "ConfirmRequest",
+      "description": "A client without UI answers from its policy; the default is deny. A timeout is a denial.",
+      "type": "object",
+      "required": [
+        "confirm_id",
+        "summary",
+        "countdown_s"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "confirm_id": {
+          "type": "string"
+        },
+        "cmd_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        },
+        "voice": {
+          "type": "boolean",
+          "description": "This request belongs to the current Doubao Live utterance. Only the client can answer it."
+        },
+        "countdown_s": {
+          "type": "number"
+        }
+      },
+      "examples": [
+        {
+          "confirm_id": "0004",
+          "cmd_id": "0004",
+          "summary": "press return (send)",
+          "countdown_s": 60
+        }
+      ]
+    },
+    "InkDraw": {
+      "x-events": [
+        "ink.draw"
+      ],
+      "x-direction": "brain-to-client",
+      "x-swift": "InkDraw",
+      "type": "object",
+      "required": [
+        "shape",
+        "params"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "shape": {
+          "enum": [
+            "circle",
+            "rect",
+            "arrow",
+            "line",
+            "text",
+            "clear"
+          ]
+        },
+        "params": {
+          "type": "object"
+        },
+        "frame_seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Source screenshot. Omit stale marks after a change of shared area. Clear needs no frame."
+        },
+        "coord_space": {
+          "enum": [
+            "pixels",
+            "norm_1000"
+          ],
+          "description": "Coordinate space of params. Absent or pixels: screenshot pixels. norm_1000: normalized 0..1000 screen grid mapped directly by clients advertising ink.norm1000."
+        },
+        "frame_ts": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Source frame timestamp on the session or client clock."
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Monotonically increasing turn/arbitration epoch."
+        },
+        "color": {
+          "type": "string"
+        },
+        "ttl_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "examples": [
+        {
+          "shape": "rect",
+          "params": {
+            "x": 10,
+            "y": 10,
+            "w": 40,
+            "h": 20
+          },
+          "color": "#4285ff",
+          "ttl_ms": 1200
+        },
+        {
+          "shape": "arrow",
+          "params": {
+            "x1": 60,
+            "y1": 80,
+            "x2": 210,
+            "y2": 160
+          },
+          "frame_seq": 12
+        },
+        {
+          "shape": "rect",
+          "params": {
+            "x": 100,
+            "y": 200,
+            "w": 300,
+            "h": 150,
+            "label": "Save"
+          },
+          "frame_seq": 13,
+          "coord_space": "norm_1000",
+          "frame_ts": 12.5,
+          "epoch": 3,
+          "color": "#16a34a",
+          "ttl_ms": 8000
+        }
+      ]
+    },
+    "Say": {
+      "x-events": [
+        "say"
+      ],
+      "x-direction": "brain-to-client",
+      "x-swift": "SayEvent",
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "examples": [
+        {
+          "text": "This is a dry run."
+        }
+      ]
+    },
+    "TaskUpdated": {
+      "x-events": [
+        "task.updated"
+      ],
+      "x-direction": "brain-to-client",
+      "x-swift": "TaskUpdated",
+      "type": "object",
+      "required": [
+        "task_id",
+        "state",
+        "title"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "state": {
+          "enum": [
+            "active",
+            "queued",
+            "done",
+            "stopped"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "notes": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "needs_input": {
+          "type": "boolean",
+          "description": "Sent only as true when a done run ended with a question for the user."
+        },
+        "routine": {
+          "$ref": "#/$defs/RoutinePlan",
+          "description": "A candidate for the user to review and explicitly save, only on successful user tasks."
+        },
+        "origin": {
+          "enum": [
+            "user",
+            "model"
+          ],
+          "description": "user: typed, spoken or re-activated in the app; model: added by the model, delegated by the Live model or started by an MCP client; re-activation keeps the origin. Memory keeps only user tasks."
+        }
+      },
+      "examples": [
+        {
+          "task_id": 1,
+          "state": "active",
+          "title": "show me a dry run",
+          "notes": [],
+          "origin": "user"
+        },
+        {
+          "task_id": 2,
+          "state": "done",
+          "title": "Prepare a draft",
+          "needs_input": true
+        }
+      ]
+    },
+    "ClockReport": {
+      "x-events": [
+        "clock.report"
+      ],
+      "x-direction": "brain-to-client",
+      "x-swift": "ClockReport",
+      "description": "The six clocks of one command, in ms. null when a clock was not measured.",
+      "type": "object",
+      "required": [
+        "cmd_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "cmd_id": {
+          "type": "string"
+        },
+        "obs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "net": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "inf": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "line": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "disp": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "app": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "fb": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "examples": [
+        {
+          "cmd_id": "0001",
+          "obs": 12.5,
+          "net": 1.0,
+          "inf": 300.0,
+          "line": 20.0,
+          "disp": 3.0,
+          "app": null,
+          "fb": null
+        }
+      ]
+    },
+    "Error": {
+      "x-events": [
+        "error"
+      ],
+      "x-direction": "brain-to-client",
+      "x-swift": "ErrorEvent",
+      "type": "object",
+      "required": [
+        "code",
+        "message"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "speech_fallback": {
+          "type": "boolean"
+        },
+        "audio_end_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "not": {
+            "pattern": "[^A-Za-z0-9_.:-]"
+          },
+          "description": "The envelope id of the failed input.audio.end in this session."
+        }
+      },
+      "if": {
+        "required": [
+          "audio_end_id"
+        ]
+      },
+      "then": {
+        "required": [
+          "speech_fallback"
+        ],
+        "properties": {
+          "code": {
+            "const": "audio"
+          },
+          "speech_fallback": {
+            "const": true
+          }
+        }
+      },
+      "examples": [
+        {
+          "code": "dry_run_only",
+          "message": "a scripted model plans in dry-run only"
+        },
+        {
+          "code": "audio",
+          "message": "No key for OpenAI speech. See Settings.",
+          "speech_fallback": true
+        },
+        {
+          "code": "audio",
+          "message": "Transcription failed. Try typing.",
+          "speech_fallback": true,
+          "audio_end_id": "evt_talk1"
+        }
+      ]
+    },
+    "LiveState": {
+      "x-events": [
+        "live.state"
+      ],
+      "x-direction": "brain-to-client",
+      "x-swift": "LiveState",
+      "type": "object",
+      "required": [
+        "on"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fps": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "audio_rate": {
+          "type": "integer"
+        },
+        "replay_id": {
+          "type": "string",
+          "description": "Opaque local episode identifier for a requested private Skydive recording. Never a file path."
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "examples": [
+        {
+          "on": true,
+          "provider": "fake-live",
+          "fps": 1,
+          "audio_rate": 24000
+        },
+        {
+          "on": true,
+          "provider": "qwen-direct:qwen3.8-omni-flash-realtime",
+          "replay_id": "ep-20261223T043615Z-0123456789abcdef0123456789abcdef"
+        },
+        {
+          "on": true,
+          "provider": "raixis-realtime:qwen3.8-omni-flash-realtime",
+          "fps": 4,
+          "audio_rate": 24000
+        }
+      ]
+    },
+    "LiveTranscript": {
+      "x-events": [
+        "live.transcript"
+      ],
+      "x-direction": "brain-to-client",
+      "x-swift": "LiveTranscript",
+      "type": "object",
+      "required": [
+        "role",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "user",
+            "agent"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "final": {
+          "type": "boolean"
+        },
+        "confirm_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "audio_seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "confirm_id"
+            ]
+          },
+          {
+            "required": [
+              "audio_seq"
+            ]
+          }
+        ]
+      },
+      "then": {
+        "required": [
+          "confirm_id",
+          "audio_seq",
+          "final"
+        ],
+        "properties": {
+          "role": {
+            "const": "user"
+          },
+          "final": {
+            "const": true
+          },
+          "text": {
+            "enum": [
+              "允许本次",
+              "allow once"
+            ]
+          }
+        }
+      },
+      "examples": [
+        {
+          "role": "agent",
+          "text": "Opening the search field",
+          "final": false
+        },
+        {
+          "role": "user",
+          "text": "允许本次",
+          "final": true,
+          "confirm_id": "0004",
+          "audio_seq": 73
+        }
+      ]
+    },
+    "LiveActivity": {
+      "x-events": [
+        "live.activity"
+      ],
+      "x-direction": "brain-to-client",
+      "x-swift": "LiveActivity",
+      "type": "object",
+      "required": [
+        "who",
+        "active"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "who": {
+          "enum": [
+            "user",
+            "agent"
+          ]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "interrupted": {
+          "type": "boolean"
+        },
+        "manual_input": {
+          "type": "boolean",
+          "description": "Ordered acknowledgement of an explicit text or insert request on a Seed-Realtime session. Does not resume old voice output or approve an action."
+        },
+        "cancel_actions": {
+          "type": "boolean",
+          "description": "True cancels desktop input. With interrupted=true, explicitly false flushes only playback while an accepted batch waits for speech classification. Omission keeps the full interrupt."
+        }
+      },
+      "examples": [
+        {
+          "who": "agent",
+          "active": false,
+          "interrupted": true
+        },
+        {
+          "who": "agent",
+          "active": false,
+          "interrupted": true,
+          "cancel_actions": false
+        },
+        {
+          "who": "agent",
+          "active": true,
+          "cancel_actions": true
+        },
+        {
+          "who": "user",
+          "active": false,
+          "manual_input": true
+        }
+      ]
+    },
+    "AXQuery": {
+      "x-events": [
+        "ax.query"
+      ],
+      "x-direction": "brain-to-client",
+      "x-swift": "AXQuery",
+      "description": "Only sent to clients whose session.create capabilities include ax.query. With ax.directory, a scoped query returns only a matching visible directory row, or a status for its token. Otherwise the answer holds only the bound target app's elements, or the frontmost app's in a session without a target.",
+      "type": "object",
+      "required": [
+        "query_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "query_id": {
+          "type": "string"
+        },
+        "app": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "open_cmd_id": {
+          "type": "string",
+          "description": "Read only the last Windows Drive activation receipt. Never enumerate controls for this query."
+        },
+        "directory_side": {
+          "enum": [
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "directory_app": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "directory_names": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "directory_choice": {
+          "type": "string",
+          "pattern": "^pick_[a-zA-Z0-9-]{1,50}$"
+        },
+        "controls_frame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "directory_frame": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "directory_gesture": {
+          "enum": [
+            "open",
+            "double",
+            "shortcut"
+          ]
+        },
+        "directory_token": {
+          "type": "string",
+          "pattern": "^dir_[a-zA-Z0-9-]{1,60}$"
+        }
+      },
+      "examples": [
+        {
+          "query_id": "ax_1"
+        },
+        {
+          "query_id": "ax_2",
+          "directory_names": [
+            "Archive"
+          ],
+          "directory_frame": 34,
+          "directory_gesture": "open"
+        },
+        {
+          "query_id": "ax_3",
+          "directory_frame": 35,
+          "directory_names": [
+            "Project"
+          ],
+          "directory_gesture": "double",
+          "directory_side": "right",
+          "directory_app": "Files"
+        }
+      ]
+    },
+    "FrameRequest": {
+      "x-events": [
+        "frame.request"
+      ],
+      "x-direction": "brain-to-client",
+      "x-swift": "FrameRequest",
+      "description": "Only sent to clients whose session.create capabilities include frame.inspect. Requests one fresh frame of the current shared display or target app capped at up to max_edge pixels on its long edge. Never posts input and never widens the sharing scope.",
+      "type": "object",
+      "required": [
+        "max_edge"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "max_edge": {
+          "type": "integer",
+          "minimum": 1280,
+          "maximum": 4096
+        }
+      },
+      "examples": [
+        {
+          "max_edge": 2048
+        }
+      ]
+    }
+  },
+  "x-derived-from": "StarDive v0.0.22 (4ac750f3) protocol/freefall-protocol.v1.json",
+  "x-goldendive-license": "PolyForm Noncommercial 1.0.0 AND MIT (see NOTICE.md)"
+}
