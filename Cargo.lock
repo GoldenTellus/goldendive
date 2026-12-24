@@ -60,6 +60,10 @@ dependencies = [
 [[package]]
 name = "gd-agent"
 version = "0.1.0"
+dependencies = [
+ "gd-core",
+ "gd-model",
+]
 
 [[package]]
 name = "gd-cli"
