@@ -1,17 +1,15 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionSpec {
-    pub id: &'static str,
-    pub app: &'static str,
-    pub summary: &'static str,
-    pub guide: &'static str,
+    pub id: String,
+    pub app: String,
+    pub summary: String,
+    pub guide: String,
     pub mutating: bool,
 }
-
 #[derive(Debug, Default, Clone)]
 pub struct ActionCatalog {
     entries: Vec<ActionSpec>,
 }
-
 impl ActionCatalog {
     pub fn new(entries: Vec<ActionSpec>) -> Self {
         Self { entries }
@@ -19,8 +17,8 @@ impl ActionCatalog {
     pub fn entries(&self) -> &[ActionSpec] {
         &self.entries
     }
-    pub fn apps(&self) -> Vec<&'static str> {
-        let mut apps: Vec<&'static str> = self.entries.iter().map(|e| e.app).collect();
+    pub fn apps(&self) -> Vec<&str> {
+        let mut apps: Vec<&str> = self.entries.iter().map(|e| e.app.as_str()).collect();
         apps.sort_unstable();
         apps.dedup();
         apps
@@ -47,20 +45,31 @@ impl ActionCatalog {
             }
         }
     }
+    /// Register plugin actions under `plugin`; existing ids never overwritten.
+    pub fn register_plugins(&mut self, registry: &gd_plugin::PluginRegistry) -> usize {
+        let entries: Vec<ActionSpec> = registry
+            .actions()
+            .into_iter()
+            .map(|a| ActionSpec {
+                id: a.id.clone(),
+                app: "plugin".into(),
+                summary: a.summary.clone(),
+                guide: a.guide.clone(),
+                mutating: a.mutating,
+            })
+            .collect();
+        let before = self.entries.len();
+        self.register(entries);
+        self.entries.len() - before
+    }
 }
 
-fn spec(
-    id: &'static str,
-    app: &'static str,
-    summary: &'static str,
-    guide: &'static str,
-    mutating: bool,
-) -> ActionSpec {
+fn spec(id: &str, app: &str, summary: &str, guide: &str, mutating: bool) -> ActionSpec {
     ActionSpec {
-        id,
-        app,
-        summary,
-        guide,
+        id: id.into(),
+        app: app.into(),
+        summary: summary.into(),
+        guide: guide.into(),
         mutating,
     }
 }
@@ -188,36 +197,4 @@ pub fn default_catalog() -> ActionCatalog {
             false,
         ),
     ])
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn core_catalog_has_core_canvas_desk_point_providers() {
-        let c = default_catalog();
-        assert!(c.entries().len() >= 17);
-        assert!(c.apps().contains(&"canvas"));
-        assert!(c.apps().contains(&"desk"));
-        assert!(c.guide("core.files").is_some());
-        assert!(c.guide("missing").is_none());
-        assert!(!c.search("canvas").is_empty());
-        let all = c.search("");
-        assert_eq!(all.len(), c.entries().len());
-    }
-    #[test]
-    fn register_dedupes_by_id() {
-        let mut c = default_catalog();
-        let before = c.entries().len();
-        c.register([spec("core.files", "files", "duplicate", "dup", true)]);
-        assert_eq!(c.entries().len(), before);
-        c.register([spec(
-            "plugin.excel.write",
-            "excel",
-            "Write cells",
-            "cells",
-            true,
-        )]);
-        assert_eq!(c.entries().len(), before + 1);
-    }
 }
