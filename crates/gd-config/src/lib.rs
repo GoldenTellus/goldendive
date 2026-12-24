@@ -3,4 +3,4 @@
 
 pub mod config;
 
-pub use config::{Config, ConfigError, ProviderConfig, SecretEnv};
+pub use config::{Config, ConfigError, ProcessEnv, ProviderConfig, SecretEnv};
