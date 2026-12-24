@@ -4,6 +4,9 @@ import Foundation
 public enum HelperErrorCode {
     public static let authFailed = "auth_failed"
     public static let invalidArgs = "invalid_args"
+    public static let permission = "permission"
+    public static let notFound = "not_found"
+    public static let ambiguous = "ambiguous"
     public static let unimplemented = "unimplemented"
     public static let unsupported = "unsupported"
     public static let failed = "failed"

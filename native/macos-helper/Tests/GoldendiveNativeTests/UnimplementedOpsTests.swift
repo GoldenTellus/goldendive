@@ -3,7 +3,7 @@ import XCTest
 
 final class UnimplementedOpsTests: XCTestCase {
     func testNativeOpsReturnStructuredUnimplemented() {
-        let ops = ["ax", "frame", "act", "query", "hash", "click", "screenshot"]
+        let ops = ["frame", "act", "query", "hash", "click", "screenshot"]
         for (index, op) in ops.enumerated() {
             let id = index + 10
             var session = makeSession()
