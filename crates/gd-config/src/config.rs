@@ -88,7 +88,26 @@ impl SecretEnv for std::collections::HashMap<String, String> {
     }
 }
 
+pub const MAX_CONFIG_BYTES: usize = 256 * 1024;
+
 impl Config {
+    /// Read a local config file with a size cap; callers should use the resolved config path,
+    /// never an untrusted working-directory path.
+    pub fn from_file(path: &std::path::Path) -> Result<Self, ConfigError> {
+        let meta = std::fs::metadata(path)
+            .map_err(|e| ConfigError::Parse(format!("config unreadable: {e}")))?;
+        if meta.len() > MAX_CONFIG_BYTES as u64 {
+            return Err(ConfigError::Invalid(format!(
+                "config exceeds {MAX_CONFIG_BYTES} bytes"
+            )));
+        }
+        let bytes = std::fs::read(path)
+            .map_err(|e| ConfigError::Parse(format!("config unreadable: {e}")))?;
+        let text = String::from_utf8(bytes)
+            .map_err(|e| ConfigError::Parse(format!("config is not UTF-8: {e}")))?;
+        Self::from_json(&text)
+    }
+
     pub fn from_json(text: &str) -> Result<Self, ConfigError> {
         let cfg: Config =
             serde_json::from_str(text).map_err(|e| ConfigError::Parse(e.to_string()))?;
