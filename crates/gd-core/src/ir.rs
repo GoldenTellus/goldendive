@@ -185,11 +185,15 @@ impl PlanGroup {
         if !(2..=5).contains(&plans.len()) {
             return Err("plans must contain 2-5 act plans");
         }
-        if plans
-            .iter()
-            .any(|p| p.cursor.as_deref().unwrap_or("").trim().is_empty())
-        {
-            return Err("each plan needs a non-empty cursor name");
+        let mut cursors = std::collections::HashSet::new();
+        for plan in &plans {
+            let cursor = plan.cursor.as_deref().unwrap_or("").trim();
+            if cursor.is_empty() {
+                return Err("each plan needs a non-empty cursor name");
+            }
+            if !cursors.insert(cursor) {
+                return Err("each plan needs a unique cursor name");
+            }
         }
         Ok(Self { plans })
     }

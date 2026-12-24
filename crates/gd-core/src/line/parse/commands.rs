@@ -1,166 +1,152 @@
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::line::types::ParsedLine;
 
-use super::common::{
-    command, in_bounds, is_quoted, reject, unquote, MAX_OPEN_CHARS, MAX_POINT_CHARS,
-    MAX_TYPE_CHARS, MAX_WAIT_MS,
-};
-use super::tokens::{four_nums, parse_click_tail, two_nums};
+use super::common::{command, reject, Bounds, MAX_WAIT_MS, MIN_COPY_PX};
+use super::text::{lower, py_repr};
+use super::tokens::{nums, split_sep, starts_number};
 
-pub(super) fn parse_text_verb(
-    verb: &str,
-    rest: &str,
-    raw: &str,
-    index: usize,
-    upper: bool,
-) -> Option<ParsedLine> {
-    let rejected = |reason: &str| Some(reject(raw, reason, index));
-    let text = match unquote(rest) {
-        Ok(t) => t,
-        Err(()) => return rejected("unterminated quoted string"),
-    };
-    if upper && !is_quoted(rest) {
+fn click_count(t: &str) -> Option<i64> {
+    let mut chars = t.chars();
+    if chars.next()? != 'x' {
         return None;
     }
-    if verb == "type" && text.is_empty() {
-        return rejected("type needs text");
+    let d = chars.next()?;
+    if chars.next().is_some() || !('1'..='3').contains(&d) {
+        return None;
     }
-    if verb == "type" && text.chars().count() > MAX_TYPE_CHARS {
-        return rejected("type text too long");
-    }
-    if verb == "point" && (text.trim().is_empty() || text.chars().count() > MAX_POINT_CHARS) {
-        return rejected("point needs a short instruction");
-    }
-    if verb == "open" && (text.trim().is_empty() || text.chars().count() > MAX_OPEN_CHARS) {
-        return rejected("open needs an app, folder or link");
-    }
-    Some(command(verb, json!({"text": text}), raw, index))
+    d.to_digit(10).map(i64::from)
 }
 
-pub(super) fn parse_tokens(
+pub(super) fn parse_numeric_verb(
     verb: &str,
+    verb_raw: &str,
     rest: &str,
     raw: &str,
     index: usize,
-    upper: bool,
-    width: Option<u32>,
-    height: Option<u32>,
+    bounds: Bounds,
 ) -> Option<ParsedLine> {
-    let rejected = |reason: &str| Some(reject(raw, reason, index));
-    let cmd = |v: &str, args: serde_json::Value| Some(command(v, args, raw, index));
-    let tokens: Vec<&str> = rest
-        .split(|c: char| c.is_whitespace() || c == ',')
-        .filter(|t| !t.is_empty())
-        .collect();
+    let tokens = split_sep(rest);
+    let first_is_num = tokens.first().is_some_and(|t| starts_number(t));
+    let cmd = |v: &str, args: Value| Some(command(v, args, raw, index));
     match verb {
         "move" | "double" => {
-            let Some((x, y)) = two_nums(&tokens) else {
-                return if upper { None } else { rejected("needs X Y") };
+            let Some(xy) = nums(&tokens, 2) else {
+                return if first_is_num {
+                    reject(raw, format!("{verb} needs X Y"), index)
+                } else {
+                    None
+                };
             };
-            if !in_bounds(x, y, width, height) {
-                return rejected("coordinates outside screenshot");
+            if !bounds.contains(xy[0], xy[1]) {
+                return reject(
+                    raw,
+                    format!("point {},{} outside screenshot", xy[0], xy[1]),
+                    index,
+                );
             }
-            cmd(verb, json!({"x": x, "y": y}))
+            cmd(verb, json!({"x": xy[0], "y": xy[1]}))
         }
         "click" => {
-            let (button, count) = parse_click_tail(&tokens, 2);
-            let Some((x, y)) = two_nums(&tokens) else {
-                return if upper { None } else { rejected("needs X Y") };
+            let Some(xy) = nums(&tokens, 2) else {
+                return if first_is_num {
+                    reject(raw, "click needs X Y", index)
+                } else {
+                    None
+                };
             };
-            if !in_bounds(x, y, width, height) {
-                return rejected("coordinates outside screenshot");
+            if !bounds.contains(xy[0], xy[1]) {
+                return reject(
+                    raw,
+                    format!("point {},{} outside screenshot", xy[0], xy[1]),
+                    index,
+                );
+            }
+            let mut button = if verb_raw == "rightclick" || verb_raw == "right_click" {
+                "right".to_string()
+            } else {
+                "left".to_string()
+            };
+            let mut count = 1i64;
+            for t in &tokens[2..] {
+                let tl = lower(t);
+                if matches!(tl.as_str(), "left" | "right" | "middle") {
+                    button = tl;
+                } else if let Some(c) = click_count(&tl) {
+                    count = c;
+                } else {
+                    return reject(raw, format!("unknown click option {}", py_repr(t)), index);
+                }
+            }
+            if !(1..=3).contains(&count) {
+                return reject(raw, "click count must be 1-3", index);
             }
             cmd(
                 "click",
-                json!({"x": x, "y": y, "button": button, "count": count}),
+                json!({"x": xy[0], "y": xy[1], "button": button, "count": count}),
             )
         }
         "drag" => {
-            let Some(vals) = four_nums(&tokens) else {
-                return if upper {
-                    None
-                } else {
-                    rejected("drag needs X1 Y1 X2 Y2")
-                };
+            let Some(v) = nums(&tokens, 4) else {
+                return reject(raw, "drag needs X1 Y1 X2 Y2", index);
             };
-            if !in_bounds(vals[0], vals[1], width, height)
-                || !in_bounds(vals[2], vals[3], width, height)
-            {
-                return rejected("drag coordinates outside screenshot");
+            if !(bounds.contains(v[0], v[1]) && bounds.contains(v[2], v[3])) {
+                return reject(raw, "drag point outside screenshot", index);
             }
             cmd(
                 "drag",
-                json!({"from": [vals[0], vals[1]], "to": [vals[2], vals[3]]}),
+                json!({"x1": v[0], "y1": v[1], "x2": v[2], "y2": v[3]}),
             )
         }
         "scroll" => {
-            let Some(vals) = four_nums(&tokens) else {
-                return if upper {
-                    None
-                } else {
-                    rejected("scroll needs X Y DX DY")
-                };
+            let Some(v) = nums(&tokens, 4) else {
+                return reject(raw, "scroll needs X Y DX DY", index);
             };
-            if !in_bounds(vals[0], vals[1], width, height) {
-                return rejected("scroll anchor outside screenshot");
+            if !bounds.contains(v[0], v[1]) {
+                return reject(raw, "scroll point outside screenshot", index);
             }
             cmd(
                 "scroll",
-                json!({"x": vals[0], "y": vals[1], "dx": vals[2], "dy": vals[3]}),
+                json!({"x": v[0], "y": v[1], "dx": v[2], "dy": v[3]}),
             )
         }
-        "wait" => {
-            let ms: i64 = tokens.first().and_then(|s| s.parse().ok()).unwrap_or(-1);
-            if !(0..=MAX_WAIT_MS as i64).contains(&ms) {
-                return rejected("wait needs 0..10000 ms");
-            }
-            cmd("wait", json!({"ms": ms}))
-        }
-        "inspect" | "copy" => {
-            let Some(vals) = four_nums(&tokens) else {
-                return rejected("needs X Y W H");
+        "inspect" => {
+            let Some(v) = nums(&tokens, 4) else {
+                return reject(raw, "inspect needs X Y W H", index);
             };
-            if vals[2] <= 0 || vals[3] <= 0 || !in_bounds(vals[0], vals[1], width, height) {
-                return rejected("invalid rectangle");
-            }
-            if verb == "copy" && (vals[2] < 8 || vals[3] < 8) {
-                return rejected("copy rectangle too small");
+            if v[2] <= 0 || v[3] <= 0 {
+                return reject(raw, "inspect needs positive W H", index);
             }
             cmd(
-                verb,
-                json!({"x": vals[0], "y": vals[1], "w": vals[2], "h": vals[3]}),
+                "inspect",
+                json!({"x": v[0], "y": v[1], "w": v[2], "h": v[3]}),
             )
         }
-        "press" => {
-            let raw_keys = tokens.first().copied().unwrap_or("");
-            if raw_keys.is_empty() {
-                return rejected("press needs KEY[+KEY]");
+        "copy" => {
+            let Some(v) = nums(&tokens, 4) else {
+                return reject(raw, "copy needs X Y W H", index);
+            };
+            if v[2] < MIN_COPY_PX || v[3] < MIN_COPY_PX {
+                return reject(
+                    raw,
+                    format!("copy needs W and H of at least {MIN_COPY_PX}"),
+                    index,
+                );
             }
-            let keys: Vec<&str> = raw_keys.split('+').filter(|k| !k.is_empty()).collect();
-            if keys.is_empty() {
-                return rejected("press needs KEY[+KEY]");
+            if !bounds.contains(v[0], v[1]) {
+                return reject(raw, "copy region starts outside screenshot", index);
             }
-            cmd("press", json!({"keys": keys, "combo": raw_keys}))
+            cmd("copy", json!({"x": v[0], "y": v[1], "w": v[2], "h": v[3]}))
         }
-        "hold" | "release" => {
-            let target = tokens.join(" ");
-            if target.is_empty() {
-                return rejected("hold/release needs a key or mouse button");
+        "wait" => {
+            let Some(v) = nums(&tokens, 1) else {
+                return reject(raw, "wait needs MS", index);
+            };
+            if !(0..=MAX_WAIT_MS).contains(&v[0]) {
+                return reject(raw, format!("wait must be 0-{MAX_WAIT_MS} ms"), index);
             }
-            cmd(verb, json!({"target": target}))
+            cmd("wait", json!({"ms": v[0]}))
         }
-        "task" => {
-            let sub = tokens.first().copied().unwrap_or("");
-            match sub {
-                "add" | "activate" | "done" => cmd(
-                    "task",
-                    json!({"action": sub, "text": tokens[1..].join(" ")}),
-                ),
-                _ => rejected("task needs add|activate|done"),
-            }
-        }
-        "open" => cmd("open", json!({"text": rest})),
         _ => None,
     }
 }

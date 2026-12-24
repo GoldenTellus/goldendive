@@ -93,14 +93,15 @@
 | 新依赖/许可 | NOTICE/LICENSES + 依赖审计 + owner 同意 |
 | 1.1/Plugin 变更 | N-01..N-15 + scope §5 + feature-inventory 状态 + 保留清单 |
 
-## 4. 命令（代码落地后补充，当前为约定）
+## 4. 命令
 
-- Rust：`cargo fmt --check`、`cargo clippy -- -D warnings`、`cargo test`、`cargo audit`、`cargo deny check`
-- Frontend：`npm test`（Vitest）、UI 构建/截图回归（Tauri）— 具体脚本在 `apps/desktop` 建立后补入本节
-- 协议：`make test-protocol`
-- 对等/移植：`rust-anything record/diff/gate/contract`（≥3 crate）
-- E2E/真机：`make e2e`（Skypro 32 项）、5 组真机 KPI（至少 100 样本/组合）
-- 以上命令尚未存在；首次落地时同步更新本文件与 README。
+- Rust 格式/静态检查/测试（CI 同口径）：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace --all-targets`
+- CI：`.github/workflows/ci.yml`（macOS 跑 fmt/clippy/test；Ubuntu/Windows 跑 `cargo check --workspace --all-targets`）
+- Frontend：`npm test`（Vitest）、UI 构建/截图回归（Tauri）— 待 `apps/desktop` 建立后补入本节
+- 协议：`make test-protocol` — 待协议四端/schema 测试落地
+- 对等/移植：`rust-anything record/diff/gate/contract`（≥3 crate）— 当前仅 action-result 试点（`tools/rust-anything/action-result-rs/`），≥3-crate gate/CI contract 待补
+- E2E/真机：`make e2e`（Skypro 32 项）、5 组真机 KPI（至少 100 样本/组合）— 尚未建立
+- 依赖审计：`cargo audit`、`cargo deny check` — 待依赖审批与 CI 门禁决策/落地
 
 ## 5. Definition of Done（PR 合并前逐项检查）
 

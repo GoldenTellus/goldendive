@@ -19,8 +19,12 @@
 ## 残余与复核（2026-12-25 第二轮）
 
 - 第一轮 11 项历史缺口：8 完整闭环、3 部分闭环，已全部在 v1.0-scope-2 中补写；第二轮复核发现的 P0（ADR 15→16 工具、ADR D7 口径、crate 映射 gd-platform/gd-plugin、kind4 分片语义、native-tools 精确 action 表、Dexter 指针通道、Skydive Replay、首次披露/接收方同意、语音前端/语音模型管理、early/clarify/cutoff）及 Phase 0 spike 修订已在 `v1.0-scope-3` 中补齐（scope/acceptance/inventory + ADR-0001..0007 + phase0.md）。
-- 待后续核验项：ADR-0001..0004 定稿、X-32 工具/上游测试映射表落 `docs/audit/`、P1 细节（多屏 8KiB/参考图阈值、确认倒计时/PTT/TTS 语义矩阵、Seed trace 限额、instant 完整词组、微信窗口定向/Device Hub）已写入 scope/inventory/acceptance。
+- 待后续核验项：ADR-0001..0004 定稿仍待 owner/真机验证（Tauri+Glisse PoC 实测、BYOK 冒烟、插件 SDK Phase 1 等）；P1 细节（多屏 8KiB/参考图阈值、确认倒计时/PTT/TTS 语义矩阵、Seed trace 限额、instant 完整词组、微信窗口定向/Device Hub）已写入 scope/inventory/acceptance。X-32 工具/上游测试映射表已完成并落 `docs/audit/x32-mapping.md`（2026-12-25）；进度台账见 `docs/audit/progress.md`（当前基线 `d649a36`：154 passed, 0 failed）。
 
 ## rust-anything 试点（2026-12-25）
 
 - `docs/audit/rust-anything-pilot.md`：OpenSkydive `src/action-result.js` 首试点通过 diff 118/118、fuzz 910/910、gate passed、contract check passed；产物位于 `tools/rust-anything/action-result-rs/`（dev-only，不发布）。
+
+## X-32 工具 / 上游测试映射（2026-12-25）
+
+- `docs/audit/x32-mapping.md`：统一 16 工具映射（OpenSkydive 6 + StarDive 11 − 2 去重 + `act_together`）与对等测试目标范围（OpenSkydive 207 test files/10 e2e、StarDive 441 文件/4,166 用例基线，均为上游目标口径，非已移植计数）；当前实现仅 gd-mcp 目录/注册表 + JSON-RPC dispatcher。

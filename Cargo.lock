@@ -63,13 +63,20 @@ version = "0.1.0"
 dependencies = [
  "gd-core",
  "gd-model",
+ "gd-protocol",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
 name = "gd-cli"
 version = "0.1.0"
 dependencies = [
+ "gd-config",
+ "gd-platform",
  "gd-protocol",
+ "gd-trace",
+ "serde_json",
 ]
 
 [[package]]
@@ -98,6 +105,10 @@ version = "0.1.0"
 [[package]]
 name = "gd-discovery"
 version = "0.1.0"
+dependencies = [
+ "gd-plugin",
+ "serde_json",
+]
 
 [[package]]
 name = "gd-linux"
@@ -106,6 +117,9 @@ version = "0.1.0"
 [[package]]
 name = "gd-live"
 version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "gd-macos-client"
@@ -131,6 +145,7 @@ name = "gd-platform"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -158,6 +173,7 @@ dependencies = [
  "gd-model",
  "gd-protocol",
  "gd-safety",
+ "gd-vision",
  "serde",
  "serde_json",
 ]

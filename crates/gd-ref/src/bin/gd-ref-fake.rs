@@ -1,8 +1,9 @@
 //! Fake gd-ref.v1 reference sidecar (dev-only, protocol adapter; not an upstream oracle).
 //!
-//! Implemented ops live in `gd_ref::ops`: hello/ping/echo/safety.check/lines.parse/
-//! lines.feed/stream.feed/cancel stub/shutdown. Remaining documented ops return
-//! `not_implemented`; unknown ops return `unsupported_op`.
+//! Implemented ops live in `gd_ref::ops`: hello/ping/echo/safety.check/safety.rules/
+//! lines.parse/lines.feed/stream.feed/grounding.parse/exec.*/brain.turn/provider.stream/
+//! cancel stub/shutdown. `action.normalize` still returns `not_implemented`; unknown ops
+//! return `unsupported_op`.
 use std::io::{self, BufRead, Write};
 
 use gd_ref::ops;
@@ -36,6 +37,7 @@ fn main() -> io::Result<()> {
 
     let mut reader = stdin.lock();
     let mut buf = Vec::new();
+    let mut state = ops::State::default();
     loop {
         buf.clear();
         let n = reader.read_until(b'\n', &mut buf)?;
@@ -59,7 +61,7 @@ fn main() -> io::Result<()> {
             }
         };
         let id = req.id;
-        match ops::handle(req) {
+        match ops::handle_with_state(&mut state, req) {
             Ok((result, stop)) => {
                 write_json(&mut out, &response_ok(id, result))?;
                 if stop {
