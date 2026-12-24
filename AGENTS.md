@@ -15,7 +15,7 @@
 2. `docs/feature-inventory.md` — 162 条功能台账（每条状态/条款/验收）
 3. `docs/acceptance.md` — KPI、测试矩阵、inventory→验收映射
 4. `docs/adr/0000-architecture.md` — 架构决策
-5. `docs/upstreams.md` + `docs/upstream-ledger.md` — 上游基线/同步规则
+5. `docs/upstreams.md` + `docs/maintenance.md` + `docs/upstream-ledger.md` — 上游基线/同步规则/长期维护协议
 6. `NOTICE.md`、`LICENSE`、`LICENSES/` — 许可与来源边界
 7. `.github/PULL_REQUEST_TEMPLATE.md` — PR 必填项
 

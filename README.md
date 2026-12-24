@@ -18,6 +18,7 @@ goldendive 1.0 的目标是把三个项目的**所有功能能力满血包含**�
 | [docs/acceptance.md](docs/acceptance.md) | 验收 KPI、测试矩阵、基准/回归门禁 |
 | [docs/adr/0000-architecture.md](docs/adr/0000-architecture.md) | 架构决策：Rust 内核、原生胶水、Tauri 2 + React + Glisse、单一安全真理源、三上游模型 |
 | [docs/upstreams.md](docs/upstreams.md) | 上游基线冻结、同步流程 |
+| [docs/maintenance.md](docs/maintenance.md) | **长期上游维护协议**：maintainer agent 如何跟踪三上游更新、triage、授权边界、移植、PR 与账本 |
 | [docs/upstream-ledger.md](docs/upstream-ledger.md) | 上游同步账本（基线冻结记录） |
 | [docs/audit/](docs/audit/) | 文档/上游能力回溯审计记录 |
 | [NOTICE.md](NOTICE.md) / [LICENSE](LICENSE) | 来源与许可边界（非商用；StarDive 新增部分 PolyForm Noncommercial，其余 MIT） |
