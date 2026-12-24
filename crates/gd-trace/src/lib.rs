@@ -4,5 +4,5 @@
 pub mod file;
 pub mod trace;
 
-pub use file::FileTraceSink;
+pub use file::{read_redacted_events, FileTraceSink};
 pub use trace::{redact_value, TraceEvent, TraceSink, TraceStore};
