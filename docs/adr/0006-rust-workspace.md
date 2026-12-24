@@ -7,7 +7,7 @@
 ## 决策
 
 ### crate 与依赖顺序（Phase 0 最小实现）
-按依赖顺序建立（详见 `docs/phase0/rust-kernel.md` 摘要；最终以 `Cargo.toml` 为准）：
+按依赖顺序建立（详见 `docs/audit/phase0.md` 摘要；最终以 `Cargo.toml` 为准）：
 1. `gd-protocol`（协议类型/事件/媒体帧/DSL 子集/错误）
 2. `gd-config`、`gd-trace`
 3. `gd-safety`（SafetyGate/Verdict/RiskDecider/Approval/Egress/TypedLine/fast-path）
@@ -19,7 +19,7 @@
 9. `gd-mcp`（16 工具 ToolSpec/registry）
 10. `gd-live`（实时/Skydive/Replay 类型与接口）、`gd-plugin`（Manifest/Loader）
 11. `gd-macos-client`（helper JSONL 客户端/鉴权/超时重连/fake）、`gd-windows`/`gd-linux`（1.1 compile-only）；dev-only：`crates/gd-ref`（gd-ref.v1 参考 sidecar，`publish = false`，不发布）
-12. `gd-cli`、`gd-desktop`（Tauri 宿主 command 占位）+ `apps/desktop` 空壳
+12. `gd-cli`、`gd-desktop`（Tauri 宿主 command 占位）+ `apps/desktop` 空壳（计划；尚未创建）
 
 依赖 DAG：`gd-protocol` 零业务依赖；`gd-safety` 只依赖 `gd-protocol`；`gd-core` 依赖 `gd-protocol + gd-safety + gd-platform`；`gd-model` 实现 `gd-safety::RiskDecider`；上层聚合。**不得循环依赖**；不新增 `gd-common`（错误类型膨胀再走 ADR）。
 
@@ -56,6 +56,11 @@
 - 单文件 ≤200 行目标、硬上限 300；新模块按 crate 拆分。
 - Phase 0 测试：协议/IR roundtrip、SafetyGate 六组、fake executor observe/act/until、四模式、确认/审批、MCP 16 工具 schema、rust-anything 试点、`gd-ref` sidecar 帧、helper JSONL fake、UI 空壳构建。
 - CI 必需：fmt/clippy/test/协议 schema/安全回归/rust-anything contract/MCP schema/gd-ref/fake helper/desktop build/cargo audit+deny（依赖落地后）/Windows-Linux cargo check。
+
+## 实施状态（2026-12-25）
+
+- Phase 0 已按上表顺序落地 19 个 `crates/gd-*` 骨架；`apps/desktop`、`native/macos-helper`、`scripts/` 尚未创建（`gd-desktop` 目前仅纯逻辑与占位）。Phase 0 摘要见 `docs/audit/phase0.md`。
+- 异步依赖现状：`tokio` 仅在 `crates/gd-core` 作为 **dev-dependency**，features 为 `macros` + `rt`；上文的 `sync`/`time` 以及多线程运行时、net/process/io-util/signal 尚未启用，为目标设计。直接依赖还有 `serde`、`serde_json`、`sha2`、`async-trait`；owner 许可/安全审批状态见 `docs/audit/user-actions.md`（仓库内尚未记录明确批准）。
 
 ## 后果
 - 正向：清晰的 DAG 与 Phase 0 交付；避免把绑定依赖带入发布；可无真机/无 key 测试。
