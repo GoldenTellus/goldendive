@@ -14,7 +14,7 @@
 
 **核心原则**：goldendive 是一个**独立架构的下游集成产品**，不是三个上游的 fork 集合。三上游是持续的"能力来源"；每一次上游更新都必须被 **分析 → 裁决 → 语义移植/适配 → 验证 → PR → 记账**，不允许直接 `git merge` 或静默跳过。
 
-**运行前提**：maintainer agent 只在被触发时运行（定时任务或 owner 说"同步上游"）；需要 goldendive 仓库写权限/PR 权限与上游只读访问（gh/git）。当前 1.0 实现期基线冻结，**不追新**；1.0 发布后进入常态维护（见 §3）。
+**运行前提**：maintainer agent **只按需运行**——不设每日定时任务、不做后台无人值守轮询。owner 打开对话并主动说"帮我看看三个项目的更新 / 同步上游 / 看看 Skypro/OpenSkydive/StarDive 的更新"时，agent 才读取三上游 analyze 并按本文协议推进；需要 goldendive 仓库写权限/PR 权限与上游只读访问（gh/git）。当前 1.0 实现期基线冻结，**不追新**；1.0 发布后同样按 owner 触发做维护（见 §3）。
 
 ## 2. 跟踪范围（三上游持续输入）
 
@@ -37,17 +37,24 @@
 
 | 场景 | 节奏 | 说明 |
 |---|---|---|
-| 1.0 实现期（当前） | **冻结基线** | 不追上游最新；除非出现影响 goldendive 的高危安全修复，走 §7 紧急通道（需 owner 同意）。 |
-| 1.0 发布后 / 1.1 开始 | **每日 triage** | 每日生成上游变更报告（commit/release/PR 摘要 + 分类 + 影响映射 + 建议）；按需/每周批量移植。 |
-| 手动触发 | 随时 | owner 说"同步上游" / "看下 Skypro/OpenSkydive/StarDive 的更新" / 指定 PR 或版本。 |
-| 紧急安全 | 立即 | 上游披露/修复安全问题时优先 triage；owner 决定是否热修与发版。 |
+| 1.0 实现期（当前） | **冻结基线** | 不追上游最新；除非 owner 在对话中要求或出现影响 goldendive 的高危安全修复（仍需 owner 同意）。 |
+| 1.0 发布后 / 1.1 | **按需触发（唯一触发方式）** | owner 有空时打开对话说"帮我看看三个项目的更新"/"同步上游"；agent 一次性完成 Detect→Triage→Map→Evaluate→汇报/建议，再按授权决定是否移植/提 PR。**不设 cron/每日定时/后台自动轮询。** |
+| 指定范围 | 随时 | owner 可指定某个上游/某个 PR/某个 release/某类能力，agent 只分析该范围。 |
+| 紧急安全 | 按需优先 | owner 触发同步或得知上游安全问题时优先 triage；owner 决定是否热修与发版。 |
+
+**一次"帮我看看三个项目更新"的默认交付物**（owner 未另说时）：
+1. 三上游自上次账本基线以来的变更清单（commit/release/merged PR/open PR 摘要）；
+2. 分类（安全/bugfix/性能/协议/功能/UI/文档/构建/依赖/产品特有）；
+3. 每条：是否适用、映射到哪个 goldendive crate/scope/inventory、冲突/许可风险、建议 `port-now/defer/reject/needs-owner`；
+4. 推荐移植批次与工作量/风险；待 owner 确认后按 §4 执行并出 PR；
+5. 更新 `docs/upstream-ledger.md` 的 triage/decision 记录。
 
 报告与动作结束后必须更新 `docs/upstream-ledger.md`（字段见 §6）。
 
 ## 4. 单次同步流程（8 步）
 
 1. **Detect（发现）**
-   - 对比 `upstream-ledger.md` 的 last-synced SHA/tag 与上游 `main`、releases、merged/open PR。
+   - 仅在 owner 触发后执行；对比 `upstream-ledger.md` 的 last-synced SHA/tag 与上游 `main`、releases、merged/open PR（gh/git 只读）。
    - 输出变更清单：repo、commit/PR、作者、日期、标题、涉及路径/模块、变更类型。
 2. **Triage（分类与初筛）**
    - 分类：`security` / `safety` / `bugfix` / `performance` / `feature` / `protocol` / `ui` / `test` / `docs` / `build` / `dependency`。
@@ -145,12 +152,13 @@
 - [ ] 无 secrets/品牌资产/临时文件；provenance 完整
 - [ ] PR 模板完整；无未处理冲突；owner 审核通过
 
-## 10. 未来自动化（待落地）
+## 10. 触发与运行方式（按需，无定时任务）
 
-- 每日定时任务：拉取三上游 `main`/releases/PR → 生成 triage 报告（可写入 `docs/upstream-ledger.md` 草稿或 PR 描述）→ 若 owner 批准，再生成移植任务。
-- 触发入口：定时 cron（待批准启用）/ owner 指令"同步上游" / 指定 PR/版本。
-- 需要配置：goldendive repo 写权限、上游只读访问、CI secrets（不放仓库）、定期 rebaseline。
-- 每次自动化运行必须留下 ledger 记录与 PR/报告链接，不得静默修改。
+- **唯一触发方式**：owner 在对话中主动发起，例如"帮我看看三个项目的更新"/"同步上游"/"看看 StarDive 最近的 PR"/"把这个上游版本吸收进 goldendive"。**不配置 cron、每日定时任务或后台无人值守轮询。**
+- 收到触发后，agent 自行完成 §4 的 Detect/Triage/Map/Evaluate，并把结果（变更清单、建议、映射、风险、是否需要 owner 决策）汇报给 owner；未获批准的移植按 §5 等待。
+- 可随时用子 Agent 并行覆盖三个上游/多个 PR（见 §11）；结论写入 `docs/upstream-ledger.md` / `docs/audit/`，有 PR 则记录链接。
+- 需要配置：goldendive repo 写权限、上游只读访问（gh/git）、必要时 owner 在本地提供的 BYOK key（不入库）；不设 CI secrets 存上游凭据。
+- 每次运行必须留下 ledger 记录与 PR/报告链接，不得静默修改；不运行时不产生任何后台动作。
 
 
 ## 11. 子 Agent 并发派发授权

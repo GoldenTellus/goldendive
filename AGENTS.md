@@ -50,7 +50,7 @@
 - 密钥/凭据只进 Keychain 或 env，不落盘、不入库、不进日志；禁止提交 secrets。
 
 ### 2.4 上游同步与许可
-- 1.0 基线已冻结；实现期间**不追上游最新**。新上游变化在 1.1 起走同步 PR。
+- 1.0 基线已冻结；实现期间**不追上游最新**。上游同步**仅在 owner 在对话中主动触发时执行**（如"帮我看看三个项目的更新"），不设每日定时/后台轮询；按 `docs/maintenance.md` 流程分析与提 PR。
 - **禁止直接 `git merge` 上游**；必须语义移植 + 对等测试 + provenance，PR 带 `Source: repo@sha`、原 PR/作者、License、映射 scope/inventory ID、偏差、测试、风险。
 - 长期维护协议（跟踪三上游更新、triage、授权边界、PR、账本）见 `docs/maintenance.md`；任何同步 PR 必须按其 §5 授权边界与 §9 DoD 执行。
 - 保留上游版权/License/NOTICE；不要 relicense/sublicense。StarDive 新增部分为 **PolyForm Noncommercial 1.0.0**，Freefall 历史部分为 MIT；Skypro/OpenSkydive 为 MIT。

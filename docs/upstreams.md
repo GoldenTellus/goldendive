@@ -51,11 +51,13 @@
 7. **提 PR**：使用 `.github/PULL_REQUEST_TEMPLATE.md`，带 `Source: repo@sha`、原 PR/作者、License、mapped、偏差、tests、risk；由 owner 审核。
 8. **记录（Record）**：更新上游账本 + provenance 清单；关闭该次同步。
 
-## 5. 触发与自动化
+## 5. 触发方式（按需 / owner 主动发起）
 
-- 1.0 阶段：不自动追新；基线冻结。
-- 1.1 起：每日生成上游变更 triage 报告（commit/release/PR 摘要 + 建议分类 + 映射），owner 决定后由维护者 agent 实现并提 PR。
+- **不设每日定时任务、不做后台自动轮询。** 唯一入口：owner 在对话中主动说"帮我看看三个项目的更新 / 同步上游 / 看看某上游的 PR/版本"。
+- 收到触发后：agent 只读拉取三上游自上次账本基线以来的 `main` commit、release/tag、merged/open PR → 生成变更清单/分类/影响映射/建议 → 汇报给 owner；owner 决定后按 §4 流程实现并提 PR。
+- 1.0 阶段基线冻结：只有 owner 明确要求或高危安全修复（仍需 owner 同意）才处理新上游变更。
 - 任何 `accept`/强制豁免、直接修改上游跟踪源、或可能弱化安全的行为必须 `owner_decision_required`。
+- 每次触发运行的记录写入 `docs/upstream-ledger.md`（triage/decision）与 `docs/audit/`；不运行时不产生任何动作。
 
 ## 6. Provenance 规则
 
