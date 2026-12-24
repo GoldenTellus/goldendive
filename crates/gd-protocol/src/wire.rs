@@ -28,11 +28,11 @@ pub struct WireCommand {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub single_window: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub after_click: Option<bool>,
+    pub after_click: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub private_click_seq: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub open_folder: Option<bool>,
+    pub open_folder: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
