@@ -16,6 +16,7 @@ pub struct FakeExecutor {
     receipts: Mutex<VecDeque<Receipt>>,
     fail: Mutex<Option<&'static str>>,
     wait_outcome: Mutex<WaitOutcome>,
+    conditions: Mutex<Vec<Condition>>,
     observe_text: Mutex<String>,
     frame_hash: Mutex<String>,
 }
@@ -27,6 +28,7 @@ impl Default for FakeExecutor {
             receipts: Mutex::new(VecDeque::new()),
             fail: Mutex::new(None),
             wait_outcome: Mutex::new(WaitOutcome::Matched),
+            conditions: Mutex::new(Vec::new()),
             observe_text: Mutex::new(String::new()),
             frame_hash: Mutex::new("fake-hash".into()),
         }
@@ -48,6 +50,9 @@ impl FakeExecutor {
     }
     pub fn set_wait_outcome(&self, outcome: WaitOutcome) {
         *self.wait_outcome.lock().expect("lock") = outcome;
+    }
+    pub fn conditions(&self) -> Vec<Condition> {
+        self.conditions.lock().expect("lock").clone()
     }
     pub fn set_observe_text(&self, text: impl Into<String>) {
         *self.observe_text.lock().expect("lock") = text.into();
@@ -100,7 +105,8 @@ impl CommandSink for FakeExecutor {
 
 #[async_trait]
 impl Executor for FakeExecutor {
-    async fn wait_until(&self, _cond: &Condition, _timeout_ms: u64) -> CoreResult<WaitOutcome> {
+    async fn wait_until(&self, cond: &Condition, _timeout_ms: u64) -> CoreResult<WaitOutcome> {
+        self.conditions.lock().expect("lock").push(cond.clone());
         Ok(*self.wait_outcome.lock().expect("lock"))
     }
     async fn quit(&self, _app: &str, _timeout_ms: u64) -> CoreResult<()> {
