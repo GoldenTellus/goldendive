@@ -1,2 +1,6 @@
-//! gd-config — Phase 0 skeleton. Implementation lands in later Phase 0/1 PRs.
+//! Configuration loading, provider references and secret resolution.
 #![forbid(unsafe_code)]
+
+pub mod config;
+
+pub use config::{Config, ConfigError, ProviderConfig, SecretEnv};

@@ -1,9 +1,13 @@
-//! goldendive CLI placeholder (Phase 0 skeleton).
+//! goldendive CLI entry point.
 #![forbid(unsafe_code)]
 
 fn main() {
-    println!(
-        "goldendive {} (Phase 0 skeleton)",
-        env!("CARGO_PKG_VERSION")
-    );
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match gd_cli::run(&args) {
+        Ok(out) => println!("{out}"),
+        Err(err) => {
+            eprintln!("{err}");
+            std::process::exit(1);
+        }
+    }
 }
