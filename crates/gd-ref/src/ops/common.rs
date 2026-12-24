@@ -63,24 +63,44 @@ pub fn parse_elements(args: &Value) -> Result<Option<ElementTable>, RefError> {
             "elements must be an object keyed by element id",
         )
     })?;
+    let (mut table_id, items) = match obj.get("items") {
+        Some(items) => {
+            let id = obj.get("table").and_then(Value::as_str).map(str::to_string);
+            let items = items.as_object().ok_or_else(|| {
+                err(
+                    "bad_request",
+                    "elements.items must be an object keyed by element id",
+                )
+            })?;
+            (id, items)
+        }
+        None => (
+            args.get("table")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            obj,
+        ),
+    };
     let mut table = ElementTable::new();
-    for (key, val) in obj {
+    if let Some(id) = table_id.take() {
+        table.set_table_id(Some(id));
+    }
+    for (key, val) in items {
         let id: u32 = key
             .parse()
             .map_err(|_| err("bad_request", format!("invalid element id '{key}'")))?;
-        let enabled = val.get("enabled").and_then(Value::as_bool).unwrap_or(true);
-        let can_type = val
-            .get("can_type")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        table.insert(
-            id,
-            Element {
+        if matches!(val, Value::Object(_)) {
+            table.insert_value(id, val.clone());
+        } else {
+            table.insert(
                 id,
-                enabled,
-                can_type,
-            },
-        );
+                Element {
+                    id,
+                    enabled: true,
+                    can_type: false,
+                },
+            );
+        }
     }
     Ok(Some(table))
 }
