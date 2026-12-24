@@ -27,7 +27,7 @@
 
 ### 2.1 协议 / 接口（A-01..A-07；SD-01/02/21/22；OS-01/08/27/41/42；X-02/19）
 - 协议 schema 校验：`goldendive.protocol.v1` 全部 35 事件/21 基线能力位（含 ax.directory/ax.directory.local/ax.query；+macOS 可选 ax.controls、ax.controls.confirm → 23）/4 模式/媒体头通过 Draft202012；kind 4 分片：每分片 1–8192B、body≤4MiB、offset0 32B SHA-256、同图像同 seq、`>IIIBI`+`>H`+FrameMeta≤2048B+掩码 JPEG，含分片重组测试。
-- 四端契约测试：Rust core、协议 crate、macOS 原生客户端、未来 Windows/Linux client 对同一组 schema 例子结果一致。
+- 四端契约测试：Rust core、协议 crate、macOS 原生客户端、未来 Windows/Linux client 对同一组 schema 例子结果一致（当前仅 `gd-protocol` 单 crate 的 schema 示例解/重编码测试；四端仍待补）。
 - 鉴权测试：owner HMAC 双向证明（含 session/token fallback）、MCP Bearer 常量时间、per-client token allowlist、loopback 拒绝外部地址、失败 401/403。
 - **egress 白名单测试（SD-45/X-26）**：MCP caller 仅用户配置或 allowed 列表；loopback 例外；CWD TOML 不可信；未授权即拒绝且不回退。
 - 统一 MCP 工具契约：16 工具参数/返回/错误；HTTP 与 stdio 一致；`compact`；`act_together` 2–5 计划/命名 cursor。
@@ -111,12 +111,12 @@
 - 安装/多副本/多实例/睡眠暂停（§2.2/2.3）在 UI 状态可见。
 
 ### 2.8 工程 / 发布 / 运维（I-01..I-09；X-07/08/09/10/12/14/15/16/22/30/31/32）
-- CI 必需 job：fmt/clippy/单测、协议四端/schema、安全回归、rust-anything ≥3 crate、helper 构建/单测、Skypro E2E（实机/定时）、UI Vitest+截图/行为、benchmark（阈值）、cargo audit/deny、secret scan、Windows/Linux 编译+单测（不打包）、macOS 签名/公证门禁；分支保护/超时/缓存。
+- CI 必需 job：fmt/clippy/单测、协议四端/schema、安全回归、rust-anything ≥3 crate、helper 构建/单测、Skypro E2E（实机/定时）、UI Vitest+截图/行为、benchmark（阈值）、cargo audit/deny、secret scan、Windows/Linux 编译+单测（不打包）、macOS 签名/公证门禁；分支保护/超时/缓存。（当前 `.github/workflows/ci.yml` 仅覆盖 macOS fmt/clippy/test 与 Ubuntu/Windows `cargo check --workspace --all-targets`；协议四端/schema、安全回归、rust-anything ≥3 crate、helper、E2E、UI、benchmark、cargo audit/deny、secret scan、签名/公证与分支保护仍待补。）
 - rust-anything：gd-safety、gd-protocol/DSL、gd-core 子集 bridge→record→diff→gate；contract digest 入 CI。
 - 基准：独立 readback、reps/中位、跳过规则、机器/版本；≥10 everyday fixture；可复现脚本与结果；性能预算（§1）。
 - 更新：DMG/签名/公证/ad-hoc；自有签名清单；SHA/代码签名/公证；原子 staging/回滚；更新前停服务/helper/bridge/tester；自动检查 UI；版本规范化。
 - 运维：traces 30 天/200MB/索引/`--json`；Seed trace 20 文件×8MiB/0600/0700/坐标仅本地；doctor（helper/权限/session/vision/provider/反检测）；queue；logs；离线诊断包脱敏；无遥测；末 64KB 日志复制；评测 CLI（skydive replay/grounding/eval/chrome-eval/advanced-eval/play-2048/osworld-bench、--record-video/--flywheel-dir）可运行。
-- 更新器专项：6 线程 Range/重定向白名单/自动检查 2.5s/可关/取消/重试/访达/网页回退/版本规范化；X-31 ADR-0001..0004；X-32 映射表入 docs/audit/；ADR-0001..0004 验收。
+- 更新器专项（SKY-14：6 线程 Range/重定向白名单/自动检查 2.5s/可关/取消/重试/访达/网页回退/版本规范化，待实现/测试）；X-31 ADR-0001..0004 草案已落（Accepted，待 owner 真机/PoC 验收）；X-32 映射表已落 `docs/audit/x32-mapping.md`（2026-12-25，仅目标对等范围，非移植完成）。
 - 合规：NOTICE/LICENSE/provenance 完整；PR 模板 `Source: repo@sha`；上游账本；许可名统一。
 
 ### 2.9 Phase 0 Spike 修订补充验收
@@ -124,7 +124,8 @@
 - 实时/Skydive（ADR-0002）：E0 协议回环、E1 坐标/快照、E2 FakeLiveBackend（16k/24k/20ms 包、barge-in/stop、四表/checkpoint、断线 1→32s/30s 重置/复核/不重放/重取画面/关麦取消/鉴权失败不重试）、E4 Replay（默认关/100k/256MiB/0700/脱敏/隔离）；Seed Agent 为可选 Core 适配器不得写不做。
 - UI（ADR-0001）：确认 UI 默认 3s（1–10）vs API 60s（/agent/task 5–900 默认 300）；hover/manualOnly/批准来源/无 Return/Esc=拒绝/语音确认不可用提示；Esc 单次 vs 双击 1s killAll 矩阵；Onboarding 7 页（含披露/接收方/驱动扩展）与断点/同意前零抓帧；四权限顺序 AX→录屏→麦克风→输入监控（拖拽仅 AX/录屏，helper 0.4s/10s 与 HUD 频率分开）；三问可测字段；六时钟 waiting 拆分与展示；Island/Pointer/HUD/Output 显式 sharingType 探针；HUD fresh/steer/continue、⌘N、70–160%、拖≥3pt、Esc 顺序；输出卡 20s/悬停重计/held/固定；任务板 4 行/6s/20s/+N；模型可见仅 screen capture && !private、切换即改 sharingType 并重发窗口清单；语音键 5 键+Off、停顿 1–4s 默认 2s、噪声底 10s、STABLE 600 分开；菜单栏/托盘/左键面板右键菜单/Dock/登录项。
 - Skypro（C-03/C-08）：sender 身份（PID+start+SecCode/TeamID）白名单 + 事件形状白名单；删除全量 f41>0 / f41==0&&f87==0 默认接管；鼠标/滚轮也检查 f40/定向字段；鼠标 PostToPid 仅前台同窗走 HID 否则 passthrough；hold_ms 租约续期覆盖 5000ms 与 1.5s 看门狗；自身 listen-only tap 注册、bridge 请求鉴权/审计；可见性矩阵 T1–T8 与真机 P0–P6；`degraded.visibility` 标记；E2E 断言重建（不依赖上游 [31] 矛盾计数）。
-- 参考 sidecar（ADR-0007，Phase 0 部分）：已测 gd-ref.v1 握手/请求/应答/错误/畸形 JSON/非 UTF-8/EOF/坏版本/unknown/not_implemented/cancel stub/shutdown；socket、deadline 超时、事件流、其余 ops、ref/recorded 后端与真实上游参考适配器待后续；CI 不连上游。
+- 协议 payload（Phase 0 部分）：35 事件强类型 payload 已落（`crates/gd-protocol/src/payload/*`）；`crates/gd-protocol/tests/payload.rs` 从 schema examples 解码/重编码，但 `live.stop` 当前无 schema example、测试做空 payload 特判（已知测试缺口）；schema Draft202012 校验与四端测试待补。
+- 参考 sidecar（ADR-0007，Phase 0 部分）：已实现/已测 gd-ref.v1 握手/请求/应答/错误/畸形 JSON/非 UTF-8/EOF/坏版本/unknown/not_implemented，以及 `hello`/`ping`/`echo`/`safety.check`/`lines.parse`/`lines.feed`/`stream.feed`/`grounding.parse`/`cancel`（ack stub）/`shutdown`；`socket`、`deadline_ms` 超时、事件流、剩余 ops（`safety.rules`/`action.normalize`/`exec.*`/`brain.*`/`provider.stream`）、ref/recorded 后端与真实上游参考适配器待后续；CI 不连上游。
 - gd-model 流式基元：增量 SSE 解析（chunked UTF-8、LF/CRLF/CR、注释、多行 data、id/retry、BOM、`[DONE]`、行/事件上限、flush 丢弃未完成事件）；HTTP/1.1 响应头解析与大小/数量上限、body framing（Content-Length/chunked/SSE/close-delimited）、增量 chunked 解码（hex+扩展/CRLF/分片/trailers/最终块/畸形与上限）；ProviderEvent 映射；单测见 `crates/gd-model/tests/{sse,sse_limits,http,http_framing,http_chunk,stream_pipeline}.rs`。
 - rust-anything 试点：`action-result.js` 首试点已通过（diff 118/118、fuzz 910/910、gate passed、contract check passed，详见 `docs/audit/rust-anything-pilot.md`）；后续 `gate.py` 规则子集、`commands.py::parse_line`；开发产物在 tools/rust-anything，不进发布二进制。
 
@@ -175,3 +176,5 @@
 > 补充映射：SD-46（指针通道）→ §2.4/§2.5；SD-47（Replay）→ §2.5/§2.8；SD-48（披露/接收方）→ §2.2/§2.7；SD-49（设置/历史/自检）→ §2.7；SD-50（instant/Seed trace/评测）→ §2.5/§2.8；OS-47..49（语音前端/音色/模型）→ §2.5；OS-50/51（early/clarify/cutoff/窗口定向）→ §2.2/§2.6；SKY-18..22/27 为 Excluded/Known limitation，按 scope §5 N-* 处理。
 
 > Phase 0 补充映射：ADR-0005 Action IR → SD-06/OS-05/X-04/§2.9；ADR-0002 实时 → SD-14..17/46..50/OS-47..50/§2.9；ADR-0001 UI → SD-25/26/27/28/49/OS-32/51/§2.9；ADR-0007 sidecar → X-36/§2.9；ADR-0006 workspace → X-05/§2.8。
+
+> Phase 0 条目显式映射：X-32 → §2.8（工具/上游测试映射表已落 `docs/audit/x32-mapping.md`，2026-12-25，目标对等范围非移植完成）；X-33 → 1.1（scope OS-45 保留评估）；X-34 → §2.5/§2.8（E-07 语音前端/协议测试、X-31 ADR-0001..0004、X-32 映射表已完成、SKY-14 更新器 6 线程 Range/重定向白名单待实现）；X-35 → §2.1/§2.3/§2.6/§2.9（ADR-0005 Action IR：黄金样例/roundtrip/过期测试）；X-36 → §2.9（gd-ref.v1 sidecar：已实现 ops 与剩余项见 `docs/feature-inventory.md`）；X-37 → §2.8/§2.9（ADR-0005..0007 与 Phase 0 记录核对，见 `docs/adr/`、`docs/audit/phase0.md`）。
