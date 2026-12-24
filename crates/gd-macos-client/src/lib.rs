@@ -6,3 +6,5 @@ pub mod transport;
 
 pub use client::MacosHelperClient;
 pub use transport::HelperTransport;
+#[cfg(unix)]
+pub use transport::{UnixTransport, DEFAULT_HELPER_TIMEOUT, MAX_HELPER_LINE_BYTES};
