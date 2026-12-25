@@ -46,7 +46,7 @@ jobs:
       - name: Swift release build
         run: swift build -c release --package-path native/macos-helper
       - name: Package single-binary app smoke
-        run: ./scripts/package-local.sh
+        run: bash -x ./scripts/package-local.sh
 
   native-vhid-bridge:
     name: native VHID bridge + installer scripts
