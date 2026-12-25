@@ -274,6 +274,11 @@ impl VoiceBridge {
         self.pipeline.cancel();
     }
 
+    /// Interrupt local/system TTS without emitting provider barge-in commands.
+    pub fn interrupt_tts(&mut self) {
+        self.tts.interrupt();
+    }
+
     fn map_pipeline_event(&mut self, event: PipelineEvent, out: &mut Vec<VoiceBridgeEvent>) {
         match event {
             PipelineEvent::SpeechStarted {
