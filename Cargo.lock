@@ -329,7 +329,15 @@ version = "0.1.0"
 name = "gd-live"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
+ "gd-agent",
+ "gd-core",
+ "gd-model",
+ "gd-protocol",
+ "gd-stt",
  "serde_json",
+ "tokio",
+ "tokio-tungstenite",
 ]
 
 [[package]]
