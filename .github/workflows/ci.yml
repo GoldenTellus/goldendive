@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-latest, windows-latest]
+        os: [macos-15-intel, ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -36,7 +36,9 @@ jobs:
 
   native-macos-helper:
     name: native macOS helper (swift test)
-    runs-on: macos-15
+    # macOS arm64 hosted runners are capacity-constrained; intel runner validates
+    # build/tests on CI while arm64 is covered locally (target arm64 macOS 14+).
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Swift test
