@@ -166,7 +166,7 @@ pub(crate) fn base64_decode_bounded(input: &str, max_bytes: usize) -> Result<Vec
     }
     let chunks = bytes.len() / 4;
     let mut out = Vec::with_capacity(chunks * 3);
-    for (index, chunk) in bytes.chunks_exact(4).enumerate() {
+    for (index, chunk) in bytes.as_chunks::<4>().0.iter().enumerate() {
         let last = index + 1 == chunks;
         let mut vals = [0u8; 4];
         let mut padding = 0usize;

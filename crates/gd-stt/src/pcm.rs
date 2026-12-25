@@ -7,8 +7,10 @@ pub const TARGET_BITS: u16 = 16;
 /// Decode little-endian PCM16 bytes; a trailing odd byte is ignored.
 pub fn bytes_to_samples(bytes: &[u8]) -> Vec<i16> {
     bytes
-        .chunks_exact(2)
-        .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| i16::from_le_bytes(*pair))
         .collect()
 }
 
