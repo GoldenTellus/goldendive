@@ -9,6 +9,10 @@ pub mod gating;
 pub mod helper;
 pub mod instant;
 pub mod models;
+mod openai_config;
+mod openai_request;
+mod openai_response;
+pub mod openai_stt;
 pub mod pcm;
 pub mod pipeline;
 pub mod segment;
@@ -43,6 +47,11 @@ pub use helper::{
 };
 pub use instant::{builtin_rules, match_instant, InstantMatcher, InstantRule};
 pub use models::{LocalModel, ModelError, ModelKind, ModelPermission, ModelRegistry, ModelState};
+pub use openai_config::{
+    api_key_from_env, SttConfig, DEFAULT_STT_MAX_AUDIO_MS, DEFAULT_STT_MAX_RESPONSE_BYTES,
+    DEFAULT_STT_TIMEOUT_MS,
+};
+pub use openai_stt::OpenAiCompatibleStt;
 pub use pcm::{
     bytes_to_samples, duration_ms, encode_wav, frames, normalize_peak, parse_wav_header, rms,
     samples_to_bytes, wav_header, WavInfo, TARGET_BITS, TARGET_CHANNELS, TARGET_RATE_HZ,
