@@ -9,9 +9,7 @@ use goldendive_desktop_lib::probe::HelperHealth;
 use goldendive_desktop_lib::session::TaskState;
 use goldendive_desktop_lib::voice::dispatch::{dispatch_turns, VoiceDispatchRequest};
 use goldendive_desktop_lib::voice::service::{EngineFactory, HelperProbe};
-use goldendive_desktop_lib::voice::types::{
-    MAX_DISPATCH_TURNS, MAX_PENDING_TURNS, MAX_TURN_CHARS,
-};
+use goldendive_desktop_lib::voice::types::{MAX_DISPATCH_TURNS, MAX_PENDING_TURNS, MAX_TURN_CHARS};
 use goldendive_desktop_lib::voice::{VoiceEngine, VoiceService, VoiceStartRequest};
 
 #[derive(Default)]
@@ -113,9 +111,7 @@ fn voice_with_turns(turns: Vec<VoiceTurn>) -> VoiceService {
 #[test]
 fn collected_turns_are_bounded_redacted_and_dispatchable_by_id() {
     const SECRET: &str = "sk-live-abcdef123456";
-    let mut turns: Vec<VoiceTurn> = (1..40)
-        .map(|id| turn(id, &format!("turn-{id}")))
-        .collect();
+    let mut turns: Vec<VoiceTurn> = (1..40).map(|id| turn(id, &format!("turn-{id}"))).collect();
     turns.push(turn(40, &format!("type \"{SECRET}\"")));
     let voice = voice_with_turns(turns);
 
@@ -164,7 +160,10 @@ fn collected_turns_are_bounded_redacted_and_dispatchable_by_id() {
         },
     )
     .expect_err("consumed turn");
-    assert_eq!((repeat.status, repeat.code.as_str()), (404, "turn_not_found"));
+    assert_eq!(
+        (repeat.status, repeat.code.as_str()),
+        (404, "turn_not_found")
+    );
 }
 
 #[test]
@@ -194,7 +193,10 @@ fn dry_run_dispatches_bounded_batches_and_reports_no_pending_turns() {
     assert_eq!(second.turns.len(), 2);
     let empty = dispatch_turns(&voice, &session, VoiceDispatchRequest::default())
         .expect_err("no pending turns");
-    assert_eq!((empty.status, empty.code.as_str()), (409, "no_pending_turns"));
+    assert_eq!(
+        (empty.status, empty.code.as_str()),
+        (409, "no_pending_turns")
+    );
 }
 
 #[test]
@@ -233,7 +235,10 @@ fn background_confirm_and_run_in_progress_are_surfaced_and_retryable() {
     .expect("second result");
     assert!(second.turns[0].task.is_none());
     let error = second.turns[0].error.as_ref().expect("run_in_progress");
-    assert_eq!((error.status, error.code.as_str()), (409, "run_in_progress"));
+    assert_eq!(
+        (error.status, error.code.as_str()),
+        (409, "run_in_progress")
+    );
     assert!(error.message.contains("in progress"), "{}", error.message);
     assert!(!serde_json::to_string(&second)
         .expect("json")
@@ -321,7 +326,10 @@ fn drive_and_invalid_requests_reject_before_draining_turns() {
         },
     )
     .expect("valid dispatch");
-    assert_eq!(ok.turns[0].task.as_ref().expect("task").apps, vec!["Safari"]);
+    assert_eq!(
+        ok.turns[0].task.as_ref().expect("task").apps,
+        vec!["Safari"]
+    );
     assert!(executor.dispatched_ops().is_empty());
 }
 
@@ -345,7 +353,10 @@ fn empty_overlong_and_missing_turns_are_rejected_without_tasks() {
     let idle_voice = voice_with_turns(Vec::new());
     let error = dispatch_turns(&idle_voice, &session, VoiceDispatchRequest::default())
         .expect_err("no turns");
-    assert_eq!((error.status, error.code.as_str()), (409, "no_pending_turns"));
+    assert_eq!(
+        (error.status, error.code.as_str()),
+        (409, "no_pending_turns")
+    );
     assert!(!error.message.contains("click"));
     assert_eq!(session.task_history().expect("history").count, 0);
 }

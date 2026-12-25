@@ -204,11 +204,7 @@ fn queued_turn(turn: &VoiceTurn, redactor: &Redactor) -> QueuedTurn {
     }
 }
 
-pub(crate) fn push_turn(
-    queue: &mut VecDeque<QueuedTurn>,
-    turn: &VoiceTurn,
-    redactor: &Redactor,
-) {
+pub(crate) fn push_turn(queue: &mut VecDeque<QueuedTurn>, turn: &VoiceTurn, redactor: &Redactor) {
     while queue.len() >= MAX_PENDING_TURNS {
         queue.pop_front();
     }
