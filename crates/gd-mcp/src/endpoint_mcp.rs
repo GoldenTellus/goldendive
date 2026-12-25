@@ -2,6 +2,7 @@
 use serde_json::Value;
 
 use crate::endpoint::{method_not_allowed, HttpAction, HttpState, HttpStream};
+use crate::endpoint_stream::StreamSource;
 use crate::http::{
     accept_ok, accept_sse_ok, content_type_ok, empty, header_count, header_value, json_response,
     response_status, HttpResponse, MAX_HTTP_BODY_BYTES,
@@ -107,7 +108,7 @@ pub(crate) fn handle_get(state: &HttpState, headers: &[(String, String)]) -> Htt
     }
     let last = parse_last_event_id(header_value(headers, "last-event-id"));
     match state.sessions.subscribe(id, last) {
-        Ok(subscription) => HttpAction::Stream(HttpStream {
+        Ok(subscription) => HttpAction::Stream(Box::new(HttpStream {
             headers: vec![
                 ("Content-Type".into(), "text/event-stream".into()),
                 ("Cache-Control".into(), "no-cache".into()),
@@ -122,9 +123,9 @@ pub(crate) fn handle_get(state: &HttpState, headers: &[(String, String)]) -> Htt
                 ),
                 ("X-Content-Type-Options".into(), "nosniff".into()),
             ],
-            subscription,
+            source: StreamSource::Session(subscription),
             keep_alive: state.policy.sse_keep_alive,
-        }),
+        })),
         Err(err) => HttpAction::Response(session_error_response(err)),
     }
 }

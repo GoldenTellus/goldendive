@@ -1,20 +1,20 @@
 //! Stateful MCP Streamable HTTP endpoint: sessions, SSE `GET`, `DELETE` and `/health`.
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use crate::client_tokens::{
-    authenticate_request, client_identity, http_error_json, AuthDecision, AuthFailure,
-    TOKEN_SCOPE_DENIED,
-};
+use crate::client_tokens::{authenticate_request, client_identity, AuthDecision};
 use crate::control_plane::{handle_control_request, is_control_path, ControlPlane};
+use crate::endpoint_auth::{
+    allow_methods, auth_failure_response, handle_health, retry_after, scope_denied_response,
+};
 use crate::endpoint_mcp::{handle_delete, handle_get, handle_post};
+pub use crate::endpoint_stream::{HttpAction, HttpStream};
 use crate::health::HealthInfo;
 use crate::http::{empty, header_value, headers_bounded, json_response, HttpResponse, MCP_PATH};
-use crate::policy::{HttpPolicy, SessionPolicy};
+use crate::policy::HttpPolicy;
 use crate::rate_limit::RateLimiter;
 use crate::registry::CallIdentity;
 use crate::server::McpServer;
 use crate::session::McpSessionStore;
-use crate::session_stream::SseSubscription;
 
 pub const HEALTH_PATH: &str = "/health";
 pub const STATUS_PATH: &str = "/status";
@@ -26,8 +26,8 @@ pub struct HttpState {
     pub policy: HttpPolicy,
     pub health: HealthInfo,
     control: ControlPlane,
-    rate_limiter: RateLimiter,
-    started_at: Instant,
+    pub(crate) rate_limiter: RateLimiter,
+    pub(crate) started_at: Instant,
 }
 
 impl Default for HttpState {
@@ -87,18 +87,6 @@ impl HttpState {
     }
 }
 
-/// Outcome of mapping one HTTP request: a complete response or an SSE stream.
-pub enum HttpAction {
-    Response(HttpResponse),
-    Stream(HttpStream),
-}
-
-pub struct HttpStream {
-    pub headers: Vec<(String, String)>,
-    pub subscription: SseSubscription,
-    pub keep_alive: Duration,
-}
-
 /// Map one request to a response or SSE stream using shared session/policy state.
 pub fn handle_http_action(
     server: &McpServer<'_>,
@@ -149,7 +137,7 @@ pub fn handle_http_action(
         };
     }
     if is_control_path(route) {
-        return HttpAction::Response(handle_control(state, method, route, headers, body));
+        return handle_control(state, method, route, query, headers, body);
     }
     match authenticate_request(&state.policy, headers) {
         Err(failure) => HttpAction::Response(auth_failure_response(state, &failure)),
@@ -178,116 +166,61 @@ pub fn handle_http_request_with(
     }
 }
 
-fn handle_health(
-    state: &HttpState,
-    method: &str,
-    route: &str,
-    headers: &[(String, String)],
-) -> HttpResponse {
-    if !state.policy.origin.allows(header_value(headers, "origin")) {
-        return empty(403);
-    }
-    if state.policy.protect_health {
-        if let Err(failure) = authenticate_request(&state.policy, headers) {
-            return auth_failure_response(state, &failure);
-        }
-    }
-    // `/health` stays public; `/status` rejects per-client tokens when presented
-    // (owner/master tokens and unauthenticated local probes still work).
-    if route == STATUS_PATH && header_value(headers, "authorization").is_some() {
-        match authenticate_request(&state.policy, headers) {
-            Err(failure) => return auth_failure_response(state, &failure),
-            Ok(AuthDecision::Client(_)) => return scope_denied_response(),
-            Ok(_) => {}
-        }
-    }
-    if method != "GET" {
-        return method_not_allowed("GET");
-    }
-    if let Err(retry) = state.rate_limiter.try_acquire() {
-        let mut response = empty(429);
-        response
-            .headers
-            .push(("Retry-After".into(), retry_after(retry)));
-        return response;
-    }
-    let json = state.health.to_json(
-        state.sessions.session_count(),
-        state.started_at.elapsed().as_millis(),
-    );
-    json_response(200, json.to_string().into_bytes())
-}
-
 fn handle_control(
     state: &HttpState,
     method: &str,
     path: &str,
+    query: Option<&str>,
     headers: &[(String, String)],
     body: &[u8],
-) -> HttpResponse {
+) -> HttpAction {
+    let channel_route = crate::channel::is_channel_path(path);
+    if channel_route && header_value(headers, "origin").is_some() {
+        return HttpAction::Response(json_response(
+            403,
+            b"{\"error\":{\"code\":\"origin_not_allowed\",\"message\":\"channel requests with an Origin header are rejected\"}}"
+                .to_vec(),
+        ));
+    }
     if !state.policy.origin.allows(header_value(headers, "origin")) {
-        return empty(403);
+        return HttpAction::Response(empty(403));
     }
     let decision = match authenticate_request(&state.policy, headers) {
         Ok(decision) => decision,
-        Err(failure) => return auth_failure_response(state, &failure),
+        Err(failure) => return HttpAction::Response(auth_failure_response(state, &failure)),
     };
     if matches!(decision, AuthDecision::Client(_)) {
-        return scope_denied_response();
+        return HttpAction::Response(scope_denied_response());
     }
     if let Err(retry) = state.rate_limiter.try_acquire() {
         let mut response = empty(429);
         response
             .headers
             .push(("Retry-After".into(), retry_after(retry)));
-        return response;
+        return HttpAction::Response(response);
     }
-    handle_control_request(&state.control, method, path, headers, body)
-}
-
-fn auth_failure_response(state: &HttpState, failure: &AuthFailure) -> HttpResponse {
-    if state.policy.client_tokens.is_some() {
-        let mut response = json_response(
-            failure.status,
-            http_error_json(failure.code, failure.message).into_bytes(),
-        );
-        if failure.status == 401 {
-            response
-                .headers
-                .push(("WWW-Authenticate".into(), "Bearer".into()));
-        }
-        response
-    } else {
-        let mut response = empty(failure.status);
-        if failure.status == 401 {
-            response
-                .headers
-                .push(("WWW-Authenticate".into(), "Bearer".into()));
-        }
-        response
+    if channel_route && path == crate::channel::CHANNEL_ATTACH_PATH && method == "GET" {
+        return match crate::channel::handle_channel_attach_sse(
+            state.control.channel_hub(),
+            headers,
+            query,
+            state.policy.sse_keep_alive,
+        ) {
+            Ok(stream) => HttpAction::Stream(Box::new(stream)),
+            Err(error) => HttpAction::Response(error.to_response()),
+        };
     }
-}
-
-fn scope_denied_response() -> HttpResponse {
-    json_response(
-        403,
-        http_error_json(
-            TOKEN_SCOPE_DENIED,
-            "Per-client token is not allowed on this route",
-        )
-        .into_bytes(),
-    )
-}
-
-fn allow_methods(policy: SessionPolicy) -> &'static str {
-    match policy {
-        SessionPolicy::Stateless => "POST",
-        SessionPolicy::Optional | SessionPolicy::Required => "GET, POST, DELETE",
-    }
-}
-
-fn retry_after(retry: Duration) -> String {
-    (retry.as_secs_f64().ceil() as u64).max(1).to_string()
+    let target = match query {
+        Some(query) => format!("{path}?{query}"),
+        None => path.to_string(),
+    };
+    HttpAction::Response(handle_control_request(
+        &state.control,
+        method,
+        &target,
+        headers,
+        body,
+    ))
 }
 
 pub(crate) fn method_not_allowed(allow: &str) -> HttpResponse {

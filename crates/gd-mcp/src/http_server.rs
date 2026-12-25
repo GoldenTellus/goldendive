@@ -264,7 +264,7 @@ impl McpHttpServer {
                     }
                 }
                 HttpAction::Stream(stream_response) => {
-                    return stream_sse(stream, stream_response, shutdown, &self.state.sessions);
+                    return stream_sse(stream, *stream_response, shutdown, &self.state.sessions);
                 }
             }
         }
