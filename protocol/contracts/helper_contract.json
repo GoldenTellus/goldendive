@@ -1,0 +1,123 @@
+{
+  "provenance": {
+    "source": "crates/gd-platform/src/helper.rs, crates/gd-macos-client/src/client.rs, native/macos-helper/Sources/GoldendiveNativeCore/{Protocol,RequestParser}.swift, apps/desktop/src-tauri/src/probe.rs",
+    "license": "PolyForm-Noncommercial-1.0.0",
+    "description": "Golden JSONL helper request/reply envelopes shared by the native helper, gd-platform parser, gd-macos-client and desktop probe. Envelope keys id/ok/code/error are reserved."
+  },
+  "transport": {
+    "framing": "one UTF-8 JSON object per line",
+    "max_line_bytes": 1048576,
+    "reserved_keys": [
+      "id",
+      "ok",
+      "code",
+      "error"
+    ],
+    "success": {
+      "required": [
+        "id",
+        "ok"
+      ]
+    },
+    "failure": {
+      "required": [
+        "id",
+        "ok",
+        "code",
+        "error"
+      ],
+      "error_prefix": "<code>: "
+    }
+  },
+  "requests": [
+    {
+      "name": "health_no_args",
+      "id": 1,
+      "op": "health",
+      "args": {},
+      "line": "{\"id\":1,\"op\":\"health\"}"
+    },
+    {
+      "name": "ax_with_app",
+      "id": 2,
+      "op": "ax",
+      "args": {
+        "app": "Safari"
+      },
+      "line": "{\"app\":\"Safari\",\"id\":2,\"op\":\"ax\"}"
+    },
+    {
+      "name": "auth_health",
+      "id": 3,
+      "op": "health",
+      "auth": "s3cret",
+      "args": {},
+      "line": "{\"auth\":\"s3cret\",\"id\":3,\"op\":\"health\"}"
+    }
+  ],
+  "replies": [
+    {
+      "name": "health_success",
+      "line": "{\"id\":1,\"ok\":true,\"accessibility\":true,\"pid\":1234,\"screenRecording\":false}",
+      "id": 1,
+      "ok": true,
+      "code": null,
+      "error": null,
+      "payload": {
+        "accessibility": true,
+        "pid": 1234,
+        "screenRecording": false
+      }
+    },
+    {
+      "name": "ax_success",
+      "line": "{\"id\":2,\"ok\":true,\"capture_id\":\"c1\",\"text\":\"0 window Test\"}",
+      "id": 2,
+      "ok": true,
+      "code": null,
+      "error": null,
+      "payload": {
+        "capture_id": "c1",
+        "text": "0 window Test"
+      }
+    },
+    {
+      "name": "failure_needs_focus",
+      "line": "{\"id\":8,\"ok\":false,\"code\":\"needs_focus\",\"error\":\"needs_focus: window is not focused\"}",
+      "id": 8,
+      "ok": false,
+      "code": "needs_focus",
+      "error": "needs_focus: window is not focused",
+      "payload": {}
+    },
+    {
+      "name": "failure_auth",
+      "line": "{\"id\":9,\"ok\":false,\"code\":\"auth_failed\",\"error\":\"auth_failed: bad token\"}",
+      "id": 9,
+      "ok": false,
+      "code": "auth_failed",
+      "error": "auth_failed: bad token",
+      "payload": {}
+    }
+  ],
+  "helper_error_codes": [
+    "auth_failed",
+    "invalid_args",
+    "permission",
+    "not_found",
+    "ambiguous",
+    "unimplemented",
+    "unsupported",
+    "failed",
+    "needs_focus",
+    "screen_locked",
+    "timeout",
+    "denied",
+    "stale",
+    "busy"
+  ],
+  "shared_error_codes": {
+    "invalid_args": "used by helper JSONL, MCP tool validation and control plane validation",
+    "auth_failed": "used by helper JSONL and mapped to MCP helper_auth_failed / PlatformError Auth"
+  }
+}

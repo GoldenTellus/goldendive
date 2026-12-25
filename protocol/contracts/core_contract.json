@@ -1,0 +1,173 @@
+{
+  "provenance": {
+    "source": "crates/gd-core/src/receipt_wire.rs + crates/gd-protocol/src/wire.rs + docs/adr/0005-action-ir.md",
+    "license": "PolyForm-Noncommercial-1.0.0",
+    "description": "Golden serialization vectors for Rust core receipts and protocol WireCommand values. Tests validate every value against the protocol schema."
+  },
+  "wire_commands": [
+    {
+      "name": "plain_click_with_optional_ir",
+      "json": {
+        "cmd_id": "c1",
+        "line": "click 10 20",
+        "seq": 7,
+        "frame_seq": 7,
+        "mode": "background",
+        "target": {
+          "x": 10,
+          "y": 20
+        },
+        "plan_id": "p1",
+        "cursor": "left",
+        "ir": {
+          "op": "pointer.click"
+        }
+      },
+      "schema_valid": true,
+      "validate_wire_command_valid": true
+    },
+    {
+      "name": "private_click_valid",
+      "json": {
+        "cmd_id": "c2",
+        "line": "click 10 20",
+        "private_click_seq": 3,
+        "seq": 7,
+        "frame_seq": 7,
+        "mode": "background"
+      },
+      "schema_valid": true,
+      "validate_wire_command_valid": true
+    },
+    {
+      "name": "private_click_forbids_target",
+      "json": {
+        "cmd_id": "c2",
+        "line": "click 10 20",
+        "private_click_seq": 3,
+        "seq": 7,
+        "frame_seq": 7,
+        "mode": "background",
+        "target": {
+          "x": 10,
+          "y": 20
+        }
+      },
+      "schema_valid": false,
+      "validate_wire_command_valid": false
+    },
+    {
+      "name": "private_click_requires_click_xy",
+      "json": {
+        "cmd_id": "c2",
+        "line": "click 10 20 30",
+        "private_click_seq": 3,
+        "seq": 7,
+        "frame_seq": 7,
+        "mode": "background"
+      },
+      "schema_valid": false,
+      "validate_wire_command_valid": false
+    },
+    {
+      "name": "single_window_valid",
+      "json": {
+        "cmd_id": "c3",
+        "line": "press up",
+        "single_window": true,
+        "mode": "background",
+        "frame_seq": 9
+      },
+      "schema_valid": true,
+      "validate_wire_command_valid": true
+    },
+    {
+      "name": "single_window_false",
+      "json": {
+        "cmd_id": "c3",
+        "line": "press up",
+        "single_window": false,
+        "mode": "background",
+        "frame_seq": 9
+      },
+      "schema_valid": false,
+      "validate_wire_command_valid": false
+    },
+    {
+      "name": "single_window_forbids_target",
+      "json": {
+        "cmd_id": "c3",
+        "line": "press up",
+        "single_window": true,
+        "mode": "background",
+        "frame_seq": 9,
+        "target": {
+          "x": 1,
+          "y": 2
+        }
+      },
+      "schema_valid": false,
+      "validate_wire_command_valid": false
+    }
+  ],
+  "command_results": [
+    {
+      "name": "confirmed_receipt",
+      "receipt": {
+        "plan_id": "p1",
+        "step_id": "s1",
+        "cmd_id": "c1",
+        "ok": true,
+        "effect": "confirmed",
+        "route": "ax",
+        "evidence": {
+          "readback": true
+        },
+        "hint": null,
+        "error_code": null,
+        "at": 12.5
+      },
+      "cmd_id": "c1",
+      "expected": {
+        "cmd_id": "c1",
+        "ok": true,
+        "at": 12.5,
+        "observed": {
+          "readback": true
+        },
+        "effect": "confirmed",
+        "route": "ax",
+        "plan_id": "p1",
+        "step_id": "s1"
+      }
+    },
+    {
+      "name": "refused_receipt",
+      "receipt": {
+        "plan_id": "p1",
+        "step_id": "s2",
+        "cmd_id": "c2",
+        "ok": false,
+        "effect": "refused",
+        "route": "dry-run",
+        "evidence": null,
+        "hint": "retry",
+        "error_code": "stale_target",
+        "at": 0.5
+      },
+      "cmd_id": "c2",
+      "expected": {
+        "cmd_id": "c2",
+        "ok": false,
+        "at": 0.5,
+        "error": "stale_target",
+        "effect": "refused",
+        "route": "dry-run",
+        "hint": "retry",
+        "error_code": "stale_target",
+        "plan_id": "p1",
+        "step_id": "s2"
+      }
+    }
+  ]
+}

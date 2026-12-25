@@ -494,3 +494,28 @@ fn sanitize(message: &str) -> String {
         .take(512)
         .collect()
 }
+
+#[cfg(test)]
+mod contract_tests {
+    use super::static_code;
+    use serde_json::Value;
+
+    const MCP_CONTRACT: &str = include_str!("../../../protocol/contracts/mcp_contract.json");
+
+    #[test]
+    fn protocol_client_errors_pass_through_mcp_static_codes() {
+        let fixture: Value = serde_json::from_str(MCP_CONTRACT).unwrap();
+        let passthrough = fixture["shared_protocol"]["protocol_errors_passthrough_to_mcp"]
+            .as_array()
+            .unwrap();
+        assert!(!passthrough.is_empty());
+        for error in passthrough {
+            let error = error.as_str().unwrap();
+            assert!(gd_protocol::CLIENT_ERRORS.contains(&error));
+            assert_eq!(static_code(error), error);
+        }
+        // Shared validation code used by helper JSONL, MCP tools and control plane.
+        assert_eq!(static_code("invalid_args"), "invalid_args");
+        assert_eq!(static_code("not_a_known_code"), "runtime_error");
+    }
+}

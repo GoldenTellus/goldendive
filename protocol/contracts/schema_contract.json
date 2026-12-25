@@ -1,0 +1,2278 @@
+{
+  "provenance": {
+    "source": "protocol/schema/goldendive.protocol.v1.json",
+    "license": "PolyForm-Noncommercial-1.0.0",
+    "description": "Golden contract snapshot for goldendive.protocol.v1. Tests compare this snapshot with the live schema and Rust constants/types and fail on drift."
+  },
+  "protocol": {
+    "id": "goldendive.protocol.v1",
+    "schema_id": "urn:goldendive:protocol:v1",
+    "version": 1,
+    "draft": "https://json-schema.org/draft/2020-12/schema",
+    "schema_sha256": "84cd54d313aef8f91365af7dfdd2fbd6f690a62445323db2e923bdfe45393783",
+    "session_path": "/v1/session",
+    "default_url": "ws://127.0.0.1:8765/v1/session"
+  },
+  "modes": [
+    "dry-run",
+    "background",
+    "drive",
+    "guide"
+  ],
+  "base_capabilities": [
+    "ax.query",
+    "ax.directory",
+    "ax.directory.local",
+    "ax.directory.window",
+    "ax.elements",
+    "frame.inspect",
+    "vision.tile_grid",
+    "live",
+    "live.shared-displays",
+    "screen.segments.v1",
+    "voice.out",
+    "draw",
+    "draw.visible",
+    "ink.norm1000",
+    "routines",
+    "seed.direct",
+    "seed.jev",
+    "input.single_window",
+    "input.private_click",
+    "input.bound_type",
+    "audio.fallback_id"
+  ],
+  "macos_optional_capabilities": [
+    "ax.controls",
+    "ax.controls.confirm"
+  ],
+  "client_errors": [
+    "stale_target",
+    "stale_context",
+    "readonly_mode",
+    "strategy_frame_advanced",
+    "read_only_display",
+    "no_frame_mapping",
+    "no_target_app",
+    "off_target_window",
+    "off_target_element",
+    "element_disabled",
+    "background_focus",
+    "bad_command",
+    "draw_limit",
+    "draw_secure_field",
+    "draw_paused"
+  ],
+  "observed_via": [
+    "ax-press",
+    "ax-focus",
+    "ax-insert",
+    "ax-value",
+    "ax-confirm",
+    "pid-events",
+    "hid-events",
+    "dry-run",
+    "noop",
+    "overlay"
+  ],
+  "events": [
+    {
+      "name": "session.create",
+      "def": "SessionCreate",
+      "direction": "client-to-brain"
+    },
+    {
+      "name": "input.text.append",
+      "def": "InputTextAppend",
+      "direction": "client-to-brain"
+    },
+    {
+      "name": "input.audio.end",
+      "def": "InputAudioEnd",
+      "direction": "client-to-brain"
+    },
+    {
+      "name": "computer.command.results",
+      "def": "CommandResults",
+      "direction": "client-to-brain"
+    },
+    {
+      "name": "computer.input.nack",
+      "def": "InputNack",
+      "direction": "client-to-brain"
+    },
+    {
+      "name": "task.activate",
+      "def": "TaskAction",
+      "direction": "client-to-brain"
+    },
+    {
+      "name": "task.dismiss",
+      "def": "TaskAction",
+      "direction": "client-to-brain"
+    },
+    {
+      "name": "task.finish",
+      "def": "TaskAction",
+      "direction": "client-to-brain"
+    },
+    {
+      "name": "confirm.reply",
+      "def": "ConfirmReply",
+      "direction": "client-to-brain"
+    },
+    {
+      "name": "client.state",
+      "def": "ClientState",
+      "direction": "client-to-brain"
+    },
+    {
+      "name": "media.frame.meta",
+      "def": "FrameMeta",
+      "direction": "client-to-brain"
+    },
+    {
+      "name": "live.start",
+      "def": "LiveStart",
+      "direction": "client-to-brain"
+    },
+    {
+      "name": "live.stop",
+      "def": "Empty",
+      "direction": "client-to-brain"
+    },
+    {
+      "name": "ax.result",
+      "def": "AXResult",
+      "direction": "client-to-brain"
+    },
+    {
+      "name": "ax.elements",
+      "def": "AXElements",
+      "direction": "client-to-brain"
+    },
+    {
+      "name": "memory.set",
+      "def": "MemorySet",
+      "direction": "client-to-brain"
+    },
+    {
+      "name": "answer.insert",
+      "def": "AnswerInsert",
+      "direction": "client-to-brain"
+    },
+    {
+      "name": "draw.event",
+      "def": "DrawEvent",
+      "direction": "client-to-brain"
+    },
+    {
+      "name": "routines.set",
+      "def": "RoutinesSet",
+      "direction": "client-to-brain"
+    },
+    {
+      "name": "session.created",
+      "def": "SessionCreated",
+      "direction": "brain-to-client"
+    },
+    {
+      "name": "computer.label.updated",
+      "def": "LabelUpdated",
+      "direction": "brain-to-client"
+    },
+    {
+      "name": "computer.commands",
+      "def": "Commands",
+      "direction": "brain-to-client"
+    },
+    {
+      "name": "computer.safety.started",
+      "def": "SafetyEvent",
+      "direction": "brain-to-client"
+    },
+    {
+      "name": "computer.safety.finished",
+      "def": "SafetyEvent",
+      "direction": "brain-to-client"
+    },
+    {
+      "name": "confirm.request",
+      "def": "ConfirmRequest",
+      "direction": "brain-to-client"
+    },
+    {
+      "name": "ink.draw",
+      "def": "InkDraw",
+      "direction": "brain-to-client"
+    },
+    {
+      "name": "say",
+      "def": "Say",
+      "direction": "brain-to-client"
+    },
+    {
+      "name": "task.updated",
+      "def": "TaskUpdated",
+      "direction": "brain-to-client"
+    },
+    {
+      "name": "clock.report",
+      "def": "ClockReport",
+      "direction": "brain-to-client"
+    },
+    {
+      "name": "error",
+      "def": "Error",
+      "direction": "brain-to-client"
+    },
+    {
+      "name": "live.state",
+      "def": "LiveState",
+      "direction": "brain-to-client"
+    },
+    {
+      "name": "live.transcript",
+      "def": "LiveTranscript",
+      "direction": "brain-to-client"
+    },
+    {
+      "name": "live.activity",
+      "def": "LiveActivity",
+      "direction": "brain-to-client"
+    },
+    {
+      "name": "ax.query",
+      "def": "AXQuery",
+      "direction": "brain-to-client"
+    },
+    {
+      "name": "frame.request",
+      "def": "FrameRequest",
+      "direction": "brain-to-client"
+    }
+  ],
+  "definitions": {
+    "Envelope": {
+      "events": [],
+      "direction": null,
+      "examples": []
+    },
+    "BrainEnvelope": {
+      "events": [],
+      "direction": null,
+      "examples": []
+    },
+    "Empty": {
+      "events": [
+        "live.stop"
+      ],
+      "direction": "client-to-brain",
+      "examples": [
+        {}
+      ]
+    },
+    "Rect": {
+      "events": [],
+      "direction": null,
+      "examples": []
+    },
+    "Size": {
+      "events": [],
+      "direction": null,
+      "examples": []
+    },
+    "DisplayId": {
+      "events": [],
+      "direction": null,
+      "examples": []
+    },
+    "SessionCreate": {
+      "events": [
+        "session.create"
+      ],
+      "direction": "client-to-brain",
+      "examples": [
+        {
+          "client": "Goldendive.app/0.3",
+          "displays": [
+            {
+              "id": 1,
+              "width_pt": 1512,
+              "height_pt": 982,
+              "scale": 2,
+              "origin": [
+                0,
+                0
+              ]
+            }
+          ],
+          "modes": [
+            "dry-run"
+          ],
+          "mode": "dry-run",
+          "input_backend": "dry-run",
+          "capabilities": [
+            "ax.query",
+            "ax.elements",
+            "live",
+            "voice.out"
+          ]
+        },
+        {
+          "client": "StarDive.app",
+          "platform": "macos",
+          "mode": "background",
+          "modes": [
+            "dry-run",
+            "background"
+          ],
+          "input_backend": "ax+pid",
+          "displays": [
+            {
+              "id": 1,
+              "width_pt": 1512,
+              "height_pt": 982,
+              "scale": 2,
+              "origin": [
+                0,
+                0
+              ]
+            }
+          ],
+          "capture": "app",
+          "target_app": "FixtureApp",
+          "capabilities": [
+            "ax.elements",
+            "input.single_window"
+          ]
+        },
+        {
+          "client": "stardive-windows",
+          "platform": "windows",
+          "mode": "background",
+          "modes": [
+            "dry-run",
+            "background"
+          ],
+          "input_backend": "win32",
+          "displays": [
+            {
+              "id": 1,
+              "width_pt": 1920,
+              "height_pt": 1080,
+              "scale": 1,
+              "origin": [
+                0,
+                0
+              ]
+            }
+          ],
+          "capture": "app",
+          "target_app": "FixtureApp",
+          "capabilities": [
+            "ax.elements",
+            "input.private_click",
+            "input.bound_type"
+          ]
+        },
+        {
+          "client": "StarDive.app",
+          "platform": "macos",
+          "modes": [
+            "dry-run"
+          ],
+          "mode": "dry-run",
+          "displays": [
+            {
+              "id": 1,
+              "width_pt": 1512,
+              "height_pt": 982,
+              "scale": 2,
+              "origin": [
+                0,
+                0
+              ]
+            }
+          ],
+          "input_backend": "dry-run",
+          "capabilities": [
+            "audio.fallback_id"
+          ]
+        }
+      ]
+    },
+    "Display": {
+      "events": [],
+      "direction": "client-to-brain",
+      "examples": [
+        {
+          "id": 1,
+          "width_pt": 1920,
+          "height_pt": 1080,
+          "scale": 1.25,
+          "origin": [
+            -1920,
+            0
+          ]
+        }
+      ]
+    },
+    "GuidePoints": {
+      "events": [],
+      "direction": null,
+      "examples": []
+    },
+    "InputAudioEnd": {
+      "events": [
+        "input.audio.end"
+      ],
+      "direction": "client-to-brain",
+      "examples": [
+        {},
+        {
+          "discard": true
+        },
+        {
+          "pointer": {
+            "x": -10,
+            "y": 32
+          },
+          "guide_points": {
+            "seq": 17,
+            "points": [
+              {
+                "x": 8,
+                "y": 3
+              },
+              {
+                "x": 64,
+                "y": 12
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "InputTextAppend": {
+      "events": [
+        "input.text.append"
+      ],
+      "direction": "client-to-brain",
+      "examples": [
+        {
+          "text": "show me a dry run"
+        },
+        {
+          "text": "show me a dry run",
+          "replay": true
+        },
+        {
+          "text": "run weekly report",
+          "routine_only": true
+        },
+        {
+          "text": "open safari",
+          "spoken": true
+        },
+        {
+          "text": "click send",
+          "live_provider": "qwen-direct:qwen3.8-omni-flash-realtime"
+        }
+      ]
+    },
+    "RoutineStep": {
+      "events": [],
+      "direction": null,
+      "examples": []
+    },
+    "RoutinePlan": {
+      "events": [],
+      "direction": null,
+      "examples": []
+    },
+    "RoutinesSet": {
+      "events": [
+        "routines.set"
+      ],
+      "direction": "client-to-brain",
+      "examples": [
+        {
+          "routines": []
+        },
+        {
+          "routines": [
+            {
+              "name": "weekly report",
+              "plan": {
+                "request": "Export this week",
+                "target": "FixtureApp",
+                "steps": [
+                  {
+                    "action": "press",
+                    "role": "AXButton",
+                    "label": "Export"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "MemorySet": {
+      "events": [
+        "memory.set"
+      ],
+      "direction": "client-to-brain",
+      "examples": [
+        {
+          "text": "Stated preferences: I use Arc"
+        },
+        {
+          "text": ""
+        }
+      ]
+    },
+    "AnswerInsert": {
+      "events": [
+        "answer.insert"
+      ],
+      "direction": "client-to-brain",
+      "examples": [
+        {
+          "text": "The meeting is at 3 pm."
+        }
+      ]
+    },
+    "DrawEvent": {
+      "events": [
+        "draw.event"
+      ],
+      "direction": "client-to-brain",
+      "examples": [
+        {
+          "kind": "cleared",
+          "by": "user"
+        },
+        {
+          "kind": "moved",
+          "ids": [
+            "save"
+          ],
+          "by": "client"
+        }
+      ]
+    },
+    "CommandResults": {
+      "events": [
+        "computer.command.results"
+      ],
+      "direction": "client-to-brain",
+      "examples": [
+        {
+          "results": [
+            {
+              "cmd_id": "0001",
+              "ok": true,
+              "at": 1.25,
+              "observed": {
+                "via": "dry-run",
+                "planned": [
+                  "mouse_move 640 360"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "results": [
+            {
+              "cmd_id": "0003",
+              "ok": true,
+              "at": 3.25,
+              "observed": {
+                "via": "hid-events",
+                "screen_x": "-21.5",
+                "screen_y": "82.0"
+              }
+            }
+          ]
+        },
+        {
+          "results": [
+            {
+              "cmd_id": "c_4",
+              "ok": true,
+              "at": 3.4,
+              "observed": {
+                "via": "pid-events",
+                "text_target": "bound",
+                "text_caret": [
+                  130,
+                  62,
+                  2,
+                  24
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "results": [
+            {
+              "cmd_id": "c_5",
+              "ok": true,
+              "at": 4.25,
+              "observed": {
+                "via": "ax-insert",
+                "ax_result": "insertion_verified"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "CommandResult": {
+      "events": [],
+      "direction": "client-to-brain",
+      "examples": [
+        {
+          "cmd_id": "0002",
+          "ok": false,
+          "at": 2.5,
+          "error": "stale_target"
+        }
+      ]
+    },
+    "InputNack": {
+      "events": [
+        "computer.input.nack"
+      ],
+      "direction": "client-to-brain",
+      "examples": [
+        {
+          "scope": "escape",
+          "cmd_ids": [
+            "0003"
+          ],
+          "released": []
+        }
+      ]
+    },
+    "TaskAction": {
+      "events": [
+        "task.activate",
+        "task.dismiss",
+        "task.finish"
+      ],
+      "direction": "client-to-brain",
+      "examples": [
+        {
+          "task_id": 1
+        }
+      ]
+    },
+    "ConfirmReply": {
+      "events": [
+        "confirm.reply"
+      ],
+      "direction": "client-to-brain",
+      "examples": [
+        {
+          "confirm_id": "0004",
+          "approved": false
+        }
+      ]
+    },
+    "ClientState": {
+      "events": [
+        "client.state"
+      ],
+      "direction": "client-to-brain",
+      "examples": [
+        {
+          "held": [],
+          "frontmost_app": null,
+          "pointer": {
+            "x": 600,
+            "y": 400
+          }
+        }
+      ]
+    },
+    "FrameMeta": {
+      "events": [
+        "media.frame.meta"
+      ],
+      "direction": "client-to-brain",
+      "examples": [
+        {
+          "seq": 17,
+          "width": 1280,
+          "height": 800,
+          "display": 1,
+          "scale": 2,
+          "changed_rect": []
+        },
+        {
+          "seq": 18,
+          "width": 1280,
+          "height": 800,
+          "display": 1,
+          "scale": 2,
+          "changed_rect": [],
+          "captured": 12.483,
+          "mapping_floor": 3,
+          "tile_grid": "AAAA",
+          "tile_diff_ratio": 0.03125,
+          "tile_rgb_diff_ratio": 0.046875
+        }
+      ]
+    },
+    "LiveStart": {
+      "events": [
+        "live.start"
+      ],
+      "direction": "client-to-brain",
+      "examples": [
+        {},
+        {
+          "provider": "gemini-live",
+          "speak": true
+        },
+        {
+          "provider": "qwen-direct:qwen3.8-omni-flash-realtime",
+          "record_replay": true
+        },
+        {
+          "provider": "raixis-realtime:qwen3.8-omni-flash-realtime",
+          "speak": false
+        }
+      ]
+    },
+    "AXElement": {
+      "events": [],
+      "direction": "client-to-brain",
+      "examples": [
+        {
+          "n": 2,
+          "role": "field",
+          "placeholder": "Search",
+          "enabled": false,
+          "x": 10,
+          "y": 20,
+          "w": 200,
+          "h": 24
+        },
+        {
+          "n": 3,
+          "role": "combobox",
+          "title": "Search",
+          "can_type": false,
+          "x": 10,
+          "y": 50,
+          "w": 200,
+          "h": 24
+        }
+      ]
+    },
+    "AXResult": {
+      "events": [
+        "ax.result"
+      ],
+      "direction": "client-to-brain",
+      "examples": [
+        {
+          "query_id": "ax_1",
+          "app": "FixtureApp",
+          "elements": [
+            {
+              "role": "button",
+              "title": "Search",
+              "x": 700,
+              "y": 130,
+              "w": 68,
+              "h": 28
+            }
+          ],
+          "frame": [
+            1280,
+            800
+          ]
+        }
+      ]
+    },
+    "AXElements": {
+      "events": [
+        "ax.elements"
+      ],
+      "direction": "client-to-brain",
+      "examples": [
+        {
+          "table": "t1",
+          "frame_seq": 17,
+          "frame": [
+            1280,
+            800
+          ],
+          "elements": [
+            {
+              "n": 1,
+              "role": "button",
+              "title": "Search",
+              "x": 700,
+              "y": 130,
+              "w": 68,
+              "h": 28
+            }
+          ]
+        }
+      ]
+    },
+    "SessionCreated": {
+      "events": [
+        "session.created"
+      ],
+      "direction": "brain-to-client",
+      "examples": [
+        {
+          "session": "s_1",
+          "brain": "goldendive/0.2",
+          "provider": "fake:demo",
+          "decider": "local",
+          "stt": "off",
+          "voice_local": false
+        },
+        {
+          "session": "s_2",
+          "brain": "goldendive/0.2",
+          "display_segments": true
+        },
+        {
+          "session": "s_3",
+          "brain": "goldendive/0.2",
+          "speech_fallback_id": true
+        }
+      ]
+    },
+    "LabelUpdated": {
+      "events": [
+        "computer.label.updated"
+      ],
+      "direction": "brain-to-client",
+      "examples": [
+        {
+          "label": "Listening"
+        },
+        {
+          "label": "Paused",
+          "nack_id": "evt_stop1"
+        }
+      ]
+    },
+    "Commands": {
+      "events": [
+        "computer.commands"
+      ],
+      "direction": "brain-to-client",
+      "examples": [
+        {
+          "cmds": [
+            {
+              "cmd_id": "0001",
+              "line": "click 640 360",
+              "seq": 17,
+              "frame_seq": 17,
+              "mode": "dry-run",
+              "target": {
+                "x": 640,
+                "y": 360,
+                "display": 1
+              }
+            }
+          ]
+        },
+        {
+          "cmds": [
+            {
+              "cmd_id": "0002",
+              "line": "wait 300",
+              "seq": 18,
+              "frame_seq": 18,
+              "mode": "drive",
+              "frame_ts": 12.5,
+              "epoch": 3,
+              "elapsed_credit_ms": 120.0
+            }
+          ],
+          "frame_seq": 18,
+          "frame_ts": 12.5,
+          "epoch": 3
+        }
+      ]
+    },
+    "WireCommand": {
+      "events": [],
+      "direction": "brain-to-client",
+      "examples": [
+        {
+          "cmd_id": "0003",
+          "line": "press #2",
+          "seq": 18,
+          "frame_seq": 18,
+          "mode": "background",
+          "element": {
+            "table": "t1",
+            "n": 2
+          }
+        },
+        {
+          "cmd_id": "c_guard",
+          "line": "click 120 80",
+          "seq": 21,
+          "frame_seq": 21,
+          "private_click_seq": 23,
+          "mode": "background"
+        },
+        {
+          "cmd_id": "c_7",
+          "line": "press left",
+          "frame_seq": 21,
+          "mode": "background",
+          "single_window": true
+        },
+        {
+          "cmd_id": "c_6",
+          "line": "double 170 118",
+          "frame_seq": 20,
+          "mode": "background",
+          "open_folder": {
+            "table": "t2",
+            "n": 4
+          }
+        },
+        {
+          "cmd_id": "c_7",
+          "line": "double 170 118",
+          "frame_seq": 20,
+          "mode": "drive",
+          "open_folder": {
+            "table": "t2",
+            "n": 4
+          }
+        },
+        {
+          "cmd_id": "c_8",
+          "line": "type \"test\"",
+          "seq": 25,
+          "frame_seq": 25,
+          "mode": "background",
+          "after_click": "c_4"
+        },
+        {
+          "cmd_id": "c_5",
+          "line": "type \"test\"",
+          "frame_seq": 19,
+          "mode": "background",
+          "after_click": "c_4"
+        },
+        {
+          "cmd_id": "c_9",
+          "line": "wait 500",
+          "seq": 26,
+          "frame_seq": 26,
+          "mode": "drive",
+          "frame_ts": 12.5,
+          "epoch": 3,
+          "elapsed_credit_ms": 140.5
+        },
+        {
+          "cmd_id": "c_10",
+          "line": "click 120 80",
+          "seq": 26,
+          "frame_seq": 26,
+          "mode": "drive",
+          "frame_ts": 12.5,
+          "epoch": 3,
+          "readonly_mode": true
+        }
+      ]
+    },
+    "SafetyEvent": {
+      "events": [
+        "computer.safety.started",
+        "computer.safety.finished"
+      ],
+      "direction": "brain-to-client",
+      "examples": [
+        {
+          "cmd_id": "0001",
+          "risk": 0.1,
+          "outcome": "allow",
+          "reason": "low risk"
+        },
+        {
+          "cmd_id": "0002",
+          "target": {
+            "x": 734,
+            "y": 144,
+            "display": 1
+          },
+          "frame_seq": 18
+        },
+        {
+          "cmd_id": "0002",
+          "withdrawn": true
+        }
+      ]
+    },
+    "ConfirmRequest": {
+      "events": [
+        "confirm.request"
+      ],
+      "direction": "brain-to-client",
+      "examples": [
+        {
+          "confirm_id": "0004",
+          "cmd_id": "0004",
+          "summary": "press return (send)",
+          "countdown_s": 60
+        }
+      ]
+    },
+    "InkDraw": {
+      "events": [
+        "ink.draw"
+      ],
+      "direction": "brain-to-client",
+      "examples": [
+        {
+          "shape": "rect",
+          "params": {
+            "x": 10,
+            "y": 10,
+            "w": 40,
+            "h": 20
+          },
+          "color": "#4285ff",
+          "ttl_ms": 1200
+        },
+        {
+          "shape": "arrow",
+          "params": {
+            "x1": 60,
+            "y1": 80,
+            "x2": 210,
+            "y2": 160
+          },
+          "frame_seq": 12
+        },
+        {
+          "shape": "rect",
+          "params": {
+            "x": 100,
+            "y": 200,
+            "w": 300,
+            "h": 150,
+            "label": "Save"
+          },
+          "frame_seq": 13,
+          "coord_space": "norm_1000",
+          "frame_ts": 12.5,
+          "epoch": 3,
+          "color": "#16a34a",
+          "ttl_ms": 8000
+        }
+      ]
+    },
+    "Say": {
+      "events": [
+        "say"
+      ],
+      "direction": "brain-to-client",
+      "examples": [
+        {
+          "text": "This is a dry run."
+        }
+      ]
+    },
+    "TaskUpdated": {
+      "events": [
+        "task.updated"
+      ],
+      "direction": "brain-to-client",
+      "examples": [
+        {
+          "task_id": 1,
+          "state": "active",
+          "title": "show me a dry run",
+          "notes": [],
+          "origin": "user"
+        },
+        {
+          "task_id": 2,
+          "state": "done",
+          "title": "Prepare a draft",
+          "needs_input": true
+        }
+      ]
+    },
+    "ClockReport": {
+      "events": [
+        "clock.report"
+      ],
+      "direction": "brain-to-client",
+      "examples": [
+        {
+          "cmd_id": "0001",
+          "obs": 12.5,
+          "net": 1.0,
+          "inf": 300.0,
+          "line": 20.0,
+          "disp": 3.0,
+          "app": null,
+          "fb": null
+        }
+      ]
+    },
+    "Error": {
+      "events": [
+        "error"
+      ],
+      "direction": "brain-to-client",
+      "examples": [
+        {
+          "code": "dry_run_only",
+          "message": "a scripted model plans in dry-run only"
+        },
+        {
+          "code": "audio",
+          "message": "No key for OpenAI speech. See Settings.",
+          "speech_fallback": true
+        },
+        {
+          "code": "audio",
+          "message": "Transcription failed. Try typing.",
+          "speech_fallback": true,
+          "audio_end_id": "evt_talk1"
+        }
+      ]
+    },
+    "LiveState": {
+      "events": [
+        "live.state"
+      ],
+      "direction": "brain-to-client",
+      "examples": [
+        {
+          "on": true,
+          "provider": "fake-live",
+          "fps": 1,
+          "audio_rate": 24000
+        },
+        {
+          "on": true,
+          "provider": "qwen-direct:qwen3.8-omni-flash-realtime",
+          "replay_id": "ep-20261223T043615Z-0123456789abcdef0123456789abcdef"
+        },
+        {
+          "on": true,
+          "provider": "raixis-realtime:qwen3.8-omni-flash-realtime",
+          "fps": 4,
+          "audio_rate": 24000
+        }
+      ]
+    },
+    "LiveTranscript": {
+      "events": [
+        "live.transcript"
+      ],
+      "direction": "brain-to-client",
+      "examples": [
+        {
+          "role": "agent",
+          "text": "Opening the search field",
+          "final": false
+        },
+        {
+          "role": "user",
+          "text": "\u5141\u8bb8\u672c\u6b21",
+          "final": true,
+          "confirm_id": "0004",
+          "audio_seq": 73
+        }
+      ]
+    },
+    "LiveActivity": {
+      "events": [
+        "live.activity"
+      ],
+      "direction": "brain-to-client",
+      "examples": [
+        {
+          "who": "agent",
+          "active": false,
+          "interrupted": true
+        },
+        {
+          "who": "agent",
+          "active": false,
+          "interrupted": true,
+          "cancel_actions": false
+        },
+        {
+          "who": "agent",
+          "active": true,
+          "cancel_actions": true
+        },
+        {
+          "who": "user",
+          "active": false,
+          "manual_input": true
+        }
+      ]
+    },
+    "AXQuery": {
+      "events": [
+        "ax.query"
+      ],
+      "direction": "brain-to-client",
+      "examples": [
+        {
+          "query_id": "ax_1"
+        },
+        {
+          "query_id": "ax_2",
+          "directory_names": [
+            "Archive"
+          ],
+          "directory_frame": 34,
+          "directory_gesture": "open"
+        },
+        {
+          "query_id": "ax_3",
+          "directory_frame": 35,
+          "directory_names": [
+            "Project"
+          ],
+          "directory_gesture": "double",
+          "directory_side": "right",
+          "directory_app": "Files"
+        }
+      ]
+    },
+    "FrameRequest": {
+      "events": [
+        "frame.request"
+      ],
+      "direction": "brain-to-client",
+      "examples": [
+        {
+          "max_edge": 2048
+        }
+      ]
+    }
+  },
+  "media": {
+    "header_struct": ">BdI",
+    "header_bytes": 13,
+    "header_fields": [
+      "kind:uint8",
+      "ts:float64",
+      "seq:uint32"
+    ],
+    "byte_order": "header big endian, PCM16 samples little endian",
+    "kinds": {
+      "1": {
+        "name": "screen_frame",
+        "direction": "client-to-brain",
+        "payload": "JPEG"
+      },
+      "2": {
+        "name": "audio_in",
+        "direction": "client-to-brain",
+        "payload": "PCM16 24 kHz mono"
+      },
+      "3": {
+        "name": "voice_out",
+        "direction": "brain-to-client",
+        "payload": "PCM16 24 kHz mono"
+      },
+      "4": {
+        "name": "display_segment",
+        "direction": "client-to-brain",
+        "payload": "Negotiated screen.segments.v1 only. After >BdI, >IIIBI = display, offset, length, priority (2 foreground, 3 reference, 4 preview), source_seq. The per-source capture counter detects missing images separately from the global wire seq. Offset 0 includes a 32-byte SHA-256 of the entire body. Each packet then holds 1..8192 bytes of the body. Body = >H metadata length, FrameMeta JSON (<=2048 bytes), masked JPEG. One seq per image. See x-display-segments."
+      }
+    },
+    "frame_meta_event": "media.frame.meta",
+    "display_segment": {
+      "header_struct": ">IIIBI",
+      "header_bytes": 17,
+      "fields": [
+        "display:uint32",
+        "offset:uint32",
+        "length:uint32",
+        "priority:uint8",
+        "source_seq:uint32"
+      ],
+      "sha256_bytes": 32,
+      "packet_min_bytes": 1,
+      "packet_max_bytes": 8192,
+      "body_max_bytes": 4194304,
+      "meta_max_bytes": 2048,
+      "priority_min": 2,
+      "priority_max": 4,
+      "sha256_scope": "assembled stream at offset 0 is SHA-256 of the bytes that follow (metadata length + FrameMeta JSON + masked JPEG)",
+      "source": "protocol/schema x-media/x-display-segments + docs/scope.md"
+    }
+  },
+  "edge_cases": [
+    {
+      "name": "envelope.c2b_no_envelope_metadata",
+      "schema": "#",
+      "value": {
+        "type": "session.create",
+        "data": {
+          "client": "Goldendive.app/0.3",
+          "displays": [
+            {
+              "id": 1,
+              "width_pt": 1512,
+              "height_pt": 982,
+              "scale": 2,
+              "origin": [
+                0,
+                0
+              ]
+            }
+          ],
+          "modes": [
+            "dry-run"
+          ],
+          "mode": "dry-run",
+          "input_backend": "dry-run",
+          "capabilities": [
+            "ax.query",
+            "ax.elements",
+            "live",
+            "voice.out"
+          ]
+        }
+      },
+      "valid": true,
+      "note": "Client-to-brain envelopes may omit id/session/ts."
+    },
+    {
+      "name": "envelope.b2c_requires_brain_metadata",
+      "schema": "#",
+      "value": {
+        "type": "say",
+        "data": {
+          "text": "This is a dry run."
+        }
+      },
+      "valid": false,
+      "note": "BrainEnvelope requires id, session and ts."
+    },
+    {
+      "name": "envelope.b2c_valid",
+      "schema": "#",
+      "value": {
+        "type": "say",
+        "id": "e1",
+        "session": "s1",
+        "ts": 1.0,
+        "data": {
+          "text": "This is a dry run."
+        }
+      },
+      "valid": true,
+      "note": "Brain-to-client envelope with required metadata."
+    },
+    {
+      "name": "envelope.unknown_event",
+      "schema": "#",
+      "value": {
+        "type": "nope",
+        "data": {}
+      },
+      "valid": false,
+      "note": "Event type must be one of the 35 enum values."
+    },
+    {
+      "name": "envelope.unknown_field",
+      "schema": "#",
+      "value": {
+        "type": "say",
+        "id": "e1",
+        "session": "s1",
+        "ts": 1.0,
+        "data": {
+          "text": "This is a dry run."
+        },
+        "extra": 1
+      },
+      "valid": false,
+      "note": "Envelope additionalProperties is false."
+    },
+    {
+      "name": "input_text.guide_points_valid",
+      "schema": "#/$defs/InputTextAppend",
+      "value": {
+        "text": "x",
+        "guide_points": {
+          "seq": 1,
+          "points": [
+            {
+              "x": 1,
+              "y": 2
+            }
+          ]
+        }
+      },
+      "valid": true,
+      "note": "Guide points alone are valid."
+    },
+    {
+      "name": "input_text.guide_points_forbids_replay",
+      "schema": "#/$defs/InputTextAppend",
+      "value": {
+        "text": "x",
+        "guide_points": {
+          "seq": 1,
+          "points": [
+            {
+              "x": 1,
+              "y": 2
+            }
+          ]
+        },
+        "replay": true
+      },
+      "valid": false,
+      "note": "guide_points then replay must be false."
+    },
+    {
+      "name": "input_text.guide_points_allows_explicit_false",
+      "schema": "#/$defs/InputTextAppend",
+      "value": {
+        "text": "x",
+        "guide_points": {
+          "seq": 1,
+          "points": [
+            {
+              "x": 1,
+              "y": 2
+            }
+          ]
+        },
+        "replay": false,
+        "spoken": false,
+        "routine_only": false
+      },
+      "valid": true,
+      "note": "Explicit false satisfies the guide_points condition."
+    },
+    {
+      "name": "routine.plan_only",
+      "schema": "#/$defs/RoutineStep",
+      "value": {
+        "action": "plan"
+      },
+      "valid": true,
+      "note": "Plan step uses one property."
+    },
+    {
+      "name": "routine.press",
+      "schema": "#/$defs/RoutineStep",
+      "value": {
+        "action": "press",
+        "role": "button",
+        "label": "Search"
+      },
+      "valid": true,
+      "note": "Press step requires role and label."
+    },
+    {
+      "name": "routine.type",
+      "schema": "#/$defs/RoutineStep",
+      "value": {
+        "action": "type",
+        "role": "field",
+        "label": "Search",
+        "word": 1
+      },
+      "valid": true,
+      "note": "Type step requires role, label and word."
+    },
+    {
+      "name": "routine.press_missing_label",
+      "schema": "#/$defs/RoutineStep",
+      "value": {
+        "action": "press",
+        "role": "button"
+      },
+      "valid": false,
+      "note": "Press oneOf branch requires label."
+    },
+    {
+      "name": "routine.plan_extra_property",
+      "schema": "#/$defs/RoutineStep",
+      "value": {
+        "action": "plan",
+        "role": "button"
+      },
+      "valid": false,
+      "note": "Plan branch maxProperties is 1."
+    },
+    {
+      "name": "routine.type_missing_word",
+      "schema": "#/$defs/RoutineStep",
+      "value": {
+        "action": "type",
+        "role": "field",
+        "label": "Search"
+      },
+      "valid": false,
+      "note": "Type branch requires word."
+    },
+    {
+      "name": "label.nack_requires_paused",
+      "schema": "#/$defs/LabelUpdated",
+      "value": {
+        "label": "Listening",
+        "nack_id": "evt_stop1"
+      },
+      "valid": false,
+      "note": "nack_id requires label Paused."
+    },
+    {
+      "name": "label.nack_valid",
+      "schema": "#/$defs/LabelUpdated",
+      "value": {
+        "label": "Paused",
+        "nack_id": "evt_stop1"
+      },
+      "valid": true,
+      "note": "Paused with a safe nack_id is valid."
+    },
+    {
+      "name": "label.nack_bad_chars",
+      "schema": "#/$defs/LabelUpdated",
+      "value": {
+        "label": "Paused",
+        "nack_id": "bad id"
+      },
+      "valid": false,
+      "note": "nack_id not pattern forbids spaces."
+    },
+    {
+      "name": "error.audio_end_valid",
+      "schema": "#/$defs/Error",
+      "value": {
+        "code": "audio",
+        "message": "x",
+        "speech_fallback": true,
+        "audio_end_id": "evt_talk1"
+      },
+      "valid": true,
+      "note": "audio_end_id requires code audio + speech_fallback true."
+    },
+    {
+      "name": "error.audio_end_missing_fallback",
+      "schema": "#/$defs/Error",
+      "value": {
+        "code": "audio",
+        "message": "x",
+        "audio_end_id": "evt_talk1"
+      },
+      "valid": false,
+      "note": "audio_end_id requires speech_fallback."
+    },
+    {
+      "name": "error.audio_end_wrong_code",
+      "schema": "#/$defs/Error",
+      "value": {
+        "code": "other",
+        "message": "x",
+        "speech_fallback": true,
+        "audio_end_id": "evt_talk1"
+      },
+      "valid": false,
+      "note": "audio_end_id requires code audio."
+    },
+    {
+      "name": "transcript.base",
+      "schema": "#/$defs/LiveTranscript",
+      "value": {
+        "role": "agent",
+        "text": "Opening",
+        "final": false
+      },
+      "valid": true,
+      "note": "Ordinary transcript."
+    },
+    {
+      "name": "transcript.confirm_valid",
+      "schema": "#/$defs/LiveTranscript",
+      "value": {
+        "role": "user",
+        "text": "allow once",
+        "final": true,
+        "confirm_id": "c1",
+        "audio_seq": 1
+      },
+      "valid": true,
+      "note": "Confirm transcript with both ids."
+    },
+    {
+      "name": "transcript.confirm_missing_id",
+      "schema": "#/$defs/LiveTranscript",
+      "value": {
+        "role": "user",
+        "text": "allow once",
+        "final": true,
+        "confirm_id": "c1"
+      },
+      "valid": false,
+      "note": "confirm_id requires both confirm_id and audio_seq."
+    },
+    {
+      "name": "transcript.confirm_invalid_text",
+      "schema": "#/$defs/LiveTranscript",
+      "value": {
+        "role": "user",
+        "text": "yes",
+        "final": true,
+        "confirm_id": "c1",
+        "audio_seq": 1
+      },
+      "valid": false,
+      "note": "Confirm transcript text enum."
+    },
+    {
+      "name": "command_result.text_caret_valid",
+      "schema": "#/$defs/CommandResult",
+      "value": {
+        "cmd_id": "c",
+        "ok": true,
+        "at": 1.0,
+        "observed": {
+          "via": "pid-events",
+          "text_target": "bound",
+          "text_caret": [
+            130,
+            62,
+            2,
+            24
+          ]
+        }
+      },
+      "valid": true,
+      "note": "dependentSchemas text_caret shape."
+    },
+    {
+      "name": "command_result.text_caret_missing_via",
+      "schema": "#/$defs/CommandResult",
+      "value": {
+        "cmd_id": "c",
+        "ok": true,
+        "at": 1.0,
+        "observed": {
+          "text_caret": [
+            130,
+            62,
+            2,
+            24
+          ]
+        }
+      },
+      "valid": false,
+      "note": "text_caret requires via and text_target."
+    },
+    {
+      "name": "command_result.text_caret_width_too_large",
+      "schema": "#/$defs/CommandResult",
+      "value": {
+        "cmd_id": "c",
+        "ok": true,
+        "at": 1.0,
+        "observed": {
+          "via": "pid-events",
+          "text_target": "bound",
+          "text_caret": [
+            130,
+            62,
+            5,
+            24
+          ]
+        }
+      },
+      "valid": false,
+      "note": "prefixItems width max is 4."
+    },
+    {
+      "name": "command_result.ax_result_valid",
+      "schema": "#/$defs/CommandResult",
+      "value": {
+        "cmd_id": "c",
+        "ok": true,
+        "at": 1.0,
+        "observed": {
+          "via": "ax-insert",
+          "ax_result": "insertion_verified"
+        }
+      },
+      "valid": true,
+      "note": "ax_result conditional valid."
+    },
+    {
+      "name": "command_result.ax_result_bad_via",
+      "schema": "#/$defs/CommandResult",
+      "value": {
+        "cmd_id": "c",
+        "ok": true,
+        "at": 1.0,
+        "observed": {
+          "via": "pid-events",
+          "ax_result": "insertion_verified"
+        }
+      },
+      "valid": false,
+      "note": "ax_result requires ax-insert or ax-value via."
+    },
+    {
+      "name": "command_result.extensions_valid",
+      "schema": "#/$defs/CommandResult",
+      "value": {
+        "cmd_id": "c",
+        "ok": false,
+        "at": 1.0,
+        "effect": "refused",
+        "route": "dry-run",
+        "hint": "x",
+        "error_code": "stale_target",
+        "plan_id": "p",
+        "step_id": "s"
+      },
+      "valid": true,
+      "note": "ADR-0005 optional receipt extensions."
+    },
+    {
+      "name": "command_result.effect_invalid",
+      "schema": "#/$defs/CommandResult",
+      "value": {
+        "cmd_id": "c",
+        "ok": false,
+        "at": 1.0,
+        "effect": "nope"
+      },
+      "valid": false,
+      "note": "effect enum."
+    },
+    {
+      "name": "wire.private_click_valid",
+      "schema": "#/$defs/WireCommand",
+      "value": {
+        "cmd_id": "c_guard",
+        "line": "click 120 80",
+        "seq": 21,
+        "frame_seq": 21,
+        "private_click_seq": 23,
+        "mode": "background"
+      },
+      "valid": true,
+      "note": "private_click_seq conditional valid."
+    },
+    {
+      "name": "wire.private_click_bad_line",
+      "schema": "#/$defs/WireCommand",
+      "value": {
+        "cmd_id": "c_guard",
+        "line": "click 1",
+        "seq": 21,
+        "frame_seq": 21,
+        "private_click_seq": 23,
+        "mode": "background"
+      },
+      "valid": false,
+      "note": "private_click_seq requires click X Y line."
+    },
+    {
+      "name": "wire.private_click_forbids_target",
+      "schema": "#/$defs/WireCommand",
+      "value": {
+        "cmd_id": "c_guard",
+        "line": "click 120 80",
+        "seq": 21,
+        "frame_seq": 21,
+        "private_click_seq": 23,
+        "mode": "background",
+        "target": {
+          "x": 1,
+          "y": 2
+        }
+      },
+      "valid": false,
+      "note": "private_click_seq forbids target."
+    },
+    {
+      "name": "wire.private_click_missing_seq",
+      "schema": "#/$defs/WireCommand",
+      "value": {
+        "cmd_id": "c_guard",
+        "line": "click 120 80",
+        "frame_seq": 21,
+        "private_click_seq": 23,
+        "mode": "background"
+      },
+      "valid": false,
+      "note": "private_click_seq requires seq."
+    },
+    {
+      "name": "wire.single_window_valid",
+      "schema": "#/$defs/WireCommand",
+      "value": {
+        "cmd_id": "c_7",
+        "line": "press left",
+        "frame_seq": 21,
+        "mode": "background",
+        "single_window": true
+      },
+      "valid": true,
+      "note": "single_window conditional valid."
+    },
+    {
+      "name": "wire.single_window_false",
+      "schema": "#/$defs/WireCommand",
+      "value": {
+        "cmd_id": "c_7",
+        "line": "press left",
+        "frame_seq": 21,
+        "mode": "background",
+        "single_window": false
+      },
+      "valid": false,
+      "note": "single_window const true."
+    },
+    {
+      "name": "wire.single_window_bad_line",
+      "schema": "#/$defs/WireCommand",
+      "value": {
+        "cmd_id": "c_7",
+        "line": "press return",
+        "frame_seq": 21,
+        "mode": "background",
+        "single_window": true
+      },
+      "valid": false,
+      "note": "single_window arrow line enum."
+    },
+    {
+      "name": "wire.single_window_forbids_target",
+      "schema": "#/$defs/WireCommand",
+      "value": {
+        "cmd_id": "c_7",
+        "line": "press left",
+        "frame_seq": 21,
+        "mode": "background",
+        "single_window": true,
+        "target": {
+          "x": 1,
+          "y": 2
+        }
+      },
+      "valid": false,
+      "note": "single_window forbids target."
+    },
+    {
+      "name": "wire.extensions_valid",
+      "schema": "#/$defs/WireCommand",
+      "value": {
+        "cmd_id": "c",
+        "line": "click 1 2",
+        "plan_id": "p",
+        "cursor": "left",
+        "ir": {
+          "op": "pointer.click"
+        }
+      },
+      "valid": true,
+      "note": "ADR-0005 optional WireCommand extensions."
+    },
+    {
+      "name": "wire.ir_wrong_type",
+      "schema": "#/$defs/WireCommand",
+      "value": {
+        "cmd_id": "c",
+        "line": "click 1 2",
+        "ir": "nope"
+      },
+      "valid": false,
+      "note": "ir is an object."
+    },
+    {
+      "name": "commands.extensions_valid",
+      "schema": "#/$defs/Commands",
+      "value": {
+        "cmds": [],
+        "plan_id": "p",
+        "cursor": "left",
+        "capture_id": "cap"
+      },
+      "valid": true,
+      "note": "ADR-0005 optional Commands extensions."
+    },
+    {
+      "name": "frame_meta.valid",
+      "schema": "#/$defs/FrameMeta",
+      "value": {
+        "seq": 1,
+        "width": 10,
+        "height": 10,
+        "display": 0,
+        "region": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "changed_rect": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "tile_diff_ratio": 0.5,
+        "tile_rgb_diff_ratio": 1.0
+      },
+      "valid": true,
+      "note": "FrameMeta constraints valid."
+    },
+    {
+      "name": "frame_meta.seq_negative",
+      "schema": "#/$defs/FrameMeta",
+      "value": {
+        "seq": -1
+      },
+      "valid": false,
+      "note": "seq minimum 0."
+    },
+    {
+      "name": "frame_meta.region_short",
+      "schema": "#/$defs/FrameMeta",
+      "value": {
+        "seq": 1,
+        "region": [
+          0,
+          0,
+          1
+        ]
+      },
+      "valid": false,
+      "note": "region needs 4 items."
+    },
+    {
+      "name": "frame_meta.ratio_high",
+      "schema": "#/$defs/FrameMeta",
+      "value": {
+        "seq": 1,
+        "tile_diff_ratio": 1.5
+      },
+      "valid": false,
+      "note": "ratio maximum 1."
+    },
+    {
+      "name": "frame_meta.changed_rect_long",
+      "schema": "#/$defs/FrameMeta",
+      "value": {
+        "seq": 1,
+        "changed_rect": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "valid": false,
+      "note": "changed_rect maxItems 4."
+    },
+    {
+      "name": "task_updated.notes_array",
+      "schema": "#/$defs/TaskUpdated",
+      "value": {
+        "task_id": 1,
+        "state": "active",
+        "title": "t",
+        "notes": [
+          "a"
+        ]
+      },
+      "valid": true,
+      "note": "notes oneOf array."
+    },
+    {
+      "name": "task_updated.notes_string",
+      "schema": "#/$defs/TaskUpdated",
+      "value": {
+        "task_id": "t1",
+        "state": "done",
+        "title": "t",
+        "notes": "a"
+      },
+      "valid": true,
+      "note": "notes oneOf string."
+    },
+    {
+      "name": "task_updated.notes_number",
+      "schema": "#/$defs/TaskUpdated",
+      "value": {
+        "task_id": 1,
+        "state": "done",
+        "title": "t",
+        "notes": 3
+      },
+      "valid": false,
+      "note": "notes oneOf rejects number."
+    },
+    {
+      "name": "ink.coord_space_invalid",
+      "schema": "#/$defs/InkDraw",
+      "value": {
+        "shape": "rect",
+        "params": {},
+        "coord_space": "screen"
+      },
+      "valid": false,
+      "note": "coord_space enum."
+    },
+    {
+      "name": "ink.params_not_object",
+      "schema": "#/$defs/InkDraw",
+      "value": {
+        "shape": "rect",
+        "params": []
+      },
+      "valid": false,
+      "note": "params is object."
+    },
+    {
+      "name": "ax.result_directory_option_pattern",
+      "schema": "#/$defs/AXResult",
+      "value": {
+        "query_id": "q",
+        "elements": [],
+        "directory_options": [
+          "pick_abc-1"
+        ]
+      },
+      "valid": true,
+      "note": "directory_options pattern."
+    },
+    {
+      "name": "ax.result_directory_option_bad",
+      "schema": "#/$defs/AXResult",
+      "value": {
+        "query_id": "q",
+        "elements": [],
+        "directory_options": [
+          "bad"
+        ]
+      },
+      "valid": false,
+      "note": "directory_options pattern rejects."
+    },
+    {
+      "name": "ax.result_directory_token_bad",
+      "schema": "#/$defs/AXResult",
+      "value": {
+        "query_id": "q",
+        "elements": [],
+        "directory_token": "bad"
+      },
+      "valid": false,
+      "note": "directory_token pattern."
+    },
+    {
+      "name": "draw.ids_valid",
+      "schema": "#/$defs/DrawEvent",
+      "value": {
+        "kind": "moved",
+        "ids": [
+          "save",
+          "a-1"
+        ],
+        "by": "client"
+      },
+      "valid": true,
+      "note": "ids pattern valid."
+    },
+    {
+      "name": "draw.ids_bad",
+      "schema": "#/$defs/DrawEvent",
+      "value": {
+        "kind": "moved",
+        "ids": [
+          "bad id"
+        ]
+      },
+      "valid": false,
+      "note": "ids pattern rejects spaces."
+    },
+    {
+      "name": "routines.valid",
+      "schema": "#/$defs/RoutinesSet",
+      "value": {
+        "routines": [
+          {
+            "name": "weekly",
+            "plan": {
+              "request": "run weekly",
+              "target": "Report",
+              "steps": [
+                {
+                  "action": "press",
+                  "role": "button",
+                  "label": "Run"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "valid": true,
+      "note": "Nested routine plan valid."
+    },
+    {
+      "name": "routines.bad_action",
+      "schema": "#/$defs/RoutinesSet",
+      "value": {
+        "routines": [
+          {
+            "name": "weekly",
+            "plan": {
+              "request": "x",
+              "target": "T",
+              "steps": [
+                {
+                  "action": "jump",
+                  "role": "button",
+                  "label": "Run"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "valid": false,
+      "note": "RoutineStep action enum."
+    },
+    {
+      "name": "routines.name_too_long",
+      "schema": "#/$defs/RoutinesSet",
+      "value": {
+        "routines": [
+          {
+            "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "plan": {
+              "request": "x",
+              "target": "T",
+              "steps": [
+                {
+                  "action": "plan"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "valid": false,
+      "note": "Routine name maxLength 80."
+    },
+    {
+      "name": "safety.valid_finished",
+      "schema": "#/$defs/SafetyEvent",
+      "value": {
+        "cmd_id": "c",
+        "risk": 0.5,
+        "outcome": "block",
+        "reason": "high",
+        "target": {
+          "x": 1,
+          "y": 2
+        },
+        "frame_seq": 3,
+        "withdrawn": false
+      },
+      "valid": true,
+      "note": "SafetyEvent shape."
+    },
+    {
+      "name": "safety.bad_outcome",
+      "schema": "#/$defs/SafetyEvent",
+      "value": {
+        "cmd_id": "c",
+        "outcome": "maybe"
+      },
+      "valid": false,
+      "note": "SafetyEvent outcome enum."
+    },
+    {
+      "name": "ax.query.directory_valid",
+      "schema": "#/$defs/AXQuery",
+      "value": {
+        "query_id": "q",
+        "directory_side": "left",
+        "directory_names": [
+          "A"
+        ],
+        "directory_choice": "pick_1",
+        "controls_frame": 1,
+        "directory_frame": 2,
+        "directory_gesture": "open",
+        "directory_token": "dir_abc-1"
+      },
+      "valid": true,
+      "note": "AXQuery directory fields."
+    },
+    {
+      "name": "ax.query.bad_token",
+      "schema": "#/$defs/AXQuery",
+      "value": {
+        "query_id": "q",
+        "directory_token": "token"
+      },
+      "valid": false,
+      "note": "directory_token pattern."
+    },
+    {
+      "name": "frame_request.bounds",
+      "schema": "#/$defs/FrameRequest",
+      "value": {
+        "max_edge": 1280
+      },
+      "valid": true,
+      "note": "max_edge minimum 1280."
+    },
+    {
+      "name": "frame_request.below_min",
+      "schema": "#/$defs/FrameRequest",
+      "value": {
+        "max_edge": 1279
+      },
+      "valid": false,
+      "note": "max_edge minimum 1280."
+    },
+    {
+      "name": "frame_request.above_max",
+      "schema": "#/$defs/FrameRequest",
+      "value": {
+        "max_edge": 4097
+      },
+      "valid": false,
+      "note": "max_edge maximum 4096."
+    }
+  ]
+}

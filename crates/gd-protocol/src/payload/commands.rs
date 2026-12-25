@@ -16,6 +16,12 @@ pub struct Commands {
     pub epoch: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub readonly_mode: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capture_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
