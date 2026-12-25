@@ -6,10 +6,53 @@ use serde_json::{json, Value};
 use crate::ir::{ActionPlan, CoordSpace, FrameRef, Step, Target};
 use crate::line::Command;
 
+/// Explicit non-1:1 classes between upstream DSLs and the Action IR (ADR-0005).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MappingClass {
+    /// Coordinate space/scale/bounds cannot be mapped silently.
+    CoordinateSpace,
+    /// Stateful gestures (hold/modifiers/drag) need explicit fields.
+    StatefulGesture,
+    /// Units (scroll pages vs pixels, wait ms vs condition, key repeat) are explicit only.
+    Units,
+    /// Draw target (overlay vs canvas vs front-mouse) must be named.
+    DrawTarget,
+    /// Verb absent from the target IR (or plugin-only) cannot be approximated.
+    MissingVerb,
+    /// Receipt/effect shapes differ (5-state, ok, errors).
+    Receipt,
+    /// Capture/snapshot freshness or token mismatch.
+    Snapshot,
+    /// Element name/index lookup failed or was ambiguous.
+    ElementTarget,
+    /// Malformed input shape.
+    Validation,
+}
+
+impl MappingClass {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MappingClass::CoordinateSpace => "coordinate_space",
+            MappingClass::StatefulGesture => "stateful_gesture",
+            MappingClass::Units => "units",
+            MappingClass::DrawTarget => "draw_target",
+            MappingClass::MissingVerb => "missing_verb",
+            MappingClass::Receipt => "receipt",
+            MappingClass::Snapshot => "snapshot",
+            MappingClass::ElementTarget => "element_target",
+            MappingClass::Validation => "validation",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MappingError {
     pub reason: String,
     pub command_index: Option<usize>,
+    /// Structured class for non-1:1 mappings; `None` for legacy line-adapter errors.
+    pub class: Option<MappingClass>,
+    /// Offending input field/key, when known.
+    pub field: Option<String>,
 }
 
 impl MappingError {
@@ -17,6 +60,21 @@ impl MappingError {
         Self {
             reason: reason.into(),
             command_index: index,
+            class: None,
+            field: None,
+        }
+    }
+    pub fn structured(
+        class: MappingClass,
+        index: Option<usize>,
+        field: Option<impl Into<String>>,
+        reason: impl Into<String>,
+    ) -> Self {
+        Self {
+            reason: reason.into(),
+            command_index: index,
+            class: Some(class),
+            field: field.map(Into::into),
         }
     }
 }

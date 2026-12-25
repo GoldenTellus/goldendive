@@ -1,9 +1,10 @@
 use gd_protocol::{CommandEffect, Mode};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub type ActionEffect = CommandEffect;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Receipt {
     pub plan_id: String,
     pub step_id: Option<String>,
@@ -64,7 +65,7 @@ impl Receipt {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FrameRef {
     pub seq: Option<u32>,
     pub capture_id: Option<String>,
@@ -75,13 +76,15 @@ pub struct FrameRef {
     pub ts: Option<u64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum CoordSpace {
     Px,
     Norm1000,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Target {
     Point {
         x: f32,
@@ -108,7 +111,7 @@ pub enum Target {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Condition {
     AxContains(String),
     AxAbsent(String),
@@ -116,7 +119,7 @@ pub enum Condition {
     Vision(String),
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Step {
     pub step_id: String,
     pub op: String,
@@ -143,7 +146,7 @@ impl Step {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ActionPlan {
     pub plan_id: String,
     pub cursor: Option<String>,
@@ -155,6 +158,9 @@ pub struct ActionPlan {
     pub steps: Vec<Step>,
     pub until: Option<Condition>,
     pub timeout_ms: Option<u64>,
+    /// Plan-level metadata preserved across adapters (never secrets; bounded by callers).
+    #[serde(default)]
+    pub policy: Value,
 }
 
 impl ActionPlan {
@@ -170,12 +176,25 @@ impl ActionPlan {
             steps,
             until: None,
             timeout_ms: None,
+            policy: Value::Null,
         }
+    }
+    pub fn with_app(mut self, app: impl Into<String>) -> Self {
+        self.app = Some(app.into());
+        self
+    }
+    pub fn with_frame(mut self, frame: FrameRef) -> Self {
+        self.frame = Some(frame);
+        self
+    }
+    pub fn with_policy(mut self, policy: Value) -> Self {
+        self.policy = policy;
+        self
     }
 }
 
 /// `act_together`: 2–5 plans with named cursors.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlanGroup {
     pub plans: Vec<ActionPlan>,
 }

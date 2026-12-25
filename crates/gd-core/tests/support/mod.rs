@@ -95,6 +95,7 @@ impl FrameSource for ProbeExecutor {
             width: 1,
             height: 1,
             hash: "probe".into(),
+            capture_id: None,
         })
     }
     async fn hash(&self, _app: Option<&str>) -> CoreResult<String> {
