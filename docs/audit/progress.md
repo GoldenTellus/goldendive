@@ -64,8 +64,12 @@
 | #60 | `bfc5d09` | `gd-config` Config::from_file（256KiB 上限/UTF-8/校验；doctor 使用） | 251 |
 | #59 | `ca44b80` | `native/macos-helper` 只读 AX 树查询（安全门先读 role/subrole/identifier、fail-closed、永不读 AXValue/secure 子树、truncation 传播；独立隐私复核 PASS） | 251 |
 | #62 | `5c8f8de` | `gd-core` Receipt → protocol CommandResult 映射 | 253 |
+| #64 | `106e7a4` | P0 批准最小网络栈（reqwest rustls/tokio-tungstenite/thiserror/futures-util）+ `gd-model::transport` HTTP SSE/WS + `deny.toml` + CI `cargo audit`/`cargo deny` | 256 |
+| #65 | `bf977e1` | Spike 2 PoC 真机部分运行记录 + PoC 错误显示/深色背景 | 256 |
+| #66 | `ae2c26b` | P0 免费 ad-hoc 本地打包 `scripts/package-local.sh` + AppKit P0 harness + 嵌套 helper bundle | 256 |
+| #67 | `784b06f` | P0 harness 权限请求按钮/麦克风 UsageDescription + TCC 验证记录 + 短期终端启动/后续单二进制 `--helper` 决策 | 256 |
 
-当前 `cargo test --workspace --all-targets`：**253 passed, 0 failed**（2026-12-25 在 `ca44b80` 本地复核；另有 native/macos-helper Swift 78 tests）；CI 配置见 `.github/workflows/ci.yml`（三平台均跑 `cargo test --workspace --all-targets`；macOS 额外 fmt/clippy）。
+当前 `cargo test --workspace --all-targets`：**256 passed, 0 failed**（2026-12-25 本地复核；另有 native/macos-helper Swift 78 tests）；CI 含 macOS-intel/Ubuntu/Windows、Swift helper 与 security-supply-chain job。CI 配置见 `.github/workflows/ci.yml`（三平台均跑 `cargo test --workspace --all-targets`；macOS 额外 fmt/clippy）。
 
 ## 尚未完成（1.0 仍需继续）
 
@@ -84,7 +88,9 @@
 - 依赖审批/许可审计与 `cargo audit`/`cargo deny` CI 门禁（详见 `docs/audit/user-actions.md`）。
 - gd-desktop 的 Tauri 实际窗口/原生插件（NSPanel/level/sharing/ignoresMouse/NSVisualEffectView/CGEventTap）；`apps/desktop` 正式应用。
 - native/macos-helper：Swift JSONL 协议骨架 + 只读 `ax` 树查询已落（安全门先读 role/subrole/identifier、失败 fail-closed、永不读取 AXValue、跳过 secure 子树、caps/truncated 传播；78 Swift tests+smoke；独立隐私复核 PASS）；仍缺抓屏/输入/act/query/hash/mirror、socket/0600/同 UID 校验、签名 bundle/TCC 与 Skypro HID/mirror 迁移（owner 真机门禁）。
-- 真实验收 KPI（95%/P50/P95/反检测 E2E）、打包签名/公证、发布、基准。
+- P0 真机 Spike 1：Karabiner VirtualHID 驱动安装/卸载脚本与 HID bridge 移植（子 agent 进行中）；随后需 owner 用管理员权限安装驱动扩展、完成 T1–T8 注入矩阵。
+- 打包：短期 ad-hoc + 终端启动 P0 验证；后续主 App 单二进制 + `--helper` 模式免费统一 TCC 到主 App（owner 已确认）；发布签名/公证（Developer ID）待决定。
+- 真实验收 KPI（95%/P50/P95/反检测 E2E）、发布、基准。
 - 真实 BYOK/真机/权限类验证清单见 `docs/audit/user-actions.md`。
 
 > 记录规则：未合并的不写入"已完成"；每项以 PR 合并 + CI 绿 + 测试通过为准。
