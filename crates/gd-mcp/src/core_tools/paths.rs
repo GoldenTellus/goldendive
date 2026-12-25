@@ -199,6 +199,9 @@ fn normalize_input(raw: &str, home: &Path) -> Result<Normalized, ToolError> {
     if raw.chars().any(|c| c.is_control()) {
         return Err(invalid("input.path: control characters are not allowed"));
     }
+    if raw.split(['/', '\\']).any(|segment| segment == "..") {
+        return Err(forbidden("'..' path traversal is not allowed"));
+    }
     let path = if raw == "~" {
         home.to_path_buf()
     } else if let Some(rest) = raw.strip_prefix("~/") {
