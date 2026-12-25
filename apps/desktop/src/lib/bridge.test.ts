@@ -14,6 +14,12 @@ import {
   type RelayState,
   type TauriInvoke,
 } from "./bridge";
+import {
+  PANEL_STATE_EVENT,
+  createPanelSnapshot,
+  type PanelId,
+  type PanelSnapshot,
+} from "./panelWindows";
 
 function zeroCounters(overrides: Partial<RelayCounters> = {}): RelayCounters {
   return {
@@ -363,5 +369,140 @@ describe("Tauri bridge command mapping and structured results", () => {
     const result = await injected.getStatus();
     expect(result.source).toBe("tauri");
     expect(result.data.liveProbe).toBe(true);
+  });
+});
+
+describe("Tauri panel window command mapping", () => {
+  it("maps panel commands to allowlisted args and returns snapshots unchanged", async () => {
+    const calls: Array<{ command: string; args?: Record<string, unknown> }> = [];
+    const closed = createPanelSnapshot({ supported: true, platform: "macos" });
+    const hudOpen = createPanelSnapshot({
+      supported: true,
+      platform: "macos",
+      open: { hud: { visible: true } },
+    });
+    const invoke: TauriInvoke = async <T,>(
+      command: string,
+      args?: Record<string, unknown>,
+    ): Promise<T> => {
+      calls.push({ command, args });
+      if (command === "panel_state") return closed as T;
+      if (command === "open_panel") return hudOpen as T;
+      if (command === "close_panel") return closed as T;
+      if (command === "hide_panels") return closed as T;
+      if (command === "set_panel_click_through") return hudOpen as T;
+      throw new Error(`unexpected ${command}`);
+    };
+    const bridge = createTauriBridge(invoke);
+
+    const initial = await bridge.getPanelState();
+    expect(initial.source).toBe("tauri");
+    expect(initial.data.openCount).toBe(0);
+    expect(initial.data.supported).toBe(true);
+
+    const opened = await bridge.openPanel("hud");
+    expect(opened.data.openCount).toBe(1);
+    const closedResult = await bridge.closePanel("draw");
+    expect(closedResult.data.openCount).toBe(0);
+    const hidden = await bridge.hidePanels();
+    expect(hidden.data.visibleCount).toBe(0);
+    const toggled = await bridge.setPanelClickThrough("point", false);
+    expect(toggled.data.panels.find((panel) => panel.kind === "point")).toBeDefined();
+
+    expect(calls).toEqual([
+      { command: "panel_state", args: undefined },
+      { command: "open_panel", args: { kind: "hud" } },
+      { command: "close_panel", args: { kind: "draw" } },
+      { command: "hide_panels", args: undefined },
+      { command: "set_panel_click_through", args: { id: "point", clickThrough: false } },
+    ]);
+  });
+
+  it("returns structured unavailable panel state on IPC rejection instead of mock success", async () => {
+    const bridge = createTauriBridge(async () => {
+      throw new Error("ipc unavailable");
+    });
+    const state = await bridge.getPanelState();
+    expect(state.source).toBe("tauri");
+    expect(state.error).toContain("panel_state failed");
+    expect(state.data.supported).toBe(false);
+    expect(state.data.simulated).toBe(false);
+    expect(state.data.liveProbe).toBe(false);
+    expect(state.data.detail).toContain("panel window commands failed");
+    expect(state.data.detail).toContain("ipc unavailable");
+    expect(state.data.panels.every((panel) => !panel.open)).toBe(true);
+
+    const opened = await bridge.openPanel("hud");
+    expect(opened.error).toContain("open_panel failed");
+    expect(opened.data.openCount).toBe(0);
+    const toggled = await bridge.setPanelClickThrough("draw", true);
+    expect(toggled.error).toContain("set_panel_click_through failed");
+  });
+
+  it("subscribes to panel://state events and unsubscribes through the injected listener", async () => {
+    const listeners: Array<{ event: string; handler: (event: { payload: PanelSnapshot }) => void }> = [];
+    let unlistened = 0;
+    const listen = async <T,>(
+      event: string,
+      handler: (event: { payload: T }) => void,
+    ): Promise<() => void> => {
+      listeners.push({ event, handler: handler as (event: { payload: PanelSnapshot }) => void });
+      return () => {
+        unlistened += 1;
+      };
+    };
+    const bridge = createTauriBridge(async () => {
+      throw new Error("unused");
+    }, listen);
+    const received: PanelSnapshot[] = [];
+    const unsubscribe = await bridge.subscribePanelState((snapshot) => received.push(snapshot));
+    expect(listeners).toHaveLength(1);
+    expect(listeners[0].event).toBe(PANEL_STATE_EVENT);
+    const snapshot = createPanelSnapshot({
+      supported: true,
+      platform: "macos",
+      open: { output: { visible: true } },
+    });
+    listeners[0].handler({ payload: snapshot });
+    expect(received).toHaveLength(1);
+    expect(received[0].visibleCount).toBe(1);
+    unsubscribe();
+    expect(unlistened).toBe(1);
+  });
+
+  it("treats a failing event listen as a no-op unlisten", async () => {
+    const bridge = createTauriBridge(
+      async () => {
+        throw new Error("unused");
+      },
+      async () => {
+        throw new Error("event listen denied");
+      },
+    );
+    const unsubscribe = await bridge.subscribePanelState(() => {});
+    expect(typeof unsubscribe).toBe("function");
+    expect(() => unsubscribe()).not.toThrow();
+  });
+
+  it("mock bridge never claims panel windows were created", async () => {
+    const state = await mockBridge.getPanelState();
+    expect(state.source).toBe("mock");
+    expect(state.data.simulated).toBe(true);
+    expect(state.data.supported).toBe(false);
+    expect(state.data.openCount).toBe(0);
+    for (const action of [
+      () => mockBridge.openPanel("hud" as PanelId),
+      () => mockBridge.closePanel("draw" as PanelId),
+      () => mockBridge.hidePanels(),
+      () => mockBridge.setPanelClickThrough("point" as PanelId, false),
+    ]) {
+      const result = await action();
+      expect(result.source).toBe("mock");
+      expect(result.error).toContain("Web preview");
+      expect(result.data.openCount).toBe(0);
+      expect(result.data.supported).toBe(false);
+    }
+    const unsubscribe = await mockBridge.subscribePanelState(() => {});
+    expect(typeof unsubscribe).toBe("function");
   });
 });

@@ -17,6 +17,7 @@ import {
   clampRingSeconds,
 } from "../../lib/point";
 import { REQUIRED_PERMISSION_ORDER, helperPillTone, relayPillTone } from "../../lib/bridge";
+import { NativePanelsPanel } from "../panels/NativePanelsPanel";
 
 export function PointPanel({ settings, onChange, onNavigate }: SettingsPanelProps) {
   const point = settings.point;
@@ -171,6 +172,10 @@ export function PermissionsSummaryPanel({ backend, onNavigate }: SettingsPanelPr
       </Notice>
     </div>
   );
+}
+
+export function WindowsPanel({ backend, settings }: SettingsPanelProps) {
+  return <NativePanelsPanel backend={backend} settings={settings} compact />;
 }
 
 export function AboutSummaryPanel({ backend, onNavigate }: SettingsPanelProps) {

@@ -10,6 +10,15 @@
     <div id="root">Loading goldendive…</div>
     <script>
       (function () {
+        var match = /[?&#]panel=([a-z]+)/.exec(location.search + (location.hash || ""));
+        var allowed = ["hud", "draw", "point", "taskboard", "output"];
+        if (match && allowed.indexOf(match[1]) !== -1) {
+          document.documentElement.dataset.panel = match[1];
+        }
+      })();
+    </script>
+    <script>
+      (function () {
         function show(msg) {
           var root = document.getElementById("root");
           if (root) root.textContent = "goldendive shell error: " + msg;

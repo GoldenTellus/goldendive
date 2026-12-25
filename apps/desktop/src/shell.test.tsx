@@ -11,6 +11,7 @@ import {
   setPermissionsReviewed,
   type OnboardingState,
 } from "./lib/onboarding";
+import { createPanelSnapshot } from "./lib/panelWindows";
 import { App } from "./App";
 import { HomeScreen } from "./screens/HomeScreen";
 import { TaskBoardScreen } from "./screens/TaskBoardScreen";
@@ -21,6 +22,9 @@ import { PointOverlayScreen } from "./screens/PointOverlayScreen";
 import { AboutScreen } from "./screens/AboutScreen";
 import { SharingPanel } from "./components/home/SharingPanel";
 import { PermissionsPanel } from "./components/permissions/PermissionsPanel";
+import { NativePanelsPanel } from "./components/panels/NativePanelsPanel";
+import { PanelWindowScreen } from "./screens/PanelWindowScreen";
+import { PANEL_IDS } from "./lib/panelWindows";
 
 function mockSnapshot(): BackendSnapshot {
   const mock = createMockBackendData();
@@ -34,9 +38,15 @@ function mockSnapshot(): BackendSnapshot {
     relay: mock.relay,
     permissions: mock.permissions,
     specs: mock.specs,
+    panels: mock.panels,
+    panelError: null,
     refreshingPermissions: false,
     refreshPermissions: async () => {},
     refreshAll: async () => {},
+    openPanel: async () => {},
+    closePanel: async () => {},
+    hidePanels: async () => {},
+    setPanelClickThrough: async () => {},
   };
 }
 
@@ -197,6 +207,7 @@ describe("shell screens render meaningful content (server-rendered smoke)", () =
       "Voice",
       "Shortcuts",
       "Point overlay",
+      "Windows &amp; panels",
       "Model &amp; Service",
       "Permissions",
       "About",
@@ -415,5 +426,109 @@ describe("sharing / model-visible UI state", () => {
       privateWindow: false,
     });
     expect(windowCapture).toContain("draw hidden");
+  });
+});
+
+describe("native panel windows UI", () => {
+  type PanelOpenState = NonNullable<NonNullable<Parameters<typeof createPanelSnapshot>[0]>["open"]>;
+
+  function tauriPanelsSnapshot(open: PanelOpenState = {}) {
+    const base = mockSnapshot();
+    return {
+      ...base,
+      source: "tauri" as const,
+      status: { ...base.status, simulated: false, liveProbe: true },
+      panels: createPanelSnapshot({ supported: true, platform: "macos", open }),
+    };
+  }
+
+  it("disables panel controls in web preview and never claims an OS window", () => {
+    const html = render(
+      <NativePanelsPanel backend={mockSnapshot()} settings={defaultSettings()} />,
+    );
+    expect(html).toContain("Native panel windows");
+    expect(html).toContain("Tauri runtime required");
+    expect(html).toContain("no OS window is created");
+    expect(html).toContain("mock snapshot");
+    expect(html).toContain("Point is off by default");
+    expect(html).toContain("disabled");
+    expect(html).toContain("closed");
+  });
+
+  it("renders implemented vs limited status for real Tauri panel state", () => {
+    const backend = tauriPanelsSnapshot({
+      hud: { visible: true, clickThrough: true },
+      point: { visible: true },
+    });
+    const html = render(<NativePanelsPanel backend={backend} settings={defaultSettings()} />);
+    expect(html).toContain("2 visible · 2 open");
+    expect(html).toContain("visible");
+    expect(html).toContain("Click-through: on");
+    expect(html).toContain("Implemented:");
+    expect(html).toContain("Limited / unsupported:");
+    expect(html).toContain("NSPanel nonactivating");
+    expect(html).toContain("screenSaver");
+    expect(html).toContain("NSVisualEffectView");
+    expect(html).toContain("CGEventTap");
+    expect(html).toContain("content_protected");
+    expect(html).toContain("private (.none)");
+    expect(html).toContain("readOnly");
+    expect(html).toContain("level approximated");
+    expect(html).toContain("Point is off by default. Enable it in Settings");
+  });
+
+  it("allows opening the Point panel only when the off-by-default setting is enabled", () => {
+    const backend = tauriPanelsSnapshot();
+    const disabled = render(<NativePanelsPanel backend={backend} settings={defaultSettings()} />);
+    const enabled = render(
+      <NativePanelsPanel
+        backend={backend}
+        settings={{ ...defaultSettings(), point: { ...defaultSettings().point, enabled: true } }}
+      />,
+    );
+    expect(disabled).toContain("Point is off by default. Enable it in Settings");
+    expect(enabled).not.toContain("Point is off by default. Enable it in Settings");
+  });
+
+  it("renders dedicated minimal routes for every panel id", () => {
+    const expected: Record<(typeof PANEL_IDS)[number], string[]> = {
+      hud: ["HUD command bar", "panel-hud", "?panel=hud", "HUD command bar window", "NSPanel"],
+      draw: ["Draw / overlay", "panel-draw", "?panel=draw", "click-through on", "sharing none"],
+      point: ["Point overlay", "panel-point", "?panel=point", "Point is off by default", "screenSaver"],
+      taskboard: ["Task board", "panel-taskboard", "?panel=taskboard", "Task board window", "WindowKind::Dashboard"],
+      output: ["Output card", "panel-output", "?panel=output", "Output card window", "readOnly"],
+    };
+    for (const panel of PANEL_IDS) {
+      const html = render(<PanelWindowScreen panel={panel} />);
+      expect(html).toContain(`data-testid="panel-window-${panel}"`);
+      for (const needle of expected[panel]) {
+        expect(html, `${panel} should contain ${needle}`).toContain(needle);
+      }
+    }
+  });
+
+  it("renders the panel section on Home and Settings", () => {
+    const home = render(
+      <HomeScreen
+        backend={mockSnapshot()}
+        onboarding={defaultOnboarding()}
+        settings={defaultSettings()}
+        onUpdateSettings={() => {}}
+        onNavigate={noopNavigate}
+        resumeNotice={false}
+      />,
+    );
+    expect(home).toContain("Native panel windows");
+    const settings = render(
+      <SettingsScreen
+        settings={defaultSettings()}
+        onChange={() => {}}
+        onboarding={defaultOnboarding()}
+        backend={tauriPanelsSnapshot({ hud: { visible: true } })}
+        onNavigate={noopNavigate}
+      />,
+    );
+    expect(settings).toContain("Windows &amp; panels");
+    expect(settings).toContain("Hide all panels");
   });
 });

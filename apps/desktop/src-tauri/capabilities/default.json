@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default permissions for the goldendive shell window (no native window/driver plugins yet).",
+  "description": "Default permissions for the goldendive main shell window (core defaults include event listen/unlisten for panel state sync; no native window/driver plugins).",
   "windows": [
     "main"
   ],

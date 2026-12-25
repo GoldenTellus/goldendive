@@ -64,7 +64,8 @@ export function OutputCardPanel({ settings, onChange }: { settings: DesktopSetti
       testId="output-card"
     >
       <DemoBanner>
-        Local output-card timer demo; no result card window is created in this shell.
+        Local output-card timer demo; the Output card panel window (when opened) is a minimal Tauri WebView window with no
+        live result stream yet.
       </DemoBanner>
       <div
         className="gd-output-preview"

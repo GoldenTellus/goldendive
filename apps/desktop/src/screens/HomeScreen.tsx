@@ -7,6 +7,7 @@ import { HudPanel } from "../components/home/HudPanel";
 import { ConfirmCard } from "../components/home/ConfirmCard";
 import { EscMatrixPanel } from "../components/home/EscMatrixPanel";
 import { SharingPanel } from "../components/home/SharingPanel";
+import { NativePanelsPanel } from "../components/panels/NativePanelsPanel";
 
 export interface HomeScreenProps {
   backend: BackendSnapshot;
@@ -25,6 +26,7 @@ export function HomeScreen({ backend, onboarding, settings, onUpdateSettings, on
         <StatusSummary backend={backend} onboarding={onboarding} resumeNotice={resumeNotice} onNavigate={onNavigate} />
       </div>
       <HudPanel />
+      <NativePanelsPanel backend={backend} settings={settings} />
       <ConfirmCard defaultSeconds={settings.confirmSeconds} defaultManualOnly={settings.confirmManualOnly} />
       <EscMatrixPanel />
       <SharingPanel

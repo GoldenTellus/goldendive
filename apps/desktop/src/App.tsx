@@ -14,8 +14,16 @@ import { SettingsScreen } from "./screens/SettingsScreen";
 import { OnboardingScreen } from "./screens/OnboardingScreen";
 import { PointOverlayScreen } from "./screens/PointOverlayScreen";
 import { AboutScreen } from "./screens/AboutScreen";
+import { PanelWindowScreen } from "./screens/PanelWindowScreen";
+import { currentPanelRoute } from "./lib/panelWindows";
 
 export function App() {
+  const panel = useMemo(() => currentPanelRoute(), []);
+  if (panel) return <PanelWindowScreen panel={panel} />;
+  return <Shell />;
+}
+
+function Shell() {
   const storage = useMemo(() => getBrowserStorage() ?? createMemoryStorage(), []);
   const initialOnboarding = useMemo(() => loadOnboarding(storage), [storage]);
   const [onboarding, setOnboarding] = useState<OnboardingState>(initialOnboarding.state);
