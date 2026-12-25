@@ -2,11 +2,18 @@ import AppKit
 import AVFoundation
 import CoreGraphics
 import Foundation
+import GoldendiveNativeCore
+
+// `Goldendive --helper` serves the JSONL helper protocol from this same
+// executable, before AppKit initializes any application state or window.
+if CommandLine.arguments.dropFirst().contains("--helper") {
+    runHelperEntry()
+}
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow!
-    private let status = NSTextField(labelWithString: "P0 local harness: ad-hoc signed app + helper")
-    private let detail = NSTextField(wrappingLabelWithString: "Click Check helper to spawn the nested GoldendiveNative helper and verify the JSONL health reply.")
+    private let status = NSTextField(labelWithString: "P0 local harness: ad-hoc signed app with embedded --helper mode")
+    private let detail = NSTextField(wrappingLabelWithString: "Click Check helper to spawn this executable with --helper and verify the JSONL health reply.")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let rect = NSRect(x: 200, y: 200, width: 560, height: 220)
@@ -42,19 +49,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func checkHelper() {
         status.stringValue = "Checking helper..."
-        let helperPath = Bundle.main.bundlePath
-            + "/Contents/Helpers/GoldendiveNative.app/Contents/MacOS/GoldendiveNative"
+        let helperPath = Self.currentExecutablePath()
         guard FileManager.default.isExecutableFile(atPath: helperPath) else {
-            status.stringValue = "FAIL: helper not found at \(helperPath)"
+            status.stringValue = "FAIL: helper executable not found at \(helperPath)"
             return
         }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result = Self.runHealth(helperPath: helperPath)
+            let result = Self.runHealth(executablePath: helperPath)
             DispatchQueue.main.async {
                 self?.status.stringValue = result.0
                 self?.detail.stringValue = result.1
             }
         }
+    }
+
+    private static func currentExecutablePath() -> String {
+        if let path = Bundle.main.executablePath, !path.isEmpty {
+            return path
+        }
+        let arg0 = ProcessInfo.processInfo.arguments.first ?? ""
+        if arg0.contains("/") {
+            return URL(fileURLWithPath: arg0).standardizedFileURL.path
+        }
+        return arg0
     }
 
     private static func readLine(from handle: FileHandle) -> String? {
@@ -71,9 +88,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private static func runHealth(helperPath: String) -> (String, String) {
+    private static func runHealth(executablePath: String) -> (String, String) {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: helperPath)
+        process.executableURL = URL(fileURLWithPath: executablePath)
+        process.arguments = ["--helper"]
         let stdin = Pipe()
         let stdout = Pipe()
         process.standardInput = stdin
