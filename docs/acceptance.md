@@ -73,7 +73,7 @@
 - 覆盖层隐身：默认 sharingType=.none、设置开关默认关、`.readOnly` 仅开启时、Private 永不含绘制层。
 
 ### 2.5 语音 / 实时（E-01..E-07；SD-09..17/35/41；OS-29/30/31/42；X-21）
-- STT 单测/集成：本地 SenseVoice/Qwen3-ASR/Whisper、云端 adapter fakes、Apple/Doubao/X-ASR/Parakeet 兼容、VAD/onset、early auto/on/off、部分转写、最终转写、120s 截断、停词/clean。
+- STT 单测/集成：本地 SenseVoice/Qwen3-ASR/Whisper、云端 adapter fakes、Apple/Doubao/X-ASR/Parakeet 兼容、VAD/onset、early auto/on/off、部分转写、最终转写、120s 截断、停词/clean。已实现 OpenAI-compatible 云端 HTTP adapter `gd-stt::OpenAiCompatibleStt`（multipart WAV 上传、HTTPS/loopback 校验、Bearer key 脱敏、超时/响应大小/120s 时长上限、env key 解析；测试 `crates/gd-stt/tests/openai_stt.rs`、`openai_stt_config.rs`，本地 `port 0` fake server 无外网）；本地模型与真实 key 冒烟（X-27）待后续。
 - 语音输入：连续实时为主、PTT 可选条件（仅非实时/非 Skydive；实时模式退役/不同时占键；模式×按键矩阵）、快捷键冲突/录制、Esc 取消、语音键状态；`/agent/audio?ptt=1`（PCM16 16k、start/steer/stop/not_for_me、5s 预缓冲、SILENCE_MS=500、10min/3 次重连、自动增益）。
 - TTS：本机 AVSpeech/OpenAI `gpt-4o-mini-tts`/live voice_out/`say` 事件/本机 SFSpeech 回退/系统 TTS 兜底；朗读反馈/音色目录 `/agent/voice`、`/agent/voice/preview`、Settings›Voice›Voices；`speech_fallback`/`audio_end_id`；barge-in/回声过滤。
 - 本地语音模型管理：`/voice/models/*` 安装/取消/删除/加载、URL/文件夹添加、SHA、runtime 下载、`/voice/stream?fallback`。

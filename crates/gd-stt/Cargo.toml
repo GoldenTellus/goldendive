@@ -8,4 +8,5 @@ rust-version.workspace = true
 
 [dependencies]
 gd-macos-client = { path = "../gd-macos-client" }
+reqwest = { workspace = true, features = ["blocking"] }
 serde_json.workspace = true
