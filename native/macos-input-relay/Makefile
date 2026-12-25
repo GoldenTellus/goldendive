@@ -38,9 +38,10 @@ ACTIVE_RUNTIME_SRCS := src/gd_bridge_client.c src/gd_dry_sink.c \
                        src/gd_active_taps_order.c src/gd_active_run.c \
                        src/gd_control.c src/gd_status.c \
                        src/gd_worker_common.c src/gd_worker_parse.c \
-                       src/gd_worker_spec.c src/gd_worker_control.c \
-                       src/gd_worker_status.c src/gd_worker_sim.c \
-                       src/gd_worker_live.c src/gd_worker_main.c
+                       src/gd_worker_spec.c src/gd_worker_policy.c \
+                       src/gd_worker_control.c src/gd_worker_status.c \
+                       src/gd_worker_sim.c src/gd_worker_live.c \
+                       src/gd_worker_main.c
 WORKER_SRCS := $(CORE_SRCS) $(ACTIVE_CORE_SRCS) $(ACTIVE_RUNTIME_SRCS) \
                src/gd_sender_identity.c src/gd_vhid_client.c src/gd_vhid_paths.c \
                src/gd_event_tap.c src/gd_event_tap_own.c
@@ -116,8 +117,8 @@ $(BUILD)/test_f42_lease: tests/test_f42_lease.c $(CORE_SRCS) $(HEADERS) | $(BUIL
 $(BUILD)/test_offline_cases: tests/test_offline_cases.c $(CORE_SRCS) $(HEADERS) | $(BUILD)
 	$(CC) $(CFLAGS) tests/test_offline_cases.c $(CORE_SRCS) -framework CoreGraphics -o $@
 
-$(BUILD)/test_active_policy: tests/test_active_policy.c $(CORE_SRCS) $(ACTIVE_CORE_SRCS) src/gd_control.c $(HEADERS) | $(BUILD)
-	$(CC) $(CFLAGS) tests/test_active_policy.c $(CORE_SRCS) $(ACTIVE_CORE_SRCS) src/gd_control.c -framework CoreGraphics -o $@
+$(BUILD)/test_active_policy: tests/test_active_policy.c $(CORE_SRCS) $(ACTIVE_CORE_SRCS) src/gd_control.c src/gd_worker_policy.c $(HEADERS) | $(BUILD)
+	$(CC) $(CFLAGS) tests/test_active_policy.c $(CORE_SRCS) $(ACTIVE_CORE_SRCS) src/gd_control.c src/gd_worker_policy.c -framework CoreGraphics -o $@
 
 $(BUILD)/test_active_engine: tests/test_active_engine.c $(CORE_SRCS) $(ACTIVE_CORE_SRCS) $(HEADERS) | $(BUILD)
 	$(CC) $(CFLAGS) tests/test_active_engine.c $(CORE_SRCS) $(ACTIVE_CORE_SRCS) -framework CoreGraphics -o $@

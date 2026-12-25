@@ -79,8 +79,10 @@ int gd_worker_status(const gd_worker_opts *o) {
                rt.ax_trusted);
         printf("bridge: kind=%s ready=%d detail=%s\n", snap.bridge_kind,
                snap.bridge_ready, snap.bridge_detail);
-        printf("safety: enabled=%d fail_closed=%d\n", engine.safety.enabled,
-               engine.safety.fail_closed);
+        printf("safety: enabled=%d fail_closed=%d require_confirmation=%d "
+               "high_risk=%d\n", engine.safety.enabled,
+               engine.safety.fail_closed,
+               engine.safety.require_confirmation, o->high_risk);
         printf("control: %s\n", control_path);
     }
     gd_bridge_client_close(&bridge);

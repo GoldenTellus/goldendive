@@ -4,10 +4,12 @@
 // Before a synthetic event is relayed, the active engine asks this policy for
 // a verdict. The policy is intentionally narrow: it refuses relay while a
 // password/secure field is focused, secure event input is active, the screen
-// is locked, or a high-risk/unconfirmed action is reported. It never reads
-// AXValue or any text; runtime callers only supply focused-element metadata
-// (role/subrole) plus OS secure-input/session flags. Missing query support is
-// fail-closed unless the owner explicitly disables the gate.
+// is locked, or a high-risk/unconfirmed action is reported. High-risk fails
+// closed unless the action carries an explicit one-shot confirmation; other
+// denials always take precedence. It never reads AXValue or any text; runtime
+// callers only supply focused-element metadata (role/subrole) plus OS
+// secure-input/session flags. Missing query support is fail-closed unless the
+// owner explicitly disables the gate.
 // Copyright (c) 2026 goldendive contributors.
 
 #ifndef GD_SAFETY_POLICY_H
@@ -32,8 +34,8 @@ typedef struct {
     int focused_is_password;
     int focused_is_secure_field;
     int screen_locked;
-    int high_risk;
-    int action_confirmed;
+    int high_risk;        // fail closed unless action_confirmed is set
+    int action_confirmed; // one-shot confirmation for this relay candidate
 } gd_safety_input;
 
 typedef struct {

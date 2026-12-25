@@ -47,6 +47,11 @@ typedef struct {
     uint64_t audit_dropped;
     char audit_path[512];
     char control_socket[256];
+
+    int safety_require_confirmation;
+    int safety_high_risk;
+    int safety_confirmation_pending;
+    uint64_t safety_confirmation_remaining_ms;
     char detail[160];
 } gd_status_snapshot;
 

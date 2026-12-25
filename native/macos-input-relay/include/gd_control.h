@@ -5,8 +5,12 @@
 // GOLDENDIVE_INPUT_RELAY_SOCK override, long-TMPDIR fallback), same-UID peer
 // check via getpeereid, bounded request/response, tiny newline JSON protocol.
 // Commands: status (read-only counters/state), disarm (force-lock + reset),
-// resume (release force-lock + reset), reset (reset-all), quit. No command
-// returns text, key characters or token material.
+// resume (release force-lock + reset), reset (reset-all), quit,
+// high-risk on|off (mark whitelisted relay candidates high-risk),
+// require-confirmation on|off (require confirmation for every relay
+// candidate), and confirm (one-shot 3s confirmation for the next relay
+// candidate; cleared by disarm/reset). No command returns text, key
+// characters or token material.
 // Copyright (c) 2026 goldendive contributors.
 
 #ifndef GD_CONTROL_H
@@ -23,6 +27,9 @@ typedef struct {
     int (*resume)(void *user);
     int (*reset)(void *user);
     int (*quit)(void *user);
+    int (*set_high_risk)(void *user, int on);
+    int (*set_require_confirmation)(void *user, int on);
+    int (*confirm)(void *user);
     void *user;
 } gd_control_ops;
 

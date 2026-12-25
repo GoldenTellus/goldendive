@@ -63,9 +63,13 @@ file headers; wire ABI comes from `native/vhid-bridge/include/goldendive_vhid_pr
 - **Active SafetyGate hook** (`gd_safety_policy`): small fail-closed policy
   interface refusing relay while a password/secure field is focused, secure
   event input is on, the screen is locked, or high-risk/unconfirmed state is
-  reported. Runtime reads focused-element role/subrole metadata only (never
-  `kAXValueAttribute`/text); missing AX metadata is treated as unavailable and
-  denies relay. Explicit `--no-safety` is an owner test opt-out only.
+  reported. High-risk relay fails closed: unconfirmed high-risk candidates are
+  denied (`deny_high_risk`); a one-shot confirmation permits the single
+  candidate it was issued for. Runtime reads focused-element role/subrole
+  metadata only (never `kAXValueAttribute`/text); missing AX metadata is treated
+  as unavailable and denies relay (confirmation never makes unavailable input
+  allow). Live OS queries never fabricate confirmation. Explicit `--no-safety`
+  is an owner test opt-out only.
 - **Force-lock state machine** (`gd_force_lock`): hooks for physical takeover,
   offline/watchdog, SafetyGate and owner control; relay stays blocked until a
   reset acknowledgement, with explicit release or transient timeout.
@@ -79,9 +83,12 @@ file headers; wire ABI comes from `native/vhid-bridge/include/goldendive_vhid_pr
   PID/window; VHID registry IDs come from IOKit and real hardware IDs are
   learned from physical events (bounded, two-observation replacement).
 - **Control/counters/audit**: owner-only control socket (0600, same-UID peer,
-  single instance, bounded line JSON `status|disarm|resume|reset|quit`),
-  status/counter JSON, and bounded 0600 JSONL audit (metadata/field numbers
-  only — no key characters, Unicode text, passwords or tokens).
+  single instance, bounded line JSON `status|disarm|resume|reset|quit|
+  high-risk on|off|require-confirmation on|off|confirm`), status/counter JSON
+  (including live SafetyGate policy/confirmation state), and bounded 0600 JSONL
+  audit (metadata/field numbers only — no key characters, Unicode text,
+  passwords or tokens). Live `--run` fails closed if the audit log cannot be
+  opened/validated.
 - **degraded.visibility**: structured reasons/counts for visibility fallbacks
   (`postToPid.*`, `skylight.*`, `slps`, `systemDefined`, `ime`,
   `backend_offline`, `tap.not_listening`).
@@ -218,15 +225,46 @@ identity, dispatched before AppKit initializes).
 - **SafetyGate hook**: policy interface evaluated before every relay. Runtime
   queries `IsSecureEventInputEnabled`, session lock/console state and AX focused
   element role/subrole metadata only (never AXValue/text). Unavailable metadata
-  fails closed. `--no-safety` disables the policy only for explicit owner
-  diagnostics.
+  fails closed. Live OS SafetyGate input is always unconfirmed
+  (`action_confirmed=0`); only an explicit control-plane `confirm` overlays
+  confirmation onto the next whitelisted relay candidate. Password, secure
+  field, secure event input, screen lock and unavailable-gate denials always
+  precede and cannot be overridden by high-risk/confirm. `--no-safety`
+  disables the policy only for explicit owner diagnostics.
+- **High-risk confirmation control plane**: `--require-confirmation` (default
+  off) makes every whitelisted relay candidate require confirmation and deny
+  with `deny_unconfirmed` until confirmed; `--high-risk` (default off) marks
+  every whitelisted relay candidate high-risk and denies with
+  `deny_high_risk` until confirmed. Both can be toggled live via control
+  commands `require-confirmation on|off` and `high-risk on|off` (alias
+  `set-risk on|off`). `confirm` arms a one-shot confirmation with a 3000ms TTL:
+  the next whitelisted relay candidate checked by SafetyGate receives
+  `action_confirmed=1` and consumes the confirmation; an unused confirmation
+  expires without allowing anything. `disarm` and `reset` (and `quit`) clear
+  any pending confirmation; `disarm` also force-locks relay. High-risk/confirm
+  only affect whitelisted relay candidates; physical/non-whitelisted
+  passthrough and other non-relay decisions are unchanged. Missing/unavailable
+  gate input always denies `deny_gate_unavailable` and never consumes or
+  fabricates confirmation.
+  - Status JSON exposes `engine.safety.require_confirmation`,
+    `engine.safety.high_risk`, `engine.safety.confirmation_pending`,
+    `engine.safety.confirmation_remaining_ms` and `last`.
+  - Simulation semantics: `--simulate-safety` defaults `available=1,confirmed=1`
+    for backwards compatibility; pass `confirmed=0` with `--require-confirmation`
+    to simulate a deny. `--high-risk` in dry-run defaults to unconfirmed unless
+    the safety spec explicitly contains `confirmed=`.
 - **Control/counters/audit**: default control socket
   `$TMPDIR/goldendive-input-relay-<uid>.sock` (override
   `GOLDENDIVE_INPUT_RELAY_SOCK` or `--control-socket`), mode 0600, same-UID
   peer check, single instance, bounded newline JSON commands
-  `status|disarm|resume|reset|quit`. Audit JSONL defaults in live mode to
+  `status|disarm|resume|reset|quit|high-risk on|off|require-confirmation on|off|confirm`.
+  Audit JSONL defaults in live mode to
   `$TMPDIR/goldendive-input-relay-<uid>.jsonl` (0600, bounded 1MiB, no key
   characters/token/text/password). `--audit PATH --audit-max-bytes N` overrides.
+  Live `--run` fails closed (`audit_open_failed`) when the audit file cannot be
+  opened/validated as 0600 owner-only (unless explicit `--no-audit`).
+  `--no-taps` runs the live control/audit loop without creating event taps for
+  diagnostics/tests only; it never arms input.
 
 ### Commands
 
@@ -263,7 +301,20 @@ identifier/Team ID/flags) and adds it to the whitelist for self-relay/T1.
 Other flags: `--foreground-pid`, `--front-most-window`, `--cursor-x/y`,
 `--converge-sync`/`--async-cursor`, `--no-warp`, `--warp-threshold`,
 `--generation`, `--audit-max-bytes`, `--allow-simulate-inject`,
-`--require-confirmation`, `--no-safety`, `--no-audit`, `--no-control`.
+`--require-confirmation`, `--high-risk`, `--no-taps`, `--no-safety`,
+`--no-audit`, `--no-control`.
+
+Live control socket commands (one JSON line per request, replies are one line):
+
+```sh
+# status/disarm/resume/reset/quit plus:
+{"cmd":"high-risk on"}             # deny whitelisted relay until confirm
+{"cmd":"high-risk off"}
+{"cmd":"set-risk on"}              # alias for high-risk on
+{"cmd":"require-confirmation on"}  # require confirmation for every relay
+{"cmd":"require-confirmation off"}
+{"cmd":"confirm"}                  # one-shot, 3s TTL, cleared by disarm/reset
+```
 
 Inside the single-binary app, pass the same options after `--relay-worker`:
 
@@ -305,17 +356,64 @@ The worker is linked into the single-binary app as a static library:
    this executable with `--relay-worker --status --json`; live relay remains
    default-off (nothing auto-arms consuming taps at app launch).
 
+### Harness live-relay UI opt-in, confirmation and disarm hooks
+
+The P0 AppKit harness now exposes an explicit live-relay opt-in while keeping
+default-off behavior:
+
+- **Enable live relay (anti-detect)** checkbox (default off, no auto-arm at
+  launch). Turning it on first checks TCC preflight (Input Monitoring,
+  Accessibility, Screen Recording, Post Events) and probes the VHID bridge via
+  `--relay-worker --status --json`; missing permissions or an unready bridge
+  refuses to start with an alert. It then requires an explicit NSAlert
+  confirmation explaining that whitelisted goldendive synthetic events may be
+  relayed via VHID while physical input stays passthrough, the TCC/bridge
+  requirements, and that lock/permission loss disarms and stops the worker.
+- Starting spawns the app's own executable via `Process` with
+  `--relay-worker --run --json --whitelist-self --audit
+  ~/Library/Logs/Goldendive/relay-audit.jsonl --control-socket
+  $TMPDIR/goldendive-input-relay-<uid>.sock` (plus `--high-risk` when the
+  high-risk checkbox is checked). The log directory is created/validated 0700
+  and the audit file 0600; the socket is per-user under `$TMPDIR` (or
+  `~/Library/Application Support/Goldendive/relay-<uid>.sock` fallback when the
+  TMPDIR path is too long for `sockaddr_un`), never a fixed `/tmp` path.
+- Live status shows running/stopped/blocked, worker PID, control-socket status
+  summary (mode/detail/bridge/taps/force-lock/safety/counters/permissions) and
+  errors from unexpected worker exit or status queries. Stop unchecks the box,
+  sends `disarm` then `quit` to the control socket, waits briefly, then
+  terminates/SIGKILLs if needed. `applicationWillTerminate` performs a bounded
+  synchronous disarm/quit/terminate shutdown.
+- **Require confirmation for high-risk relay** checkbox sends live control
+  `high-risk on|off` while running (and passes `--high-risk` at start).
+  **Confirm next relay** sends `confirm` (one-shot, 3s TTL). The control
+  socket also supports `require-confirmation on|off`.
+- **Lock/sleep/TCC revocation hooks**: the harness observes distributed
+  `com.apple.screenIsLocked`/`com.apple.screenIsUnlocked`, workspace
+  `sessionDidResignActive`, `screensDidSleep`, `willSleep`, and runs a 1s
+  periodic check while running/starting (`CGSessionCopyCurrentDictionary`
+  lock/console state plus all four TCC preflights). On lock/session resign/
+  sleep or loss of any required permission it immediately sends `disarm`,
+  stops the worker, updates the UI to `STOPPED (BLOCKED)`, and requires explicit
+  re-opt-in. Unlock/wake never auto-resumes; the UI reminds that live relay
+  remains off. Worker-side SafetyGate also denies locked-screen/secure-input
+  relay and suspends taps when prerequisites disappear; the harness additionally
+  owns stop + re-opt-in.
+- Shared path/control helpers live in `GoldendiveNativeCore`
+  (`RelayPaths.swift`, `RelayControl.swift`) and are covered by
+  `swift test --package-path native/macos-helper` (`RelaySupportTests`). The
+  harness itself is compiled/smoke-tested by `scripts/package-local.sh`;
+  interactive lock/sleep/TCC UI behavior still requires owner live verification.
+
 Still to wire for a shipped live relay UI:
 
-1. Opt-in controls/confirmation and app-owned bridge transport ownership
-   (`gd_bridge_sink` heartbeats/off-hot-path emission); keep the worker's
-   `gd_bridge_client` path or replace it with the app transport.
-2. App-provided SafetyGate high-risk/confirmed inputs, lock-screen and
-   TCC-revocation disarm hooks (`gd_active_force_lock`/tap suspend), and
-   per-user log-directory/audit policy.
-3. Owner T1–T8 live checks under the app's TCC identity and UI opt-in before
+1. App-owned bridge transport ownership (`gd_bridge_sink` heartbeats/off-hot-path
+   emission) and formal Tauri UI integration (current opt-in is the P0 AppKit
+   harness); keep the worker's `gd_bridge_client` path or replace it with the
+   app transport.
+2. Owner T1–T8 live checks under the app's TCC identity and UI opt-in before
    changing the default-off live relay policy; the probe and worker never
-   modify TCC, drivers, daemons or settings.
+   modify TCC, drivers, daemons or settings. Verify lock/screen-sleep/TCC
+   revocation and per-user log permissions on the target machine.
 
 ## Permissions / owner run steps (ZCode context)
 
@@ -327,7 +425,9 @@ Still to wire for a shipped live relay UI:
 | `vhid.*` | installed Karabiner v9 + `GoldendiveHIDBridge` (root) + `/Library/Preferences/com.goldendive.app.plist` (see `scripts/README-vhid.md`) |
 | `skylight.*`, `slps.record` | live WindowServer session + private symbols; best-effort via dlsym |
 | `worker --status` / `--dry-run` / `--simulate` (mock) | none beyond readable manifest/token for status; never creates consuming taps or OS input |
-| `worker --run` (active 5-tap) | Screen Recording (`CGPreflightScreenCaptureAccess`) + Accessibility (`CGPreflightPostEventAccess`) + Input Monitoring (`CGPreflightListenEventAccess`) + VHID bridge ready + AX metadata access for the SafetyGate (`AXIsProcessTrusted`/focused role metadata); if unavailable, taps are not armed / relay fails closed |
+| `worker --run` (active 5-tap) | Screen Recording (`CGPreflightScreenCaptureAccess`) + Accessibility (`CGPreflightPostEventAccess`) + Input Monitoring (`CGPreflightListenEventAccess`) + VHID bridge ready + AX metadata access for the SafetyGate (`AXIsProcessTrusted`/focused role metadata); if unavailable, taps are not armed / relay fails closed. Harness Start additionally requires Post Events preflight and bridge ready, and stops on lock/Loss of any of the four TCC permissions. |
+| `worker --run --no-taps` | control/audit-loop diagnostics only; never creates taps; still requires bridge/audit; used by live/mock control tests |
+| `harness live-relay UI` | TCC permissions are reported for the harness app's bundle identity (`Goldendive.app`); ad-hoc rebuild may require re-granting. Start alert + preflight check runs before spawning; stop/lock hooks send disarm/quit. |
 | `worker --run --once --simulate --allow-simulate-inject` | explicit test-only guard; only with a mock bridge socket/manifest (never a real app/foreground credentials) |
 
 Recommended owner/ZCode sequence:
@@ -384,12 +484,14 @@ learning, same-window detection, force-lock, control/counters/audit and
 SafetyGate policy hook are now implemented in this module and covered by
 pure/mocked tests. Remaining gaps:
 
-- **Partially wired into the app**: the single-binary app now embeds the worker
-  as `Goldendive --relay-worker ...` (in-process, before AppKit) and exposes a
-  read-only harness status check; live relay is still default-off, and the app
-  still needs UI opt-in, bridge transport ownership, SafetyGate
-  high-risk/confirmed inputs, lock-screen/TCC-revocation disarm hooks, and
-  per-user log-directory policy.
+- **Partially wired into the app**: the single-binary app embeds the worker as
+  `Goldendive --relay-worker ...` (in-process, before AppKit) and the P0 AppKit
+  harness now has default-off live-relay opt-in, NSAlert confirmation, high-risk
+  confirmation control (`high-risk`/`require-confirmation`/`confirm`), lock/
+  session-sleep/TCC-loss disarm+stop hooks with explicit re-opt-in, and
+  per-user 0700 log/0600 audit paths. Remaining: app-owned bridge transport
+  ownership, formal Tauri UI, and owner live T1–T8/lock/TCC verification under
+  the app identity; live relay remains default-off.
 - **Not ported**: mirror chrome drag handling; full 200Hz physical hot-path
   benchmark (E/P core split, pointer-check median/p95, sleep assertion); TCC
   dual-protection; license/installer flows; pinned-URL Karabiner install and
@@ -410,13 +512,18 @@ pure/mocked tests. Remaining gaps:
 ## Documentation updates needed (not edited here)
 
 - `docs/audit/phase0.md` / `docs/audit/progress.md` / `docs/audit/user-actions.md`:
-  record the active 5-tap worker, mock/dry-run test results and remaining live
-  owner validation (not edited here per path ownership).
-- `docs/acceptance.md` §2.3/§2.9: map SKY-01/02/03/05/06/07/09/23/26 to the new
-  engine/worker tests and note owner-manual live T1–T8/P5/P6.
+  record item 3 harness live-relay UI opt-in, high-risk/confirm control
+  semantics, lock/TCC disarm hooks, per-user log/audit permissions, test
+  results, and remaining owner live verification (do not edit per path
+  ownership).
+- `docs/acceptance.md` §2.3/§2.9: map SKY-01/02/03/05/06/07/09/23/26 and
+  anti-detect E2E/security rows to the new engine/worker/harness tests and note
+  owner-manual live T1–T8/P5/P6 plus lock-screen/TCC-revocation UI drill.
 - `docs/scope.md` C-08: reference `native/macos-input-relay` as the active-relay
-  home (5-tap engine, SafetyGate policy hook, control/audit) and sender
-  whitelist identity source.
+  home (5-tap engine, SafetyGate policy hook, control/audit, high-risk/confirm
+  control plane) and the harness opt-in/disarm policy.
+- `docs/feature-inventory.md` SKY-23: update status/evidence for harness
+  opt-in, high-risk confirmation, lock/TCC hooks (default-off preserved).
 - `NOTICE.md` / provenance ledger: add native module provenance entry if desired
   (headers already carry `Source`/MIT references).
 

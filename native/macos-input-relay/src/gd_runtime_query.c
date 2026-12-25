@@ -215,7 +215,9 @@ int gd_runtime_query_os_safety(gd_active_runtime *rt, gd_safety_input *out) {
     if (!out) return -1;
     memset(out, 0, sizeof(*out));
     out->available = 1;
-    out->action_confirmed = 1;
+    // Live OS queries never fabricate confirmation; the worker control plane
+    // overlays a one-shot confirmed state when the owner explicitly confirms.
+    out->action_confirmed = 0;
     out->secure_event_input = IsSecureEventInputEnabled() ? 1 : 0;
     CFDictionaryRef sess = CGSessionCopyCurrentDictionary();
     if (sess) {
