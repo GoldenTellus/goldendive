@@ -184,8 +184,9 @@ describe("mock bridge never claims live success", () => {
     expect(status.data.relay.liveProbe).toBe(false);
     expect(status.data.session.simulated).toBe(true);
     expect(status.data.session.state).toBe("inactive");
-    expect(status.data.backendWiring).toContain("not implemented");
+    expect(status.data.backendWiring).toContain("unavailable");
     expect(status.data.backendWiring).toContain("Web preview mock");
+    expect(status.data.backendWiring).not.toContain("not wired");
     expect(status.data.commands).toEqual([...TAURI_COMMANDS]);
 
     const version = await mockBridge.getVersion();
@@ -330,7 +331,9 @@ describe("Tauri bridge command mapping and structured results", () => {
     expect(status.data.relay.code).toBe("ipc_error");
     expect(status.data.relay.simulated).toBe(false);
     expect(status.data.relay.liveProbe).toBe(false);
-    expect(status.data.session.simulated).toBe(true);
+    expect(status.data.session.simulated).toBe(false);
+    expect(status.data.session.state).toBe("blocked");
+    expect(status.data.session.detail).toContain("backend_status command failed");
     expect(status.data.commands).toEqual([...TAURI_COMMANDS]);
 
     const helper = await bridge.getHelperHealth();

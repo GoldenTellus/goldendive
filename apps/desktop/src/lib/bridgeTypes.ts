@@ -7,6 +7,15 @@ import {
   WindowKind,
 } from "./panels";
 import type { PanelId, PanelSnapshot } from "./panelWindows";
+import type {
+  PendingApproval,
+  SessionHistory,
+  SessionRunStatus,
+  SessionStateEvent,
+  SessionTask,
+  StopTaskResult,
+  SubmitTaskInput,
+} from "./session";
 
 export type BridgeSource = "tauri" | "mock";
 
@@ -14,6 +23,10 @@ export interface BridgeData<T> {
   data: T;
   source: BridgeSource;
   error?: string;
+  /** Structured session/command error code when Tauri rejects with SessionError. */
+  errorCode?: string;
+  /** Structured session/command HTTP-like status (e.g. 503 helper/planner unavailable). */
+  errorStatus?: number;
 }
 
 export interface SessionStatus {
@@ -259,10 +272,17 @@ export const TAURI_COMMANDS = [
   "close_panel",
   "hide_panels",
   "set_panel_click_through",
+  "session_status",
+  "submit_task",
+  "approve_task",
+  "stop_task",
+  "task_status",
+  "task_history",
+  "list_pending_approval",
 ] as const;
 
 export const MOCK_DETAIL =
-  "Web preview mock: Tauri backend is unavailable and gd-mcp/helper wiring is not implemented in this shell. No live state is reported.";
+  "Web preview mock: the Tauri backend, helper socket and in-process session service are unavailable in the browser preview. No live state is reported.";
 
 export type TauriInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 
@@ -289,4 +309,12 @@ export interface DesktopBridge {
   hidePanels(): Promise<BridgeData<PanelSnapshot>>;
   setPanelClickThrough(kind: PanelId, clickThrough: boolean): Promise<BridgeData<PanelSnapshot>>;
   subscribePanelState(handler: (snapshot: PanelSnapshot) => void): Promise<() => void>;
+  getSessionStatus(): Promise<BridgeData<SessionRunStatus>>;
+  submitTask(input: SubmitTaskInput): Promise<BridgeData<SessionTask | null>>;
+  approveTask(approvalId: string, approved: boolean): Promise<BridgeData<SessionTask | null>>;
+  stopTask(taskId?: string): Promise<BridgeData<StopTaskResult | null>>;
+  getTaskStatus(taskId?: string): Promise<BridgeData<SessionTask | null>>;
+  getTaskHistory(): Promise<BridgeData<SessionHistory>>;
+  listPendingApproval(): Promise<BridgeData<PendingApproval | null>>;
+  subscribeSessionState(handler: (event: SessionStateEvent) => void): Promise<() => void>;
 }

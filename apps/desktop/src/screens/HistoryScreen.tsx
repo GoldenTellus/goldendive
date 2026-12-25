@@ -13,6 +13,9 @@ import {
   type HistoryEntry,
 } from "../lib/history";
 import { seedDemoHistory } from "../lib/demoData";
+import type { SessionPanelState } from "../lib/session";
+import { useSession } from "../hooks/useSession";
+import { HistoryLive } from "../components/history/HistoryLive";
 
 const GROUP_TITLES = [
   ["today", "Today"],
@@ -25,7 +28,14 @@ function formatTime(ms: number): string {
   return date.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-export function HistoryScreen() {
+export function HistoryScreen({ session: override }: { session?: SessionPanelState } = {}) {
+  const live = useSession();
+  const session = override ?? live;
+  if (session.source === "tauri") return <HistoryLive session={session} />;
+  return <HistoryDemo />;
+}
+
+function HistoryDemo() {
   const [nowMs] = useState(() => Date.now());
   const [entries] = useState<HistoryEntry[]>(() => seedDemoHistory(nowMs));
   const [query, setQuery] = useState("");
@@ -88,7 +98,8 @@ export function HistoryScreen() {
           testId="history-screen"
         >
           <DemoBanner>
-            In-memory demo history; no TaskStore/history DB is wired, and no record is written to disk in this shell.
+            Web preview demo history (approved-only); real session history appears when Tauri session data is present. No
+            persisted TaskStore/history DB is wired.
           </DemoBanner>
           <div className="gd-toolbar-row" style={{ marginTop: 12 }}>
             <div style={{ flex: "1 1 280px", maxWidth: 440 }}>

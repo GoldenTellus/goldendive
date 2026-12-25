@@ -59,7 +59,15 @@ function probeSnapshot(helper: HelperHealth, relay: RelayState): BackendSnapshot
       ...base.status,
       simulated: false,
       liveProbe: true,
-      backendWiring: "Read-only live probes: helper health and relay worker status over Unix sockets.",
+      backendWiring:
+        "Real helper/relay Unix-socket probes plus an in-process session service (gd-mcp ControlPlane /agent/task; dry-run default).",
+      session: {
+        state: helper.available ? "ready" : "blocked",
+        simulated: false,
+        detail: helper.available
+          ? "Session service ready: helper socket available; submit_task uses dry-run by default."
+          : "Session service wired but the helper socket is unavailable; submit_task returns a structured 503.",
+      },
       helper,
       relay,
     },
@@ -252,8 +260,11 @@ describe("shell screens render meaningful content (server-rendered smoke)", () =
     expect(about).toContain("failClosed=true");
     expect(about).toContain("bridge vhid ready=true");
     expect(about).toContain("taps complete=true");
-    // Only the still-unwired session payload remains marked stub/mock.
-    expect(about.match(/stub \/ mock/g)?.length).toBe(1);
+    // Session/helper/relay are all real probes here; no stub/mock pill remains.
+    expect(about.match(/stub \/ mock/g)?.length ?? 0).toBe(0);
+    expect(about).toContain("session_status");
+    expect(about).toContain("submit_task");
+    expect(about).toContain("ready");
 
     const home = render(
       <HomeScreen
@@ -300,7 +311,9 @@ describe("shell screens render meaningful content (server-rendered smoke)", () =
     expect(about).toContain("live probe");
     expect(about).not.toContain("helper health ok");
     expect(about).not.toContain("Relay safety / bridge / taps");
-    expect(about.match(/stub \/ mock/g)?.length).toBe(1);
+    expect(about.match(/stub \/ mock/g)?.length ?? 0).toBe(0);
+    expect(about).toContain("blocked");
+    expect(about).toContain("503");
 
     const home = render(
       <HomeScreen
