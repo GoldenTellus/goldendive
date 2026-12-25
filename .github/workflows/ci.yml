@@ -46,6 +46,20 @@ jobs:
       - name: Swift release build
         run: swift build -c release --package-path native/macos-helper
 
+  native-vhid-bridge:
+    name: native VHID bridge + installer scripts
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell syntax
+        run: bash -n scripts/install_vhid.sh scripts/uninstall_vhid.sh scripts/build_vhid.sh scripts/vhid_status.sh scripts/lib/*.sh
+      - name: Installer static + CLI safety tests
+        run: python3 scripts/tests/test_vhid.py
+      - name: Compile arm64 bridge (cross-compile)
+        run: make -C native/vhid-bridge BIN="$RUNNER_TEMP/GoldendiveHIDBridge"
+      - name: Bridge protocol smoke
+        run: python3 scripts/tests/test_vhid_bridge.py
+
   security-supply-chain:
     name: security (cargo audit + deny)
     runs-on: ubuntu-latest
