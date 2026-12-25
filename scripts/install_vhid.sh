@@ -213,10 +213,8 @@ fi
 echo "=== [2/4] DriverKit system extension activation ==="
 if [[ "$SKIP_ACTIVATE" -eq 0 ]]; then
   echo "Requesting DriverKit system extension activation..."
-  if [[ -n "$CONSOLE_UID" ]]; then
-    launchctl asuser "$CONSOLE_UID" "$VHID_KARABINER_MGR" activate 2>/dev/null || "$VHID_KARABINER_MGR" activate || true
-  else
-    "$VHID_KARABINER_MGR" activate || true
+  if ! activate_karabiner_bounded "$CONSOLE_UID" 20; then
+    echo "Warning: driver extension activation was not confirmed; enable it in System Settings (or reboot if macOS requests it)." >&2
   fi
 else
   echo "--skip-activate specified; activation will be triggered from goldendive GUI session."

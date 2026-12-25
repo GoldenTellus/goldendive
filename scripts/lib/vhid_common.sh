@@ -131,3 +131,37 @@ find_bridge_binary() {
   done
   return 1
 }
+
+# Request DriverKit extension activation without hanging forever when macOS
+# reports the extension is waiting for user approval or a reboot.
+activate_karabiner_bounded() {
+  local console_uid="${1:-}" timeout_s="${2:-20}"
+  local mgr="$VHID_KARABINER_MGR"
+  local modes=(direct)
+  [[ -n "$console_uid" ]] && modes=(asuser direct)
+  local mode pid waited rc
+  for mode in "${modes[@]}"; do
+    if [[ "$mode" == "asuser" ]]; then
+      launchctl asuser "$console_uid" "$mgr" activate 2>/dev/null &
+    else
+      "$mgr" activate 2>/dev/null &
+    fi
+    pid=$!
+    waited=0
+    while kill -0 "$pid" 2>/dev/null && [[ "$waited" -lt "$timeout_s" ]]; do
+      sleep 1
+      waited=$((waited + 1))
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+      echo "Warning: DriverKit extension activation still waiting for approval/reboot after ${timeout_s}s; continuing." >&2
+      kill "$pid" 2>/dev/null || true
+      pkill -f -- "$mgr activate" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      return 124
+    fi
+    wait "$pid" 2>/dev/null
+    rc=$?
+    if [[ "$rc" -eq 0 ]]; then return 0; fi
+  done
+  return 1
+}

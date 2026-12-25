@@ -134,6 +134,15 @@ if is_truthy "$UUID_KARABINER_PKG_INSTALLED"; then
   if [[ "$cleanup_failed" -ne 0 ]]; then
     exit 1
   fi
+  # Remove empty vendor directories left behind by the vendor uninstaller, but
+  # never recursively delete anything (preserves any standalone Karabiner data).
+  for d in "/Library/Application Support/org.pqrs/tmp/rootonly" \
+           "/Library/Application Support/org.pqrs/tmp" \
+           "/Library/Application Support/org.pqrs"; do
+    if [[ -d "$d" && ! -L "$d" ]]; then
+      rmdir "$d" 2>/dev/null || true
+    fi
+  done
   echo "Removed Karabiner-DriverKit-VirtualHIDDevice installed by goldendive."
 else
   echo "Karabiner-DriverKit-VirtualHIDDevice was not installed by goldendive; leaving existing installation and receipt intact."

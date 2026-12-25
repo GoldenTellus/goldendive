@@ -176,6 +176,11 @@ def test_cli_safety():
               f"{sh} must not strip interior spaces from endpoint paths")
     check("SDInstallBridgeLabel" in status.read_text() and "launchctl print" in status.read_text(),
           "vhid_status must detect UUID-named bridge via launchd label")
+    common_text = COMMON.read_text()
+    check("activate_karabiner_bounded" in install_text and "activate_karabiner_bounded" in common_text,
+          "installer must bound extension activation so reboot-needed state cannot hang")
+    check("rmdir" in (SCRIPTS / "uninstall_vhid.sh").read_text(),
+          "uninstaller must clean empty org.pqrs residual directories")
     for needle in ("TOKEN_FILE", "od -An -N32 -tx1 /dev/urandom", "chmod 600"):
         check(needle in install_text, f"installer missing bridge auth token step: {needle}")
     check("--auth-token-file" in launchd_text, "bridge plist missing --auth-token-file")
