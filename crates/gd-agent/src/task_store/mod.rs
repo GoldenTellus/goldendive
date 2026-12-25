@@ -21,6 +21,8 @@ use std::time::Duration;
 use rusqlite::Connection;
 use thiserror::Error;
 
+pub use notes::HistoryRecord;
+
 /// Errors from opening or using a [`TaskStore`].
 #[derive(Debug, Error)]
 pub enum TaskStoreError {

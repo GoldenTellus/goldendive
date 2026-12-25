@@ -34,7 +34,7 @@ pub use session::{
     SessionOutcome, SessionState, StopReason,
 };
 pub use session_types::{PlanRequest, Planner};
-pub use task_store::{Task, TaskStatus, TaskStore, TaskStoreError};
+pub use task_store::{HistoryRecord, Task, TaskStatus, TaskStore, TaskStoreError};
 pub use thread::{
     LoopControl, Message, Projection, Role, RunControl, SteerInbox, Thread, DEFAULT_CONTEXT_TOKENS,
     DEFAULT_EMPTY_NUDGES, DEFAULT_IMAGE_TOKENS,

@@ -21,7 +21,7 @@ pub use commands::{
 };
 pub use error::SessionError;
 pub use runtime::DesktopTaskRuntime;
-pub use service::SessionService;
+pub use service::{open_default_task_store, SessionService};
 pub use stream::{
     map_engine_event, SessionEventSink, SessionStepEvent, TaskEventSink, TauriSessionEventSink,
     SESSION_STEP_EVENT,
