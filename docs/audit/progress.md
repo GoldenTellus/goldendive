@@ -84,14 +84,19 @@
 | #81 | `7d2eeaa` | `native/macos-input-relay` active 5-tap relay worker（VHID sink、cursor 收敛/看门狗/force-lock/dev-id/SafetyGate 接口/0600 audit/control socket/dry-run CLI） | 349 |
 | #82 | `ec66b17` | 审计文档：post-reboot VHID 激活、live T1/T2/T3/T5 矩阵、VHID 注入与 T1–T8 探针结果 | 349 |
 | #83 | `d830b6e` | 单二进制 App 内嵌 active relay worker（`Goldendive --relay-worker` + `--whitelist-self` + harness Check relay worker）；package-local 内嵌/签名/smoke；VHID test host-independent 修复 | 349 |
+| #84 | `78f015f` | 审计文档 + `gd-macos-client` fake PlistBuddy 测试 Linux ETXTBSY 修复 | 349 |
+| #85 | `5738c6c` | live relay UI opt-in（NSAlert 确认/TCC+bridge 预检/停止）、高风险确认控制面（high-risk/confirm 3s TTL）、锁屏/睡眠/TCC 撤销自动 disarm | 349 |
+| #86 | `702f707` | `native/macos-helper` AF_UNIX socket 服务端（0600/0700/同 UID/flock 单实例/严格 stale+symlink 校验/信号清理）+ Rust UnixTransport 测试 | 349 |
+| #87 | `61a40b2` | 正式 `apps/desktop` 壳（Tauri 2 + React 19 + TS + Vite + Glisse）：HUD/任务板/历史/设置/7 步 Onboarding/Point/About + 99 Vitest/Rust 测试 | 349 |
+| #88 | `72ed60d` | `gd-core` 多步 Engine 执行、`act_together`、持久化 Desk/Live queue、OpenSkydive DSL→IR 适配与 5 态回执（92 gd-core tests） | 398 |
 
-当前 `cargo test --workspace --all-targets`：**349 passed, 0 failed**（2026-12-25 本地复核；另有 native/macos-helper Swift **118 tests**、`native/macos-input-relay` C/CLI/mock-bridge/active worker 测试、VHID `scripts/tests/test_vhid.py` 与 `test_vhid_bridge.py` 本地通过）；CI 含 macOS-intel/Ubuntu/Windows、Swift helper + package-local smoke、native-vhid-bridge、native-input-relay 与 security-supply-chain job。CI 配置见 `.github/workflows/ci.yml`（三平台均跑 `cargo test --workspace --all-targets`；macOS 额外 fmt/clippy）。
+当前 `cargo test --workspace --all-targets`：**398 passed, 0 failed**（2026-12-25 本地复核；另有 native/macos-helper Swift **135 tests**、`apps/desktop` Vitest **99 tests**、`native/macos-input-relay` C/CLI/mock-bridge/active worker 测试、VHID `scripts/tests/test_vhid.py` 与 `test_vhid_bridge.py` 本地通过）；CI 含 macOS-intel/Ubuntu/Windows、Swift helper + package-local smoke、native-vhid-bridge、native-input-relay 与 security-supply-chain job。CI 配置见 `.github/workflows/ci.yml`（三平台均跑 `cargo test --workspace --all-targets`；macOS 额外 fmt/clippy）。
 
 ## 尚未完成（1.0 仍需继续）
 
 - SafetyGate 已合入 110 例 StarDive 对等 fixture 并通过独立复核；残余：上游 exotic 引号/heredoc/glob、部分 Windows 启动/prose 边界、完整 NFKC/`_RISKY_WORDS` 词形、fixture 生成脚本未入库。
 - LineParser 已按 StarDive@4ac750f3 80 例 fixture 对拍，但仍非全部上游正则/边界（见 PR #40 偏差记录）；ActionResult 已移植并与 rust-anything 试点并行保留。
-- gd-core Engine 的完整 steps 执行（当前分派 op + until 条件），persistent desk/live queue；OpenSkydive step DSL → IR 适配器。
+- gd-core Engine：多步执行/typed targets/坐标转换/capture 新鲜度/until+wait/retry/timeout/cancel/drive consent/SafetyGate/secret/egress/事件、PlanGroup `act_together`、持久化 Desk/Live queue、OpenSkydive DSL→IR/5 态回执与结构错误已落（#88，92 gd-core tests）；残余：不在 dispatch 中 race per-step timeout、stale capture fail-closed 不自动刷新、部分 OpenSkydive 高级步骤显式拒绝、真实 Keychain/OS AX 查询与 queue 跨进程 HostProbe 回收待接。
 - 协议四端契约测试（Rust core/协议 crate/macOS 原生客户端/未来 Windows/Linux client）与 schema Draft202012 校验待补。
 - gd-model：真实 BYOK HTTP/SSE provider 客户端已落（OpenAI-compatible/Qwen DashScope/Anthropic/Gemini 流式+非流式；egress/HTTPS/secret/超时/取消/重试/SSE 有界；82 tests）；残余：实时 WebSocket 协议（Qwen Direct/Seed/Gemini Live/OpenAI Realtime）、多模态内容、thinking/reasoning 全映射、fallback chain/relay、真实 key 冒烟（X-27）待 owner；gd-vision 真实视觉 provider 待实现。
 - gd-agent 真实模型 planner 接入（当前 Session loop 走 LineParser/IR/FakeProvider 契约）、thread/projection/merge/closing 完整流程。
@@ -102,8 +107,8 @@
 - CLI 全量对等（A-06/SD-22）：当前 status/doctor/traces/help/version；serve/mcp/run/stop/queue/logs/models/update 仍待实现。
 - rust-anything ≥3 crate gate/CI contract（当前仅 action-result 试点）。
 - 依赖审批/许可审计与 `cargo audit`/`cargo deny` CI 门禁（详见 `docs/audit/user-actions.md`）。
-- gd-desktop 的 Tauri 实际窗口/原生插件（NSPanel/level/sharing/ignoresMouse/NSVisualEffectView/CGEventTap）；`apps/desktop` 正式应用。
-- native/macos-helper：C-01 ops 已全部实现（`ping/health/reset/shutdown/ax/query/element/act/pid/windows/window/quit/click/drag/scroll/type/typetarget/key/frame/hash/screenshot/fullscreen/region/displays/display_frame/mirror_status`；118 Swift tests+smoke；secure 字段拒绝/权限 fail-closed/capture 路径校验）；残余：`frame.stream` unsupported、`route:"skylight"` unsupported（背景走 public CGEventPostToPid）、AXSheet focus guard、helper socket transport/locking 未落，真正 socket 服务与打包统一由主 App `--helper` 承接。
+- gd-desktop / `apps/desktop`：正式 Tauri 2 + React 19 + TS + Vite + Glisse 壳已落（#87：HUD/任务板/历史/设置/7 步 Onboarding/Point/About + 99 tests；只读 TCC/Karabiner 预检、panel specs、stub 状态显式 simulated）；残余：原生 NSPanel/overlay/多屏/CGEventTap/NSVisualEffectView、gd-mcp/helper socket 后端接线、真实 session/确认/任务/历史/语音/热键/STT-TTS、i18n/light theme/图标/签名。
+- native/macos-helper：C-01 ops 全部实现 + AF_UNIX socket 服务端（`--socket/--serve-socket`，0600/0700、同 UID `getpeereid`、flock 单实例、严格 stale/symlink 校验、信号清理、默认 `~/.local/state/goldendive/native.sock`；`Goldendive --helper --socket` 透传；135 Swift tests+smoke；Rust UnixTransport 往返测试）；残余：`frame.stream` unsupported、`route:"skylight"` unsupported、AXSheet focus guard、共享 token 无独立 HMAC、大 capture 回复受 Rust 1MiB 行上限、无自动重连。
 - P0 真机 Spike 1：P1–P4/P6 真机完成（见 #78 记录）；**2026-12-25 17:12 重启后验证通过**：扩展 `[activated enabled]`，`driver_activated=1 driver_connected=1 kbd_ready=1 pointing_ready=1`，bridge/helper TCC `accessibility:true screenRecording:true`；live matrix（`--execute --spawn-target --activate-target --allow-global --allow-skylight`）：T1 HID/Session/Annotated 可见、T2 前台/后台 PostToPid 键鼠可见、T3 SkyLight 键鼠/scroll 可见、T5 SystemDefined HID/Session/Annotated/PostToPid 可见、SLPS `degraded.slps`；VHID 注入实测：keyboard/tap 三处可见 `f41=0,f87=vhid_kbd_dev_id,f45=1`，pointing 三处可见（Annotated 观察 f51/f91/f92=125，需核对 shape 分类器对鼠标字段解释）。`native/macos-input-relay` probe（#75）+ active worker（#81）已合入；残余：active worker 已内嵌为 `Goldendive --relay-worker`（#83），但 live relay 仍默认关闭/无 app UI opt-in、未接高风险确认与锁屏/TCC 撤销 hook；`/Applications/Goldendive.app` 重建后已重新授权四项 TCC 并验证 helper `true/true` 与 relay worker `bridge_ready=true listen/post/screen/ax=1`；worker live control `status/disarm/resume/reset/quit` 实测通过；P5 物理基线仍未完成：12s 采集到的 1727 个事件来自 `UURemoteServer`（f41=714,f87=0），均为 non-whitelisted passthrough（验证了非白名单远端合成不被接管），不是本地物理 HID 基线；需本地物理键鼠/媒体键/200Hz 采样与 T8 独立 Karabiner 保留场景。
 - 打包：单二进制主 App + `--helper` 模式已落（#74）；P4 已验证重授权后四项 TCC 仅 Goldendive 一行、LaunchServices 启动 helper true/true；发布签名/公证（Developer ID）待决定。
 - 真实验收 KPI（95%/P50/P95/反检测 E2E）、发布、基准。
