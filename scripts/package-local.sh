@@ -5,7 +5,8 @@
 # The main app executable embeds GoldendiveNativeCore plus the input-relay
 # worker static library. Normal launch shows the AppKit P0 harness;
 # `Goldendive --helper` serves the helper JSONL protocol in a child process of
-# the same executable; `Goldendive --relay-worker ...` runs the active 5-tap
+# the same executable (`--helper --socket [PATH]` serves it over AF_UNIX);
+# `Goldendive --relay-worker ...` runs the active 5-tap
 # relay worker CLI in-process before AppKit initializes (same bundle/TCC id).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -89,6 +90,14 @@ printf '%s\n' "$HEALTH_REPLY"
 grep -Eq '"ok":true' <<<"$HEALTH_REPLY" || { echo "embedded --helper failed: reply missing ok:true" >&2; exit 1; }
 grep -Eq '"accessibility":(true|false)' <<<"$HEALTH_REPLY" || { echo "embedded --helper failed: reply missing accessibility boolean" >&2; exit 1; }
 grep -Eq '"screenRecording":(true|false)' <<<"$HEALTH_REPLY" || { echo "embedded --helper failed: reply missing screenRecording boolean" >&2; exit 1; }
+
+if command -v python3 >/dev/null 2>&1; then
+  echo "==> Smoke testing embedded helper socket mode (--helper --socket)"
+  python3 "$ROOT/native/macos-helper/scripts/smoke.py" --socket-only --helper "$APP_BIN" \
+    || { echo "embedded --helper --socket smoke failed" >&2; exit 1; }
+else
+  echo "==> Skipping embedded helper socket smoke (python3 not found)"
+fi
 
 echo "==> Smoke testing relay worker mode (offline help/status/dry-run)"
 WORKER_HELP="$("$APP_BIN" --relay-worker --help 2>/dev/null)"
