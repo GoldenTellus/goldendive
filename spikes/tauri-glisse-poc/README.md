@@ -7,7 +7,10 @@
 - [x] 前端依赖安装（106 包）
 - [x] `npm run build` 通过（Vite 6.4.6 / TypeScript 通过；产物 412.95 kB JS）
 - [x] `npx tauri build --debug --no-bundle` 通过（Tauri 2.13.1，debug 二进制 `src-tauri/target/debug/app`）
-- [x] 进程启动冒烟（app 启动并运行；自动窗口/截图验证待补）
+- [x] 进程启动冒烟（app 启动并运行）
+- [x] debug `.app` 构建 + WindowServer 800×600 窗口创建
+- [ ] 画面渲染/交互验证：本机自动化截屏对 WKWebView 返回空白（Safari 同页面同样现象），待 owner 在真实桌面人工确认
+- [ ] 原生插件（NSPanel/level/sharing/ignoresMouse/NSVisualEffectView/CGEventTap）与页面（overlay/hud/island/settings）仍待补
 - [ ] 透明窗口 / 非激活 NSPanel / screenSaver overlay / 点击穿透 / 多 Space 多屏
 - [ ] `data-glisse-backdrop` 本地资源/CSP/CORS/canvas 读像素
 - [ ] `<dialog>` top-layer 焦点/Esc 行为

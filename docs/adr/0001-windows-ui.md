@@ -62,7 +62,17 @@
 
 ## Spike 2 PoC（Tauri + Glisse on WKWebView）
 
-目录 `spikes/tauri-glisse-poc/`（Tauri 2、React 19、TS、Vite、Glisse 1.0.2）：
+目录 `spikes/tauri-glisse-poc/`（Tauri 2、React 19、TS、Vite、Glisse 1.0.2）。
+
+### 当前实际状态（2026-12-25 真机运行记录）
+
+- 已构建 `src-tauri/target/debug/bundle/macos/goldendive-poc.app`（`npx tauri build --debug --bundles app`）并启动；WindowServer 创建了 800×600 的 `goldendive PoC` 窗口。
+- 当前 PoC 代码仅含最小 Glisse 组件页面（`Glass` + `SegmentedControl` + `Switch` + `Button`，见 `src/main.tsx`）；尚无前文设想的 `overlay.html`/`hud.html`/`settings.html`、Canvas ink、`data-glisse-backdrop`、`<dialog>` 或 `scripts/probe-window.sh`。
+- 本机自动化截屏（Computer Use / `screencapture`）对 Tauri WKWebView 内容返回空白白屏，Safari 打开同一本地页面也呈同样现象，因此**无法用当前自动化环境确认 WKWebView 内 Glisse 是否实际渲染或交互**；已为 PoC 页面加上可见错误提示与深色渐变背景（便于后续人工确认），但透明窗/NSPanel/overlay/sharingType/性能等尚未实现和验证。
+- 结论：Spike 2 **仍未完成**；需要 owner 在真实桌面手动运行该 `.app` 验证页面渲染与交互，并补做 `native/macos-panel` 原生插件（NSPanel/level/sharing/ignoresMouse/NSVisualEffectView/CGEventTap）实验后才能给出 Go/No-Go。
+
+### 计划中的 PoC 完整内容（待补）
+
 - 窗口：`overlay`（全屏透明/screenSaver/非激活/穿透/可切 hit 矩形）、`hud`（600×136 floating）、`island`、`settings`、`permission-helper`。
 - 页面：`overlay.html`（Canvas ink 30fps + Glisse backdrop 卡 + `<dialog>` + pill）、`hud.html`、`settings.html`。
 - 关键验证点与判据：
