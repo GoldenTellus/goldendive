@@ -469,7 +469,6 @@ fn control_plane_error_methods_and_unsupported_routes() {
     for (method, path) in [
         ("GET", "/agent"),
         ("GET", "/agent/task/unknown"),
-        ("GET", "/channel/attach"),
         ("POST", "/point/move"),
         ("POST", "/voice/stream?fallback=1"),
         ("GET", "/browsers"),
@@ -482,6 +481,12 @@ fn control_plane_error_methods_and_unsupported_routes() {
     }
     let (_, body) = send(&plane, "POST", "/voice/stream?fallback=1", None);
     assert_eq!(body["error"]["route"], "/voice/stream");
+
+    // GET /channel/attach without an SSE Accept header asks for event-stream;
+    // the channel routes themselves are covered by tests/channel_http.rs.
+    let (status, body) = send(&plane, "GET", "/channel/attach", None);
+    assert_eq!(status, 406);
+    assert_eq!(body["error"]["code"], "sse_required");
 
     // /shutdown requires a wired server flag; without one it reports 503 honestly.
     let (status, body) = send(&plane, "POST", "/shutdown", None);

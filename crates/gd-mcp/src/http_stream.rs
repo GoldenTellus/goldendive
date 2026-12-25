@@ -22,24 +22,27 @@ pub(crate) fn stream_sse(
     let mut chunks = ChunkedWriter::new(writer);
     let interval = response.keep_alive.max(Duration::from_millis(1));
     let tick = interval.min(Duration::from_millis(50));
-    let session_id = response.subscription.session_id().to_string();
+    let session_id = response.source.session_id().map(str::to_string);
     let mut last_keep_alive = Instant::now();
     loop {
         if shutdown.is_some_and(|stop| stop.load(Ordering::Relaxed)) {
             break;
         }
-        match response.subscription.recv_timeout(tick) {
+        match response.source.recv_timeout(tick) {
             StreamRecv::Event(event) => {
-                let Ok(frame) = event.encode() else {
-                    continue;
-                };
-                chunks.write_chunk(frame.as_bytes())?;
-                last_keep_alive = Instant::now();
+                if let Ok(frame) = event.encode() {
+                    chunks.write_chunk(frame.as_bytes())?;
+                    last_keep_alive = Instant::now();
+                }
             }
             StreamRecv::Timeout => {}
             StreamRecv::Closed => break,
         }
-        if sessions.validate(&session_id).is_err() {
+        let alive = match &session_id {
+            Some(id) => sessions.validate(id).is_ok(),
+            None => response.source.is_alive(),
+        };
+        if !alive {
             break;
         }
         if last_keep_alive.elapsed() >= interval {

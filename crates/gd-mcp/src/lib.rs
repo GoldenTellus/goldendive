@@ -1,11 +1,14 @@
 //! Unified MCP tool catalog (16 tools), transports and handlers (scope A-04/A-05).
 #![forbid(unsafe_code)]
 
+pub mod channel;
 pub mod client_tokens;
 pub mod clock;
 pub mod control_plane;
 pub mod endpoint;
+mod endpoint_auth;
 mod endpoint_mcp;
+pub mod endpoint_stream;
 pub mod handler;
 mod handler_scope;
 mod handler_tools;
@@ -36,6 +39,14 @@ pub mod tools;
 pub mod transport;
 pub mod validate;
 
+pub use channel::{
+    AttachRequest, BackendCall, BackendError, CallRequest, CallResult, ChannelBackend,
+    ChannelConfig, ChannelError, ChannelEventKind, ChannelHub, ChannelState, ChannelStatus,
+    ChannelSubscription, ChannelTool, ChannelType, DelegateDecider, DelegateError, DelegateOutcome,
+    DelegateRun, DelegateState, DelegateVerdict, FollowupUnit, PendingCall, ResidentFollowup,
+    ShiftEdit, StdioBackendConfig, StdioJsonlBackend, CHANNEL_ATTACH_PATH, CHANNEL_CALL_PATH,
+    CHANNEL_PROTOCOL, CHANNEL_TOOLS_PATH, DEFAULT_IDLE_TIMEOUT, DEFAULT_STDIO_TIMEOUT,
+};
 pub use client_tokens::{
     app_not_allowed_result, app_scope_for_tool, authenticate_request, client_identity,
     client_label, extract_bearer, hash_secret, http_error_json, is_high_risk_app, normalize_apps,

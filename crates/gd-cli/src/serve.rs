@@ -150,6 +150,9 @@ impl ServeInfo {
                 "shutdown": "/shutdown",
                 "providers": "/providers",
                 "guides": "/guides",
+                "channel_attach": "/channel/attach",
+                "channel_tools": "/channel/tools",
+                "channel_call": "/channel/call",
             },
         })
     }
@@ -183,7 +186,7 @@ impl ServeInfo {
                 self.config_path, self.config_loaded, self.provider_count
             ),
             format!("helper: {helper}"),
-            "routes: POST/GET/DELETE /mcp, GET /health, GET /status, /agent/task[/approve|/stop], POST /shutdown, /providers, /guides".into(),
+            "routes: POST/GET/DELETE /mcp, GET /health, GET /status, /agent/task[/approve|/stop], POST /shutdown, /providers, /guides, /channel/attach[|tools|call]".into(),
         ]
         .join("\n")
     }

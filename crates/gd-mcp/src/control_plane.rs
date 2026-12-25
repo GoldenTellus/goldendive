@@ -9,6 +9,9 @@ use gd_config::Config;
 use gd_discovery::{ActionCatalog, CATALOG_VERSION};
 use serde_json::{json, Map, Value};
 
+use crate::channel::{
+    handle_channel_request, ChannelHub, CHANNEL_ATTACH_PATH, CHANNEL_CALL_PATH, CHANNEL_TOOLS_PATH,
+};
 use crate::http::{content_type_ok, empty, json_response, HttpResponse, MAX_HTTP_BODY_BYTES};
 
 pub const AGENT_TASK_PATH: &str = "/agent/task";
@@ -427,6 +430,7 @@ pub struct ControlPlane {
     providers: Vec<Value>,
     guides: Vec<Value>,
     shutdown: Option<Arc<AtomicBool>>,
+    channel: ChannelHub,
 }
 
 impl Default for ControlPlane {
@@ -438,6 +442,7 @@ impl Default for ControlPlane {
             providers: Vec::new(),
             guides: Vec::new(),
             shutdown: None,
+            channel: ChannelHub::default(),
         }
     }
 }
@@ -467,6 +472,16 @@ impl ControlPlane {
     pub fn with_guides(mut self, guides: Vec<Value>) -> Self {
         self.guides = guides;
         self
+    }
+
+    /// Wire a channel hub (backend/clock) for `/channel/*`.
+    pub fn with_channel_hub(mut self, channel: ChannelHub) -> Self {
+        self.channel = channel;
+        self
+    }
+
+    pub fn channel_hub(&self) -> &ChannelHub {
+        &self.channel
     }
 
     /// Wire `POST /shutdown` to the server's graceful-shutdown flag.
@@ -923,7 +938,14 @@ pub fn handle_control_request(
     headers: &[(String, String)],
     body: &[u8],
 ) -> HttpResponse {
+    let raw_path = path;
     let path = normalized_path(path);
+    if matches!(
+        path,
+        CHANNEL_ATTACH_PATH | CHANNEL_TOOLS_PATH | CHANNEL_CALL_PATH
+    ) {
+        return handle_channel_request(plane.channel_hub(), method, raw_path, headers, body);
+    }
     match path {
         AGENT_TASK_PATH => handle_agent_task(plane, method, headers, body),
         AGENT_TASK_APPROVE_PATH => handle_agent_approve(plane, method, headers, body),
