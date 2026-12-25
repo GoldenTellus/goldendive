@@ -88,6 +88,8 @@ pub fn run() {
             voice::commands::voice_cancel,
             voice::commands::voice_ptt,
             voice::commands::voice_speak,
+            voice::commands::voice_take_turns,
+            voice::commands::voice_dispatch_turns,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

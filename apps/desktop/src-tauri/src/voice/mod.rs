@@ -11,6 +11,7 @@
 pub mod bridge_view;
 pub mod commands;
 pub mod config;
+pub mod dispatch;
 pub mod engine;
 pub mod error;
 pub mod factory;
@@ -20,12 +21,16 @@ pub mod types;
 pub mod view;
 
 pub use commands::{
-    voice_cancel, voice_poll, voice_ptt, voice_speak, voice_start, voice_status, voice_stop,
-    VOICE_EVENT,
+    voice_cancel, voice_dispatch_turns, voice_poll, voice_ptt, voice_speak, voice_start,
+    voice_status, voice_stop, voice_take_turns, VOICE_EVENT,
+};
+pub use dispatch::{
+    dispatch_turns, VoiceDispatchRequest, VoiceDispatchTurnView, VoiceDispatchView,
 };
 pub use engine::VoiceEngine;
 pub use error::VoiceError;
 pub use service::{EngineFactory, HelperProbe, SecretSource, VoiceService};
 pub use types::{
     VoiceEventView, VoiceOutcomeView, VoiceStartRequest, VoiceStatusView, VoiceTurnView,
+    MAX_DISPATCH_TURNS, MAX_PENDING_TURNS, MAX_TAKEN_TURNS, MAX_TURN_CHARS,
 };

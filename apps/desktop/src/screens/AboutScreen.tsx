@@ -50,6 +50,8 @@ const COMMAND_NOTES: Record<(typeof TAURI_COMMANDS)[number], string> = {
   voice_cancel: "cancel capture/utterance/TTS/playback immediately (idempotent); does not stop a session task",
   voice_ptt: "push-to-talk press/release; idle/stopped is a no-op with empty events",
   voice_speak: "speak bounded text via helper AVSpeech TTS; 409 voice_not_started when no session exists, 400 empty/too-long text",
+  voice_take_turns: "drain bounded, redacted finalized voice turns for display (retains a bounded archive for dispatch-by-id); never logs transcript text",
+  voice_dispatch_turns: "submit finalized voice turns through SessionService::submit_task (dry-run default, background explicit, drive rejected 400 drive_not_supported; 409 no_pending_turns, 409 run_in_progress, 503 planner_unavailable surfaced per turn)",
 };
 
 export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProps) {

@@ -27,7 +27,7 @@ use crate::voice::factory::{
 use crate::voice::runner_view::map_runner_event;
 use crate::voice::types::{
     VoiceEventView, VoiceOutcomeView, VoiceStartRequest, VoiceStatusView, VoiceTurnView,
-    MAX_PENDING_TURNS,
+    MAX_PENDING_TURNS, MAX_TAKEN_TURNS, MAX_TURN_CHARS,
 };
 use crate::voice::view::{bound_events, state_name, voice_turn_view};
 
@@ -41,10 +41,21 @@ pub type HelperProbe = Arc<dyn Fn() -> HelperHealth + Send + Sync>;
 /// Dynamic secret source for redacting errors/events (helper token + provider keys).
 pub type SecretSource = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
 
+/// Bounded, redacted pending turn with the original character count so
+/// dispatch can reject overlong transcripts before they are truncated.
+#[derive(Debug, Clone)]
+pub(crate) struct QueuedTurn {
+    pub(crate) view: VoiceTurnView,
+    pub(crate) original_chars: usize,
+}
+
 struct ServiceState {
     engine: Option<Box<dyn VoiceEngine>>,
     mode: Option<String>,
-    turns: VecDeque<VoiceTurnView>,
+    turns: VecDeque<QueuedTurn>,
+    /// Turns drained by `take_turns` (bounded) so dispatch-by-id works after
+    /// the UI collected them; removed only when dispatch returns a task.
+    taken: VecDeque<QueuedTurn>,
 }
 
 pub struct VoiceService {
@@ -112,6 +123,7 @@ impl VoiceService {
                 engine: None,
                 mode: None,
                 turns: VecDeque::new(),
+                taken: VecDeque::new(),
             }),
             factory,
             helper_probe,
@@ -125,7 +137,7 @@ impl VoiceService {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn redactor(&self) -> Redactor {
+    pub(crate) fn redactor(&self) -> Redactor {
         Redactor::new((self.secrets)())
     }
 
@@ -183,9 +195,31 @@ impl VoiceService {
     }
 }
 
-fn push_turn(queue: &mut VecDeque<VoiceTurnView>, turn: &VoiceTurn) {
+fn queued_turn(turn: &VoiceTurn, redactor: &Redactor) -> QueuedTurn {
+    let mut view = voice_turn_view(turn);
+    view.text = redactor.sanitize_bounded(&view.text, MAX_TURN_CHARS);
+    QueuedTurn {
+        view,
+        original_chars: turn.text.chars().count(),
+    }
+}
+
+pub(crate) fn push_turn(
+    queue: &mut VecDeque<QueuedTurn>,
+    turn: &VoiceTurn,
+    redactor: &Redactor,
+) {
     while queue.len() >= MAX_PENDING_TURNS {
         queue.pop_front();
     }
-    queue.push_back(voice_turn_view(turn));
+    queue.push_back(queued_turn(turn, redactor));
+}
+
+pub(crate) fn archive_turn(queue: &mut VecDeque<QueuedTurn>, turn: QueuedTurn) {
+    let id = turn.view.utterance_id;
+    queue.retain(|item| item.view.utterance_id != id);
+    while queue.len() >= MAX_TAKEN_TURNS {
+        queue.pop_front();
+    }
+    queue.push_back(turn);
 }

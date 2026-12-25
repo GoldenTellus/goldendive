@@ -5,15 +5,20 @@ import type { BridgeData, BridgeSource, DesktopBridge } from "./bridgeTypes";
 import {
   VOICE_EVENT_LIMIT,
   VOICE_POLL_INTERVAL_MS,
+  VOICE_TURN_LIMIT,
   appendVoiceEvents,
   createLoadingVoiceStatus,
   createMockVoiceStatus,
   createVoiceEchoGuard,
+  isVoiceDispatchMode,
   isVoiceRunning,
+  mergeVoiceTurns,
   validateVoiceSpeakText,
   type VoiceBusy,
+  type VoiceDispatchMode,
   type VoiceOutcomeView,
   type VoiceStartRequest,
+  type VoiceTurnView,
 } from "./voiceRuntime";
 import type { VoiceSnapshot, VoiceState, VoiceStore, VoiceStoreOptions } from "./voiceStoreTypes";
 
@@ -25,6 +30,7 @@ export function createVoiceStore(
 ): VoiceStore {
   const pollIntervalMs = options.pollIntervalMs ?? VOICE_POLL_INTERVAL_MS;
   const eventLimit = options.eventLimit ?? VOICE_EVENT_LIMIT;
+  const turnLimit = options.turnLimit ?? VOICE_TURN_LIMIT;
   const now = options.now ?? (() => Date.now());
   const initialSource: BridgeSource = bridge.kind;
   let state: VoiceState = {
@@ -36,6 +42,8 @@ export function createVoiceStore(
     errorCode: null,
     errorStatus: null,
     events: [],
+    turns: [],
+    lastDispatch: null,
     pttPressed: false,
   };
   const listeners = new Set<() => void>();
@@ -45,6 +53,7 @@ export function createVoiceStore(
   let unlisten: (() => void) | undefined;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let pollInFlight = false;
+  let collectInFlight = false;
 
   function getState(): VoiceState {
     return state;
@@ -112,6 +121,26 @@ export function createVoiceStore(
     };
   }
 
+  async function collectTurnsInternal(gen: number): Promise<boolean> {
+    if (disposed || collectInFlight) return false;
+    collectInFlight = true;
+    try {
+      const result = await bridge.voiceTakeTurns();
+      if (disposed || gen !== generation) return false;
+      if (result.error) {
+        setState(errorPatch(result));
+        return false;
+      }
+      setState((previous) => ({
+        source: result.source,
+        turns: mergeVoiceTurns(previous.turns, result.data, turnLimit),
+      }));
+      return true;
+    } finally {
+      collectInFlight = false;
+    }
+  }
+
   async function pollOnce(): Promise<void> {
     if (disposed || pollInFlight) return;
     const gen = generation;
@@ -128,6 +157,9 @@ export function createVoiceStore(
         return;
       }
       setState((previous) => outcomePatch(result.data, previous, false));
+      if (result.data.status.pendingTurns > 0) {
+        await collectTurnsInternal(gen);
+      }
     } finally {
       pollInFlight = false;
     }
@@ -149,6 +181,9 @@ export function createVoiceStore(
       patch.errorStatus = null;
     }
     setState(patch);
+    if (!result.error && result.data.pendingTurns > 0) {
+      await collectTurnsInternal(gen);
+    }
   }
 
   async function refresh(): Promise<void> {
@@ -213,15 +248,21 @@ export function createVoiceStore(
     return true;
   }
 
-  function start(input?: VoiceStartRequest): Promise<boolean> {
-    return runAction(
+  async function start(input?: VoiceStartRequest): Promise<boolean> {
+    const ok = await runAction(
       "starting",
       () => bridge.voiceStart(input),
       (outcome, previous) => ({
         ...outcomePatch(outcome, previous, true),
+        turns: [],
+        lastDispatch: null,
         pttPressed: false,
       }),
     );
+    if (ok && state.status.pendingTurns > 0) {
+      await collectTurnsInternal(generation);
+    }
+    return ok;
   }
 
   function stop(): Promise<boolean> {
@@ -265,6 +306,49 @@ export function createVoiceStore(
     );
   }
 
+  async function collectTurns(): Promise<boolean> {
+    if (disposed) return false;
+    return collectTurnsInternal(generation);
+  }
+
+  function dispatchTurns(
+    turnIds: number[],
+    mode: VoiceDispatchMode = "dry-run",
+    apps?: string[],
+  ): Promise<boolean> {
+    if (!isVoiceDispatchMode(mode)) {
+      setState({
+        error: `unsupported voice dispatch mode: ${mode}`,
+        errorCode: "invalid_args",
+        errorStatus: 400,
+      });
+      return Promise.resolve(false);
+    }
+    const unique = [...new Set(turnIds)];
+    if (unique.length === 0) {
+      setState({
+        error: "no finalized voice turn selected",
+        errorCode: "invalid_args",
+        errorStatus: 400,
+      });
+      return Promise.resolve(false);
+    }
+    if (disposed) return Promise.resolve(false);
+    return runAction(
+      "dispatching",
+      () => bridge.voiceDispatchTurns(mode, apps, unique),
+      (view, previous) => {
+        const dispatched = new Set(
+          view.turns.filter((turn) => turn.task !== null).map((turn) => turn.utteranceId),
+        );
+        return {
+          lastDispatch: view,
+          turns: previous.turns.filter((turn) => !dispatched.has(turn.utteranceId)),
+        };
+      },
+    );
+  }
+
   function clearEvents(): void {
     echoGuard.clear();
     setState({ events: [] });
@@ -285,6 +369,8 @@ export function createVoiceStore(
     cancel,
     ptt,
     speak,
+    collectTurns,
+    dispatchTurns,
     clearEvents,
     dismissError,
   };

@@ -37,6 +37,8 @@ export function useVoice(
       cancel: store.cancel,
       ptt: store.ptt,
       speak: store.speak,
+      collectTurns: store.collectTurns,
+      dispatchTurns: store.dispatchTurns,
       clearEvents: store.clearEvents,
       dismissError: store.dismissError,
     }),

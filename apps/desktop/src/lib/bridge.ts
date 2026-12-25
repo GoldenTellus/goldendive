@@ -50,12 +50,16 @@ import {
 import { createMockSessionStatus } from "./sessionMock";
 import {
   VOICE_EVENT_NAME,
+  createEmptyVoiceDispatchView,
   voiceOutcomeUnavailable,
   voiceStatusUnavailable,
+  type VoiceDispatchMode,
+  type VoiceDispatchView,
   type VoiceEventView,
   type VoiceOutcomeView,
   type VoiceStartRequest,
   type VoiceStatusView,
+  type VoiceTurnView,
 } from "./voiceRuntime";
 
 export * from "./bridgeTypes";
@@ -279,6 +283,18 @@ function voiceStartArgs(input?: VoiceStartRequest): Record<string, unknown> | un
   return { request };
 }
 
+function voiceDispatchArgs(
+  mode?: VoiceDispatchMode,
+  apps?: string[],
+  turnIds?: number[],
+): Record<string, unknown> | undefined {
+  const args: Record<string, unknown> = {};
+  if (mode !== undefined) args.mode = mode;
+  if (apps !== undefined) args.apps = apps;
+  if (turnIds !== undefined) args.turnIds = turnIds;
+  return Object.keys(args).length > 0 ? args : undefined;
+}
+
 function submitArgs(input: SubmitTaskInput): Record<string, unknown> {
   const args: Record<string, unknown> = { instruction: input.instruction };
   if (input.apps !== undefined) args.apps = input.apps;
@@ -466,6 +482,18 @@ export function createTauriBridge(
         "voice_speak",
         (message) => voiceOutcomeUnavailable(message, "ipc_error", "voice_speak"),
         { text },
+      ),
+    voiceTakeTurns: () =>
+      lifecycleCall<VoiceTurnView[]>("voice_take_turns", () => []),
+    voiceDispatchTurns: (
+      mode?: VoiceDispatchMode,
+      apps?: string[],
+      turnIds?: number[],
+    ) =>
+      lifecycleCall<VoiceDispatchView>(
+        "voice_dispatch_turns",
+        () => createEmptyVoiceDispatchView(mode ?? "dry-run"),
+        voiceDispatchArgs(mode, apps, turnIds),
       ),
     subscribeVoiceEvent: async (handler: (event: VoiceEventView) => void) => {
       const listen = listenFn ?? defaultListen;
