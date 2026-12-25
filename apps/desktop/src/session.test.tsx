@@ -99,6 +99,61 @@ describe("Session / Run panel (SSR)", () => {
     expect(html).toContain("Session preview: no real task exists in web preview.");
   });
 
+  it("renders live session://step events with op, effect, route, errorCode and wait outcome", () => {
+    const html = renderPanel(
+      panel({
+        currentTask: task({ status: "running", summary: "background · running (click)" }),
+        liveSteps: [
+          {
+            taskId: "task-7",
+            event: "step_started",
+            planId: "plan-1",
+            stepId: "s1",
+            op: "pointer.click",
+            index: 0,
+          },
+          {
+            taskId: "task-7",
+            event: "step_finished",
+            planId: "plan-1",
+            stepId: "s1",
+            op: "pointer.click",
+            index: 0,
+            effect: "confirmed",
+            ok: true,
+            route: "helper",
+          },
+          {
+            taskId: "task-7",
+            event: "step_retry",
+            stepId: "s2",
+            attempt: 1,
+            errorCode: "element_not_found",
+            backoffMs: 250,
+          },
+          {
+            taskId: "task-7",
+            event: "wait_finished",
+            stepId: "s2",
+            outcome: "timed_out",
+          },
+        ],
+      }),
+    );
+    expect(html).toContain('data-testid="session-live-steps"');
+    expect(html).toContain('aria-label="Live step progress"');
+    expect(html).toContain('aria-label="Live step events"');
+    expect(html).toContain("Live step events · task-7");
+    expect(html).toContain("4/64");
+    expect(html).toContain("pointer.click");
+    expect(html).toContain("s1");
+    expect(html).toContain("effect confirmed");
+    expect(html).toContain("route helper");
+    expect(html).toContain("error element_not_found");
+    expect(html).toContain("attempt 1");
+    expect(html).toContain("wait timed_out");
+  });
+
   it("shows explicit drive consent and expired approval states", () => {
     const drive = renderPanel(
       panel({

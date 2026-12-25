@@ -5,6 +5,7 @@
 import type { HelperHealth } from "./bridgeTypes";
 
 export const SESSION_STATE_EVENT = "session://state";
+export const SESSION_STEP_EVENT = "session://step";
 export const SESSION_DEFAULT_MODE = "dry-run";
 export const SESSION_MODES = ["dry-run", "background", "drive"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -177,6 +178,32 @@ export interface SessionStateEvent {
   history: SessionHistoryEntry[];
 }
 
+/** Mirrors apps/desktop/src-tauri/src/session/stream.rs `SessionStepEvent`. */
+export interface SessionStepEvent {
+  taskId: string;
+  event: string;
+  planId?: string | null;
+  cursor?: string | null;
+  stepId?: string | null;
+  op?: string | null;
+  index?: number | null;
+  mode?: string | null;
+  stepCount?: number | null;
+  effect?: string | null;
+  ok?: boolean | null;
+  route?: string | null;
+  errorCode?: string | null;
+  attempt?: number | null;
+  backoffMs?: number | null;
+  timeoutMs?: number | null;
+  outcome?: string | null;
+  timedOut?: boolean | null;
+  aborted?: boolean | null;
+  stepsRun?: number | null;
+  app?: string | null;
+  reason?: string | null;
+}
+
 export interface SubmitTaskInput {
   instruction: string;
   apps?: string[];
@@ -201,6 +228,7 @@ export interface SessionPanelState {
   history: SessionHistoryEntry[];
   historyLimit: number;
   busy: SessionBusy;
+  liveSteps: SessionStepEvent[];
 }
 
 export function isSessionMode(value: string): value is SessionMode {
