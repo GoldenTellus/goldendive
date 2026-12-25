@@ -342,7 +342,10 @@ func opTestSession(
     axService: AXQueryService = AXQueryService(),
     audio: AudioService? = nil,
     accessibility: Bool = true,
-    screenRecording: Bool = true
+    screenRecording: Bool = true,
+    openBackend: OpenBackend = StubOpenBackend(),
+    appLocator: AppLocator = StubAppLocator(),
+    token: String? = nil
 ) -> HelperSession {
     let appOps = AppOps(apps: apps, windows: windows, terminator: terminator, selfPID: 4242)
     let input = InputService(
@@ -353,11 +356,12 @@ func opTestSession(
         displays: displays, windows: windows, apps: apps, backend: captureBackend
     )
     return HelperSession(
-        pid: 4242, version: "test-version", auth: HelperAuth(token: nil),
+        pid: 4242, version: "test-version", auth: HelperAuth(token: token),
         permissions: StubPermissions(
             status: PermissionStatus(accessibility: accessibility, screenRecording: screenRecording)
         ),
         axService: axService, apps: apps, appOps: appOps, axLive: axLive,
-        input: input, capture: capture, audio: audio, session: sessionProbe
+        input: input, capture: capture, audio: audio, session: sessionProbe,
+        openBackend: openBackend, appLocator: appLocator
     )
 }

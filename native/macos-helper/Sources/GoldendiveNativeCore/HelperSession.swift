@@ -26,6 +26,7 @@ public struct HelperSession {
     private var state: HelperState
     private let session: SessionProbing
     private let appOps: AppOps
+    private let openOps: OpenOps
     private let axOps: AXLiveOps
     private var input: InputService
     private let capture: CaptureService
@@ -44,7 +45,9 @@ public struct HelperSession {
         input: InputService? = nil,
         capture: CaptureService? = nil,
         audio: AudioService? = nil,
-        session: SessionProbing = SystemSessionProbe()
+        session: SessionProbing = SystemSessionProbe(),
+        openBackend: OpenBackend = SystemOpenBackend(),
+        appLocator: AppLocator = SystemAppLocator()
     ) {
         let ax = axService
         self.pid = pid
@@ -55,6 +58,7 @@ public struct HelperSession {
         self.state = state
         self.session = session
         self.appOps = appOps ?? AppOps(apps: apps)
+        self.openOps = OpenOps(apps: apps, backend: openBackend, locator: appLocator)
         self.axOps = AXLiveOps(apps: apps, captures: ax.captures, live: axLive)
         self.input = input ?? InputService(
             apps: apps, captures: ax.captures, live: axLive,
@@ -151,6 +155,9 @@ public struct HelperSession {
         case "quit":
             state.noteRequest()
             return .reply(appOps.handleQuit(id: id, fields: request.fields))
+        case "open":
+            state.noteRequest()
+            return .reply(openOps.handleOpen(id: id, fields: request.fields))
         case "click":
             state.noteRequest()
             return .reply(

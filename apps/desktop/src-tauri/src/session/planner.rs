@@ -167,12 +167,10 @@ pub fn validate_task_plan(plan: &ActionPlan) -> Result<Vec<&'static str>, String
 }
 
 /// Operations allowed by the task vocabulary but not implemented by the helper
-/// transport; fail honestly before dispatch in execute modes.
-pub fn unsupported_execute_op(op: &str) -> Option<&'static str> {
-    match op {
-        "app.open" => Some("open_app is not available through the helper transport"),
-        _ => None,
-    }
+/// transport; fail honestly before dispatch in execute modes. All current task
+/// ops (including `app.open`) are mapped by `HelperExecutor`.
+pub fn unsupported_execute_op(_op: &str) -> Option<&'static str> {
+    None
 }
 
 /// Typed text values are treated as task-local secrets for redaction.
@@ -230,5 +228,9 @@ mod tests {
             mode_from_str(Some("guide")).unwrap_err().code,
             "invalid_args"
         );
+        assert_eq!(unsupported_execute_op("app.open"), None);
+        let open = plan_line_dsl("open \"Safari\"", Mode::Background, None, "t").unwrap();
+        assert_eq!(open.steps[0].op, "app.open");
+        assert_eq!(validate_task_plan(&open).unwrap(), vec!["open_app"]);
     }
 }

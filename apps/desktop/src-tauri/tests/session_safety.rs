@@ -206,16 +206,21 @@ fn stop_cancels_running_background_task_cooperatively() {
 }
 
 #[test]
-fn open_app_is_dry_run_only_and_reports_capability_unavailable_in_background() {
-    let helper = FakeHelper::start("open-app");
+fn open_app_is_dry_run_in_dry_run_and_dispatches_open_in_background() {
+    let helper = FakeHelper::start_with("open-app", |request: &Value| {
+        if request.get("op").and_then(Value::as_str) == Some("open") {
+            let id = request.get("id").cloned().unwrap_or(json!(1));
+            return json!({
+                "id": id,
+                "ok": true,
+                "opened": true,
+                "kind": "app",
+                "target": request.get("target").cloned().unwrap_or(json!("")),
+            });
+        }
+        default_response(request)
+    });
     let service = helper_service(&helper, None);
-    let error = service
-        .submit_task(request("open \"Safari\"", "background"))
-        .expect_err("open is not mapped to helper transport");
-    assert_eq!(error.status, 503);
-    assert_eq!(error.code, "capability_unavailable");
-    assert!(!helper.ops().contains(&"open".to_string()));
-
     let dry = service
         .submit_task(request("open \"Safari\"", "dry-run"))
         .expect("dry-run accepts open");
@@ -223,4 +228,19 @@ fn open_app_is_dry_run_only_and_reports_capability_unavailable_in_background() {
     assert_eq!(dry.steps[0].tool, "open_app");
     assert_eq!(dry.receipts[0].route.as_deref(), Some("dry-run"));
     assert!(helper.ops().iter().all(|op| op == "health"));
+
+    let background = service
+        .submit_task(request("open \"Safari\"", "background"))
+        .expect("background open dispatches through the helper");
+    assert_eq!(background.status, TaskState::Done);
+    assert_eq!(background.steps[0].tool, "open_app");
+    assert_eq!(background.steps[0].effect.as_deref(), Some("unverifiable"));
+    assert_eq!(background.error, None);
+    assert!(helper.ops().contains(&"open".to_string()));
+    let open_request = helper
+        .requests()
+        .into_iter()
+        .find(|request| request.get("op").and_then(Value::as_str) == Some("open"))
+        .expect("open request recorded");
+    assert_eq!(open_request["target"], "Safari");
 }

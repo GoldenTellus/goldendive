@@ -138,6 +138,7 @@ pub fn default_response(request: &Value) -> Value {
         "ax" => json!({"id": id, "ok": true, "text": "observed text"}),
         "click" | "type" => json!({"id": id, "ok": true, "verified": true, "route": "ax"}),
         "key" => json!({"id": id, "ok": true, "route": "post"}),
+        "open" => json!({"id": id, "ok": true, "opened": true, "kind": "app"}),
         "reset" => json!({"id": id, "ok": true}),
         _ => json!({"id": id, "ok": true}),
     }
