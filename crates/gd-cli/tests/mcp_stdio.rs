@@ -70,6 +70,7 @@ fn mcp_no_helper_returns_structured_errors_and_clean_eof() {
         json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"observe","arguments":{"app":"Safari"}}}),
         json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"list_apps","arguments":{}}}),
         json!({"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"run_task","arguments":{"text":"click 1 2"}}}),
+        json!({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"execute_action","arguments":{"action_id":"browser.list_tabs","input":{"browser":"chrome","endpoint":"127.0.0.1:9222"}}}}),
     ]);
     let (code, lines, _stderr) = run_mcp(
         temp.path(),
@@ -78,7 +79,7 @@ fn mcp_no_helper_returns_structured_errors_and_clean_eof() {
         &input,
     );
     assert_eq!(code, 0);
-    assert_eq!(lines.len(), 6);
+    assert_eq!(lines.len(), 7);
     assert_eq!(lines[0]["id"], 1);
     assert_eq!(lines[0]["result"]["serverInfo"]["name"], "goldendive");
     assert_eq!(lines[1]["id"], 2);
@@ -92,6 +93,14 @@ fn mcp_no_helper_returns_structured_errors_and_clean_eof() {
     }
     assert_eq!(lines[4]["id"], 5);
     assert_eq!(lines[4]["result"]["isError"], false);
+    // Browser actions are wired in stdio; without the MCP grant they fall back.
+    assert_eq!(lines[6]["id"], 7);
+    assert_eq!(lines[6]["result"]["isError"], false);
+    assert_eq!(lines[6]["result"]["structuredContent"]["route"], "native");
+    assert_eq!(
+        lines[6]["result"]["structuredContent"]["fallback"]["code"],
+        "mcp_browser_off"
+    );
 }
 
 #[cfg(unix)]
@@ -110,6 +119,7 @@ fn mcp_stdio_bridges_fake_helper_socket_and_reports_live_results() {
         json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"observe","arguments":{"app":"Safari"}}}),
         json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"act","arguments":{"app":"Safari","steps":[{"click":[10,20]}]}}}),
         json!({"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"run_task","arguments":{"text":"click 1 2"}}}),
+        json!({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"execute_action","arguments":{"action_id":"browser.list_tabs","input":{"browser":"chrome","endpoint":"127.0.0.1:9222"}}}}),
     ]);
     let (code, lines, stderr) = run_mcp(
         temp.path(),
@@ -118,7 +128,7 @@ fn mcp_stdio_bridges_fake_helper_socket_and_reports_live_results() {
         &input,
     );
     assert_eq!(code, 0, "stderr: {stderr}");
-    assert_eq!(lines.len(), 6, "stderr: {stderr}");
+    assert_eq!(lines.len(), 7, "stderr: {stderr}");
     assert_eq!(lines[0]["result"]["serverInfo"]["name"], "goldendive");
     assert_eq!(lines[1]["result"]["tools"].as_array().unwrap().len(), 16);
 

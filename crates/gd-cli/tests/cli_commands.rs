@@ -61,7 +61,7 @@ fn help_version_and_exit_codes_for_all_commands() {
 
     for cmd in [
         "status", "doctor", "serve", "mcp", "run", "stop", "traces", "logs", "queue", "models",
-        "token", "trust", "update",
+        "token", "trust", "browsers", "update",
     ] {
         let out = run_bin_with(None, &[cmd, "--help"], &[]);
         assert_eq!(code(&out), 0, "{cmd}: {}", stderr(&out));
@@ -90,6 +90,7 @@ fn help_version_and_exit_codes_for_all_commands() {
         ("models", vec!["models", "--bogus"]),
         ("token", vec!["token", "bogus"]),
         ("trust", vec!["trust", "--bogus"]),
+        ("browsers", vec!["browsers", "--bogus"]),
         ("update", vec!["update", "bogus"]),
     ];
     for (name, args) in bad_cases {

@@ -471,7 +471,7 @@ fn control_plane_error_methods_and_unsupported_routes() {
         ("GET", "/agent/task/unknown"),
         ("POST", "/point/move"),
         ("POST", "/voice/stream?fallback=1"),
-        ("GET", "/browsers"),
+        ("GET", "/browsers/extra"),
         ("GET", "/providers/remove"),
         ("GET", "/guides/extra"),
     ] {
@@ -506,6 +506,7 @@ fn control_plane_error_methods_and_unsupported_routes() {
         ("GET", "/agent/task/approve", "POST"),
         ("POST", "/providers", "GET"),
         ("DELETE", "/guides", "GET"),
+        ("PUT", "/browsers", "GET, POST"),
     ] {
         let response = handle_control_request(&plane, method, path, &json_headers(), b"{}");
         assert_eq!(response.status, 405, "{method} {path}");

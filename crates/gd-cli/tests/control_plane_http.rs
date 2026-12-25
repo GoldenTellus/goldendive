@@ -129,6 +129,29 @@ fn serve_without_helper_returns_503_and_models_reads_control_plane_providers() {
     assert_eq!(value["stopped"], false);
     assert_eq!(value["status"], "idle");
 
+    // /browsers is wired to state_dir/browsers.json (read + App-only POST).
+    let browsers = http_client::get_json(&url, "/browsers", None, Duration::from_secs(2)).unwrap();
+    assert_eq!(browsers["failClosed"], false);
+    assert_eq!(browsers["browsers"].as_array().unwrap().len(), 6);
+    let disabled = http_client::post_json(
+        &url,
+        "/browsers",
+        None,
+        &json!({"action": "disable", "browser": "safari"}),
+        Duration::from_secs(2),
+    )
+    .unwrap();
+    let safari = disabled["browsers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|browser| browser["id"] == "safari")
+        .unwrap();
+    assert_eq!(safari["enabled"], false);
+    assert!(info.to_json()["routes"]["browsers"]
+        .as_str()
+        .is_some_and(|route| route == "/browsers"));
+
     // POST /shutdown sets the server's graceful-shutdown flag.
     let shutdown =
         http_client::post_json(&url, "/shutdown", None, &json!({}), Duration::from_secs(2))

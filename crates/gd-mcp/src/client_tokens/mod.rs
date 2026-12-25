@@ -8,7 +8,7 @@
 mod apps;
 mod auth;
 mod doc;
-mod file;
+pub(crate) mod file;
 mod os;
 mod store;
 mod trust;

@@ -1,6 +1,7 @@
 //! Unified MCP tool catalog (16 tools), transports and handlers (scope A-04/A-05).
 #![forbid(unsafe_code)]
 
+pub mod browser;
 pub mod channel;
 pub mod client_tokens;
 pub mod clock;
@@ -39,6 +40,10 @@ pub mod tools;
 pub mod transport;
 pub mod validate;
 
+pub use browser::{
+    handle_browsers_request, is_browser_action, BrowserController, BrowserError, BrowserId,
+    BrowserOutcome, BrowserPolicy, BrowserRequest, BrowserSource, BROWSERS_FILE, BROWSERS_PATH,
+};
 pub use channel::{
     AttachRequest, BackendCall, BackendError, CallRequest, CallResult, ChannelBackend,
     ChannelConfig, ChannelError, ChannelEventKind, ChannelHub, ChannelState, ChannelStatus,

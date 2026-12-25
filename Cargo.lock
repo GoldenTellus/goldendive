@@ -500,17 +500,21 @@ name = "gd-mcp"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "gd-config",
  "gd-core",
  "gd-discovery",
+ "gd-model",
  "gd-platform",
  "gd-plugin",
  "gd-protocol",
  "gd-safety",
+ "reqwest",
  "serde",
  "serde_json",
  "sha2",
  "tokio",
+ "tokio-tungstenite",
 ]
 
 [[package]]
