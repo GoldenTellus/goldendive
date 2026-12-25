@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod args;
+pub mod bench;
 pub mod browsers;
 pub mod channel;
 pub mod config;
@@ -46,6 +47,13 @@ pub enum CliError {
         code: String,
         message: String,
     },
+    /// A command produced a structured report but must still exit non-zero (e.g. no measurements).
+    Report {
+        exit_code: i32,
+        code: String,
+        message: String,
+        output: String,
+    },
 }
 
 impl CliError {
@@ -68,6 +76,7 @@ impl CliError {
                 _ => 1,
             },
             CliError::Io(_) | CliError::Config(_) => 1,
+            CliError::Report { exit_code, .. } => *exit_code,
         }
     }
 
@@ -83,6 +92,7 @@ impl CliError {
             CliError::Unauthorized(_) => "unauthorized".into(),
             CliError::Control { code, .. } => code.clone(),
             CliError::Domain { code, .. } => code.clone(),
+            CliError::Report { code, .. } => code.clone(),
         }
     }
 
@@ -141,6 +151,7 @@ impl std::fmt::Display for CliError {
                 message,
             } => write!(f, "control plane error (HTTP {status} {code}): {message}"),
             CliError::Domain { code, message } => write!(f, "{code}: {message}"),
+            CliError::Report { message, .. } => write!(f, "{message}"),
         }
     }
 }
@@ -168,6 +179,7 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
         "-V" | "--version" | "version" => Ok(format!("goldendive {}", env!("CARGO_PKG_VERSION"))),
         "status" => status::run(rest),
         "doctor" => doctor::run(rest),
+        "bench" => bench::run(rest),
         "traces" => traces::run(rest),
         "logs" => logs::run(rest),
         "models" => models::run(rest),
@@ -189,6 +201,7 @@ fn command_help(topic: &str) -> Option<String> {
     Some(match topic {
         "status" => status::help(),
         "doctor" => doctor::help(),
+        "bench" => bench::help(),
         "traces" => traces::help(),
         "logs" => logs::help(),
         "models" => models::help(),
@@ -211,7 +224,7 @@ pub fn usage() -> String {
     [
         "goldendive — unified desktop AI agent",
         "usage: goldendive <command> [options]",
-        "commands: status, doctor, serve, mcp, run, stop, traces, logs, queue, models, token, trust, channel, browsers, update",
+        "commands: status, doctor, bench, serve, mcp, run, stop, traces, logs, queue, models, token, trust, channel, browsers, update",
         "         help [command], version",
         "exit codes: 0 ok, 1 runtime/io, 2 invalid args, 3 unavailable, 4 conflict, 5 unauthorized",
         "all commands accept --json where applicable; use 'goldendive help <command>' for details",
@@ -244,8 +257,8 @@ mod tests {
     #[test]
     fn help_flag_works_for_every_command_and_exit_codes_are_stable() {
         for cmd in [
-            "status", "doctor", "serve", "mcp", "run", "stop", "traces", "logs", "queue", "models",
-            "token", "trust", "channel", "browsers", "update",
+            "status", "doctor", "bench", "serve", "mcp", "run", "stop", "traces", "logs", "queue",
+            "models", "token", "trust", "channel", "browsers", "update",
         ] {
             let out = run(&[cmd.into(), "--help".into()]).unwrap();
             assert!(out.contains("usage: goldendive"), "{cmd}: {out}");

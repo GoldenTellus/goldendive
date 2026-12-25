@@ -22,6 +22,7 @@
 - 六段延迟：语音结束→final→首指令→首输入等六段分别报告 P50/P95。
 - 性能预算（I-03）：helper ping/health P50≤50ms、P95≤150ms；ax/frame P50≤300ms、P95≤800ms（warm）；冷启动到 HUD ready ≤3s；idle RSS ≤300MB；overlay ≥30fps；pointer-check median/p95 与 vhid-off 差值（≥100 样本/模式）。
 - 若某指标未达成，对应能力不算 1.0 完成；不得用上游旧数字代替 goldendive 实测。
+- 基准工具：`goldendive bench`（helper 延迟/离线模拟分开标记）与 `goldendive bench kpi --dry-run`（§1 检查单，`status: pending_owner_device`，不产生伪造结果）；方法学、跳过规则与结果模板见 `docs/benchmarks/README.md` 与 `docs/benchmarks/results/TEMPLATE.json`。真机 KPI/pointer-check/32 E2E 仍需 owner 设备采样并回填 `docs/benchmarks/results/`。
 
 ## 2. 功能验收矩阵
 

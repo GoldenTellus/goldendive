@@ -1,0 +1,158 @@
+{
+  "schema": "goldendive.bench.report-template.v1",
+  "schema_version": 1,
+  "kind": "owner_device_kpi",
+  "status": "pending_owner_device",
+  "note": "Placeholder only. Copy to <YYYY-MM-DD>-<machine>-kpi.json and fill only with real owner-device measurements. Leave null/pending where not measured; never fabricate or reuse upstream numbers.",
+  "recorded_at": null,
+  "machine": {
+    "model": null,
+    "os_version": null,
+    "arch": null,
+    "cpu_count": null,
+    "displays": null
+  },
+  "build": {
+    "version": null,
+    "commit": null,
+    "signed_client": null,
+    "isolated_directory": null
+  },
+  "required_samples_per_combo": 100,
+  "release_gates": {
+    "success_rate_min": 0.95,
+    "first_action_p50_ms_max": 1000,
+    "first_action_p95_ms_max": 2000,
+    "ambiguous_misoperation_max": 0,
+    "duplicate_dispatch_max": 0
+  },
+  "latency_segment_keys": [
+    "voice_end_to_final",
+    "final_to_first_instruction",
+    "first_instruction_to_first_input",
+    "first_input_to_app_response",
+    "app_response_to_feedback",
+    "feedback_to_next_instruction"
+  ],
+  "combos": [
+    {
+      "id": "full/guide",
+      "scope": "full",
+      "mode": "guide",
+      "zero_dispatch_required": true,
+      "valid_samples": null,
+      "success_rate": null,
+      "zero_dispatch_verified": null,
+      "first_action_p50_ms": null,
+      "first_action_p95_ms": null,
+      "latency_segments": null,
+      "status": "pending_owner_device"
+    },
+    {
+      "id": "full/dry-run",
+      "scope": "full",
+      "mode": "dry-run",
+      "zero_dispatch_required": true,
+      "valid_samples": null,
+      "success_rate": null,
+      "zero_dispatch_verified": null,
+      "first_action_p50_ms": null,
+      "first_action_p95_ms": null,
+      "latency_segments": null,
+      "status": "pending_owner_device"
+    },
+    {
+      "id": "full/drive",
+      "scope": "full",
+      "mode": "drive",
+      "zero_dispatch_required": false,
+      "valid_samples": null,
+      "success_rate": null,
+      "zero_dispatch_verified": null,
+      "first_action_p50_ms": null,
+      "first_action_p95_ms": null,
+      "latency_segments": null,
+      "status": "pending_owner_device"
+    },
+    {
+      "id": "private/guide",
+      "scope": "private",
+      "mode": "guide",
+      "zero_dispatch_required": true,
+      "valid_samples": null,
+      "success_rate": null,
+      "zero_dispatch_verified": null,
+      "first_action_p50_ms": null,
+      "first_action_p95_ms": null,
+      "latency_segments": null,
+      "status": "pending_owner_device"
+    },
+    {
+      "id": "private/dry-run",
+      "scope": "private",
+      "mode": "dry-run",
+      "zero_dispatch_required": true,
+      "valid_samples": null,
+      "success_rate": null,
+      "zero_dispatch_verified": null,
+      "first_action_p50_ms": null,
+      "first_action_p95_ms": null,
+      "latency_segments": null,
+      "status": "pending_owner_device"
+    },
+    {
+      "id": "private/background",
+      "scope": "private",
+      "mode": "background",
+      "zero_dispatch_required": false,
+      "valid_samples": null,
+      "success_rate": null,
+      "zero_dispatch_verified": null,
+      "first_action_p50_ms": null,
+      "first_action_p95_ms": null,
+      "latency_segments": null,
+      "status": "pending_owner_device"
+    },
+    {
+      "id": "private/drive",
+      "scope": "private",
+      "mode": "drive",
+      "zero_dispatch_required": false,
+      "valid_samples": null,
+      "success_rate": null,
+      "zero_dispatch_verified": null,
+      "first_action_p50_ms": null,
+      "first_action_p95_ms": null,
+      "latency_segments": null,
+      "status": "pending_owner_device"
+    }
+  ],
+  "ambiguous_misoperation_count": null,
+  "duplicate_dispatch_count": null,
+  "anti_detection_e2e": {
+    "passed": null,
+    "total": 32,
+    "f42_leak_count": null,
+    "stuck_key_count": null,
+    "hardware_events_passed": null,
+    "orphan_press_not_stuck": null,
+    "status": "pending_owner_device"
+  },
+  "pointer_check": {
+    "required_samples_per_mode": 100,
+    "vhid_on": {
+      "samples": null,
+      "median_ms": null,
+      "p95_ms": null
+    },
+    "vhid_off": {
+      "samples": null,
+      "median_ms": null,
+      "p95_ms": null
+    },
+    "delta_median_ms": null,
+    "delta_p95_ms": null,
+    "status": "pending_owner_device"
+  },
+  "notes": []
+}
