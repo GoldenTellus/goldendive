@@ -1645,6 +1645,37 @@
               }
             }
           }
+        },
+        "effect": {
+          "type": "string",
+          "enum": [
+            "confirmed",
+            "partial",
+            "unverifiable",
+            "suspected_noop",
+            "refused"
+          ],
+          "description": "Optional IR extension (ADR-0005): 5-state ActionEffect for the receipt."
+        },
+        "route": {
+          "type": "string",
+          "description": "Optional IR extension (ADR-0005): route that handled the command."
+        },
+        "hint": {
+          "type": "string",
+          "description": "Optional IR extension (ADR-0005): recovery/next-step hint."
+        },
+        "error_code": {
+          "type": "string",
+          "description": "Optional IR extension (ADR-0005): stable refusal/error code."
+        },
+        "plan_id": {
+          "type": "string",
+          "description": "Optional IR extension (ADR-0005): ActionPlan identifier of the originating plan."
+        },
+        "step_id": {
+          "type": "string",
+          "description": "Optional IR extension (ADR-0005): Step identifier of the originating step."
         }
       },
       "examples": [
@@ -2446,6 +2477,18 @@
         "readonly_mode": {
           "type": "boolean",
           "description": "True when this batch is read-only and must refuse mutating desktop input."
+        },
+        "plan_id": {
+          "type": "string",
+          "description": "Optional IR extension (ADR-0005): ActionPlan identifier for this batch."
+        },
+        "cursor": {
+          "type": "string",
+          "description": "Optional IR extension (ADR-0005): named cursor of a concurrent act_together plan."
+        },
+        "capture_id": {
+          "type": "string",
+          "description": "Optional IR extension (ADR-0005): frame capture identifier the commands were planned against."
         }
       },
       "examples": [
@@ -2698,6 +2741,18 @@
               "minimum": 1
             }
           }
+        },
+        "plan_id": {
+          "type": "string",
+          "description": "Optional IR extension (ADR-0005): ActionPlan identifier for this command."
+        },
+        "cursor": {
+          "type": "string",
+          "description": "Optional IR extension (ADR-0005): named cursor of a concurrent plan."
+        },
+        "ir": {
+          "type": "object",
+          "description": "Optional IR extension (ADR-0005): Action IR payload; when both `ir` and `line` are present clients must check they agree."
         }
       },
       "examples": [

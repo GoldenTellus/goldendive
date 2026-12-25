@@ -1,0 +1,2 @@
+protocol/schema/*.json text eol=lf
+protocol/contracts/*.json text eol=lf

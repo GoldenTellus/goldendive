@@ -1,0 +1,262 @@
+{
+  "provenance": {
+    "source": "crates/gd-mcp/src/{jsonrpc,server,http,sse,health,control_plane,live}.rs + docs/acceptance.md A-04/A-05",
+    "license": "PolyForm-Noncommercial-1.0.0",
+    "description": "Golden MCP/control JSON-RPC, HTTP status and SSE envelope fixtures. Shared identifiers must match goldendive.protocol.v1."
+  },
+  "server": {
+    "name": "goldendive",
+    "default_protocol_version": "2025-03-26",
+    "mcp_path": "/mcp",
+    "health_path": "/health",
+    "status_path": "/status"
+  },
+  "initialize": {
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "initialize",
+      "params": {
+        "protocolVersion": "2025-03-26"
+      }
+    },
+    "expected_result": {
+      "protocolVersion": "2025-03-26",
+      "capabilities": {
+        "tools": {
+          "listChanged": false
+        }
+      },
+      "serverInfo": {
+        "name": "goldendive"
+      },
+      "instructions": "goldendive desktop agent tools. Act on the local Mac; respect safety modes."
+    }
+  },
+  "ping": {
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "ping"
+    },
+    "expected_response": {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {}
+    }
+  },
+  "notification": {
+    "line": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
+    "http_status": 202
+  },
+  "tools_list": {
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "tools/list",
+      "params": {}
+    },
+    "names": [
+      "observe",
+      "act",
+      "act_together",
+      "point",
+      "run_task",
+      "task_status",
+      "wait_task",
+      "tasks",
+      "stop",
+      "set_mode",
+      "status",
+      "decide",
+      "list_apps",
+      "search_actions",
+      "get_action_guide",
+      "execute_action"
+    ]
+  },
+  "errors": [
+    {
+      "name": "parse_error",
+      "line": "not json",
+      "code": -32700,
+      "message_prefix": "parse error:"
+    },
+    {
+      "name": "invalid_request_array",
+      "line": "[]",
+      "code": -32600,
+      "message": "request must be an object"
+    },
+    {
+      "name": "invalid_request_version",
+      "line": "{\"jsonrpc\":\"1.0\",\"id\":1,\"method\":\"x\"}",
+      "code": -32600,
+      "message": "jsonrpc must be \"2.0\""
+    },
+    {
+      "name": "missing_method",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":1}",
+      "code": -32600,
+      "message": "missing method"
+    },
+    {
+      "name": "invalid_params_kind",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"x\",\"params\":\"bad\"}",
+      "code": -32600,
+      "message": "params must be object, array or null"
+    },
+    {
+      "name": "method_not_found",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"nope\"}",
+      "code": -32601,
+      "message": "unknown method: nope"
+    },
+    {
+      "name": "missing_tool_name",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{}}",
+      "code": -32602,
+      "message": "tools/call requires string name"
+    },
+    {
+      "name": "bad_arguments",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"status\",\"arguments\":[]}}",
+      "code": -32602,
+      "message": "tools/call arguments must be an object"
+    }
+  ],
+  "http": {
+    "post_headers": [
+      [
+        "Content-Type",
+        "application/json"
+      ],
+      [
+        "Accept",
+        "application/json, text/event-stream"
+      ]
+    ],
+    "status_cases": [
+      {
+        "name": "ok",
+        "method": "POST",
+        "path": "/mcp",
+        "accept": "application/json, text/event-stream",
+        "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}",
+        "status": 200
+      },
+      {
+        "name": "parse_error",
+        "method": "POST",
+        "path": "/mcp",
+        "accept": "application/json, text/event-stream",
+        "body": "not json",
+        "status": 400
+      },
+      {
+        "name": "notification",
+        "method": "POST",
+        "path": "/mcp",
+        "accept": "application/json, text/event-stream",
+        "body": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
+        "status": 202
+      },
+      {
+        "name": "wrong_content_type",
+        "method": "POST",
+        "path": "/mcp",
+        "content_type": "text/plain",
+        "accept": "application/json",
+        "body": "{}",
+        "status": 415
+      },
+      {
+        "name": "not_acceptable",
+        "method": "POST",
+        "path": "/mcp",
+        "accept": "text/plain",
+        "body": "{}",
+        "status": 406
+      },
+      {
+        "name": "not_found",
+        "method": "GET",
+        "path": "/other",
+        "status": 404
+      },
+      {
+        "name": "method_not_allowed",
+        "method": "GET",
+        "path": "/mcp",
+        "status": 405
+      }
+    ],
+    "health_fields": [
+      "status",
+      "server",
+      "version",
+      "protocolVersion",
+      "model",
+      "lanes",
+      "ax_trusted",
+      "osa",
+      "anti_detect",
+      "sessions",
+      "uptime_ms"
+    ]
+  },
+  "sse": {
+    "id": 7,
+    "event": "message",
+    "data": "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"ok\":true}}",
+    "frame": "id: 7\nevent: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"ok\":true}}\n\n",
+    "keep_alive": ": keep-alive\n\n"
+  },
+  "control_plane": {
+    "agent_task_path": "/agent/task",
+    "task_error_case": {
+      "method": "POST",
+      "path": "/agent/task",
+      "headers": [
+        [
+          "Content-Type",
+          "application/json"
+        ]
+      ],
+      "body": "{}",
+      "status": 400,
+      "error_code": "invalid_args",
+      "error_message": "instruction: is required"
+    }
+  },
+  "shared_protocol": {
+    "protocol_id": "goldendive.protocol.v1",
+    "modes": [
+      "dry-run",
+      "background",
+      "drive",
+      "guide"
+    ],
+    "client_errors": [
+      "stale_target",
+      "stale_context",
+      "readonly_mode",
+      "strategy_frame_advanced",
+      "read_only_display",
+      "no_frame_mapping",
+      "no_target_app",
+      "off_target_window",
+      "off_target_element",
+      "element_disabled",
+      "background_focus",
+      "bad_command",
+      "draw_limit",
+      "draw_secure_field",
+      "draw_paused"
+    ],
+    "protocol_errors_passthrough_to_mcp": [
+      "stale_target",
+      "stale_context"
+    ]
+  }
+}

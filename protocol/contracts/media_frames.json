@@ -1,0 +1,599 @@
+{
+  "provenance": {
+    "source": "protocol/schema/goldendive.protocol.v1.json (x-media, x-display-segments) + docs/scope.md",
+    "license": "PolyForm-Noncommercial-1.0.0",
+    "description": "Bounded media header and kind-4 display segment golden fixtures. Field names match SegmentError in gd-protocol; no CRC is defined by protocol v1 (kind 4 uses the offset-0 SHA-256).",
+    "generated_with": "deterministic big-endian header encoding (>BdI, >IIIBI) and SHA-256 over the bytes after the 32-byte digest"
+  },
+  "header": {
+    "struct": ">BdI",
+    "bytes": 13,
+    "fields": [
+      "kind:uint8",
+      "ts:float64",
+      "seq:uint32"
+    ],
+    "byte_order": "header big endian, PCM16 samples little endian",
+    "kinds": {
+      "1": {
+        "name": "screen_frame",
+        "direction": "client-to-brain",
+        "payload": "JPEG"
+      },
+      "2": {
+        "name": "audio_in",
+        "direction": "client-to-brain",
+        "payload": "PCM16 24 kHz mono"
+      },
+      "3": {
+        "name": "voice_out",
+        "direction": "brain-to-client",
+        "payload": "PCM16 24 kHz mono"
+      },
+      "4": {
+        "name": "display_segment",
+        "direction": "client-to-brain",
+        "payload": "Negotiated screen.segments.v1 only"
+      }
+    }
+  },
+  "header_frames": [
+    {
+      "name": "screen_frame",
+      "kind": 1,
+      "kind_name": "screen_frame",
+      "direction": "client-to-brain",
+      "ts": 1234.5,
+      "seq": 42,
+      "header_hex": "0140934a00000000000000002a",
+      "payload_hex": "ffd8ffe000104a464946"
+    },
+    {
+      "name": "audio_in",
+      "kind": 2,
+      "kind_name": "audio_in",
+      "direction": "client-to-brain",
+      "ts": 0.0,
+      "seq": 1,
+      "header_hex": "02000000000000000000000001",
+      "payload_hex": "0000ffff"
+    },
+    {
+      "name": "voice_out",
+      "kind": 3,
+      "kind_name": "voice_out",
+      "direction": "brain-to-client",
+      "ts": 1.25,
+      "seq": 4294967295,
+      "header_hex": "033ff4000000000000ffffffff",
+      "payload_hex": "0100feff"
+    },
+    {
+      "name": "display_segment_empty_payload",
+      "kind": 4,
+      "kind_name": "display_segment",
+      "direction": "client-to-brain",
+      "ts": 2.5,
+      "seq": 7,
+      "header_hex": "04400400000000000000000007",
+      "payload_hex": ""
+    }
+  ],
+  "header_invalid": [
+    {
+      "name": "short_header",
+      "hex": "000102030405060708090a0b",
+      "expected_error": "short"
+    },
+    {
+      "name": "unknown_kind",
+      "kind": 9,
+      "kind_name": null,
+      "expected_error": "unknown_kind"
+    }
+  ],
+  "kind4": {
+    "limits": {
+      "header_struct": ">IIIBI",
+      "header_bytes": 17,
+      "fields": [
+        "display:uint32",
+        "offset:uint32",
+        "length:uint32",
+        "priority:uint8",
+        "source_seq:uint32"
+      ],
+      "sha256_bytes": 32,
+      "packet_min_bytes": 1,
+      "packet_max_bytes": 8192,
+      "body_max_bytes": 4194304,
+      "meta_max_bytes": 2048,
+      "priority_min": 2,
+      "priority_max": 4
+    },
+    "valid": [
+      {
+        "name": "three_fragments_in_order",
+        "media": {
+          "kind": 4,
+          "ts": 1234.5,
+          "seq": 99
+        },
+        "fragments": [
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 0,
+            "length": 60,
+            "payload_hex": "92035a1e794ca5ac33c693e7cbda639be0db68c9fd55ecbb2177559610d66ce5003a7b22646973706c6179223a302c22686569676874223a3830302c"
+          },
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 60,
+            "length": 60,
+            "payload_hex": "227363616c65223a322c22736571223a31372c227769647468223a313238307dffd8ffe000104a464946000101000001000100000001020304050607"
+          },
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 120,
+            "length": 24,
+            "payload_hex": "08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+          }
+        ],
+        "expected": {
+          "meta": {
+            "seq": 17,
+            "width": 1280,
+            "height": 800,
+            "display": 0,
+            "scale": 2
+          },
+          "masked_jpeg_hex": "ffd8ffe000104a46494600010100000100010000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+          "sha256": "92035a1e794ca5ac33c693e7cbda639be0db68c9fd55ecbb2177559610d66ce5",
+          "meta_json_hex": "7b22646973706c6179223a302c22686569676874223a3830302c227363616c65223a322c22736571223a31372c227769647468223a313238307d",
+          "assembled_hex": "92035a1e794ca5ac33c693e7cbda639be0db68c9fd55ecbb2177559610d66ce5003a7b22646973706c6179223a302c22686569676874223a3830302c227363616c65223a322c22736571223a31372c227769647468223a313238307dffd8ffe000104a46494600010100000100010000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+        }
+      },
+      {
+        "name": "three_fragments_out_of_order",
+        "media": {
+          "kind": 4,
+          "ts": 1234.5,
+          "seq": 99
+        },
+        "fragments": [
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 120,
+            "length": 24,
+            "payload_hex": "08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+          },
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 0,
+            "length": 60,
+            "payload_hex": "92035a1e794ca5ac33c693e7cbda639be0db68c9fd55ecbb2177559610d66ce5003a7b22646973706c6179223a302c22686569676874223a3830302c"
+          },
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 60,
+            "length": 60,
+            "payload_hex": "227363616c65223a322c22736571223a31372c227769647468223a313238307dffd8ffe000104a464946000101000001000100000001020304050607"
+          }
+        ],
+        "expected": {
+          "meta": {
+            "seq": 17,
+            "width": 1280,
+            "height": 800,
+            "display": 0,
+            "scale": 2
+          },
+          "masked_jpeg_hex": "ffd8ffe000104a46494600010100000100010000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+          "sha256": "92035a1e794ca5ac33c693e7cbda639be0db68c9fd55ecbb2177559610d66ce5",
+          "meta_json_hex": "7b22646973706c6179223a302c22686569676874223a3830302c227363616c65223a322c22736571223a31372c227769647468223a313238307d",
+          "assembled_hex": "92035a1e794ca5ac33c693e7cbda639be0db68c9fd55ecbb2177559610d66ce5003a7b22646973706c6179223a302c22686569676874223a3830302c227363616c65223a322c22736571223a31372c227769647468223a313238307dffd8ffe000104a46494600010100000100010000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "name": "short_frame",
+        "raw_frame_hex": "000102",
+        "expected_error": "ShortFrame"
+      },
+      {
+        "name": "wrong_kind",
+        "media": {
+          "kind": 1,
+          "ts": 1.0,
+          "seq": 1
+        },
+        "fragments": [
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 0,
+            "length": 1,
+            "payload_hex": "00"
+          }
+        ],
+        "expected_error": "InvalidKind"
+      },
+      {
+        "name": "zero_length",
+        "media": {
+          "kind": 4,
+          "ts": 1.0,
+          "seq": 1
+        },
+        "fragments": [
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 0,
+            "length": 0,
+            "payload_hex": ""
+          }
+        ],
+        "expected_error": "InvalidPacketLength"
+      },
+      {
+        "name": "packet_too_large",
+        "media": {
+          "kind": 4,
+          "ts": 1.0,
+          "seq": 1
+        },
+        "fragments": [
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 0,
+            "length": 8193,
+            "payload_hex": ""
+          }
+        ],
+        "expected_error": "InvalidPacketLength"
+      },
+      {
+        "name": "priority_too_low",
+        "media": {
+          "kind": 4,
+          "ts": 1.0,
+          "seq": 1
+        },
+        "fragments": [
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 1,
+            "offset": 0,
+            "length": 1,
+            "payload_hex": "00"
+          }
+        ],
+        "expected_error": "InvalidPriority"
+      },
+      {
+        "name": "priority_too_high",
+        "media": {
+          "kind": 4,
+          "ts": 1.0,
+          "seq": 1
+        },
+        "fragments": [
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 5,
+            "offset": 0,
+            "length": 1,
+            "payload_hex": "00"
+          }
+        ],
+        "expected_error": "InvalidPriority"
+      },
+      {
+        "name": "body_too_large",
+        "media": {
+          "kind": 4,
+          "ts": 1.0,
+          "seq": 1
+        },
+        "fragments": [
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 4194294,
+            "length": 20,
+            "payload_hex": ""
+          }
+        ],
+        "expected_error": "BodyTooLarge"
+      },
+      {
+        "name": "length_mismatch",
+        "media": {
+          "kind": 4,
+          "ts": 1.0,
+          "seq": 1
+        },
+        "fragments": [
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 0,
+            "length": 10,
+            "payload_hex": "000102"
+          }
+        ],
+        "expected_error": "LengthMismatch"
+      },
+      {
+        "name": "overlap",
+        "media": {
+          "kind": 4,
+          "ts": 1.0,
+          "seq": 1
+        },
+        "fragments": [
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 0,
+            "length": 10,
+            "payload_hex": "00000000000000000000"
+          },
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 5,
+            "length": 10,
+            "payload_hex": "11111111111111111111"
+          }
+        ],
+        "expected_error": "Overlap"
+      },
+      {
+        "name": "sequence_mismatch",
+        "media": {
+          "kind": 4,
+          "ts": 1.0,
+          "seq": 1
+        },
+        "fragments": [
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 0,
+            "length": 10,
+            "payload_hex": "00000000000000000000",
+            "seq": 1
+          },
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 10,
+            "length": 10,
+            "payload_hex": "11111111111111111111",
+            "seq": 2
+          }
+        ],
+        "expected_error": "SequenceMismatch"
+      },
+      {
+        "name": "fragment_identity_mismatch",
+        "media": {
+          "kind": 4,
+          "ts": 1.0,
+          "seq": 1
+        },
+        "fragments": [
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 0,
+            "length": 10,
+            "payload_hex": "00000000000000000000"
+          },
+          {
+            "display": 2,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 10,
+            "length": 10,
+            "payload_hex": "11111111111111111111"
+          }
+        ],
+        "expected_error": "FragmentMismatch"
+      },
+      {
+        "name": "missing_fragment_start",
+        "media": {
+          "kind": 4,
+          "ts": 1.0,
+          "seq": 1
+        },
+        "fragments": [
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 5,
+            "length": 10,
+            "payload_hex": "00000000000000000000"
+          }
+        ],
+        "expected_error": "MissingFragmentStart"
+      },
+      {
+        "name": "gap",
+        "media": {
+          "kind": 4,
+          "ts": 1.0,
+          "seq": 1
+        },
+        "fragments": [
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 0,
+            "length": 10,
+            "payload_hex": "00000000000000000000"
+          },
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 20,
+            "length": 10,
+            "payload_hex": "11111111111111111111"
+          }
+        ],
+        "expected_error": "Gap"
+      },
+      {
+        "name": "incomplete_body",
+        "media": {
+          "kind": 4,
+          "ts": 1.0,
+          "seq": 1
+        },
+        "fragments": [],
+        "expected_error": "IncompleteBody"
+      },
+      {
+        "name": "short_body",
+        "media": {
+          "kind": 4,
+          "ts": 1.0,
+          "seq": 1
+        },
+        "fragments": [
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 0,
+            "length": 10,
+            "payload_hex": "00010203040506070809"
+          }
+        ],
+        "expected_error": "ShortBody"
+      },
+      {
+        "name": "hash_mismatch",
+        "media": {
+          "kind": 4,
+          "ts": 1.0,
+          "seq": 99
+        },
+        "fragments": [
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 0,
+            "length": 144,
+            "payload_hex": "18ae6cddcbcc263180875213bda5ace6b6a2c02b166d7330df0574feaceb856d003a7b22736571223a31372c227769647468223a313238302c22686569676874223a3830302c22646973706c6179223a302c227363616c65223a327dffd8ffe000104a46494600010100000100010000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1ee0"
+          }
+        ],
+        "expected_error": "HashMismatch"
+      },
+      {
+        "name": "meta_too_large",
+        "media": {
+          "kind": 4,
+          "ts": 1.0,
+          "seq": 99
+        },
+        "fragments": [
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 0,
+            "length": 2110,
+            "payload_hex": "58e2ce62d208e62fd4d487e644d23b47bece14c13fa89f98b02ebb592537fb98081a7b22736571223a312c2274696c655f67726964223a2261616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161227d0102"
+          }
+        ],
+        "expected_error": "MetaTooLarge"
+      },
+      {
+        "name": "meta_invalid_json",
+        "media": {
+          "kind": 4,
+          "ts": 1.0,
+          "seq": 99
+        },
+        "fragments": [
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 0,
+            "length": 37,
+            "payload_hex": "c30a84a56c2654c4b60b7996204c285ac8c16a3b1dff7976efe7ed07dfc989d200017b0304"
+          }
+        ],
+        "expected_error": "InvalidMetaJson"
+      },
+      {
+        "name": "empty_masked_jpeg",
+        "media": {
+          "kind": 4,
+          "ts": 1.0,
+          "seq": 99
+        },
+        "fragments": [
+          {
+            "display": 1,
+            "source_seq": 5,
+            "priority": 2,
+            "offset": 0,
+            "length": 43,
+            "payload_hex": "4bd781d02906049d22c1584aeb71107bf816b8a8f4fd9ca1e1b075b62ac7433400097b22736571223a317d"
+          }
+        ],
+        "expected_error": "EmptyMaskedJpeg"
+      }
+    ]
+  },
+  "control_frames": {
+    "transport": "WebSocket text frame carrying one JSON envelope",
+    "endpoint": "/v1/session",
+    "envelope_fixture": {
+      "type": "say",
+      "id": "e1",
+      "session": "s1",
+      "ts": 1.0,
+      "data": {
+        "text": "This is a dry run."
+      }
+    },
+    "checksum": "no CRC in protocol v1; kind 4 uses offset-0 SHA-256"
+  }
+}
