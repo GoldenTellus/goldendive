@@ -94,12 +94,18 @@ fn vertical_packages_load_with_provenance_and_safe_execute_through_host() {
         assert_eq!(tsv["delimiter"], "\t");
         assert_eq!(tsv["rows"][1][0], "Widget");
 
-        let xlsx = host
+        let missing_xlsx = host
             .execute("excel.xlsx.read", &json!({"path": "fixtures/book.xlsx"}))
             .unwrap_err();
-        assert!(matches!(xlsx, PluginError::Unsupported(_)));
-        assert_eq!(xlsx.code(), "plugin_unsupported");
+        assert!(matches!(missing_xlsx, PluginError::Invalid(_)));
+        assert_eq!(missing_xlsx.code(), "plugin_invalid_args");
         assert!(!project.join("fixtures/book.xlsx").exists());
+
+        fs::write(project.join("bad.xlsx"), b"not a zip").unwrap();
+        let malformed_xlsx = host
+            .execute("excel.xlsx.read", &json!({"path": "bad.xlsx"}))
+            .unwrap_err();
+        assert_eq!(malformed_xlsx.code(), "plugin_parse_error");
 
         assert!(matches!(
             host.execute("sample.echo", &json!({"text": "x"})),
@@ -207,14 +213,76 @@ fn vertical_packages_load_with_provenance_and_safe_execute_through_host() {
         .unwrap();
     assert_eq!(read_back["rows"][1][0], "a,b");
 
-    let xlsx_write = runtime
+    // Excel XLSX dry-run/confirm, atomic write and read-back roundtrip.
+    let xlsx_sheets = json!([
+        {
+            "name": "Data",
+            "rows": [
+                ["name", "score", "active"],
+                ["Ada", 10, true],
+                ["李雷", 3.5, false],
+                ["formula", "=1+1", null]
+            ]
+        },
+        {
+            "name": "Notes",
+            "rows": [["note", "line1\nline2"]]
+        }
+    ]);
+    let xlsx_dry = runtime
         .execute(
             "excel.xlsx.write",
-            &json!({"path": "out/book.xlsx", "rows": [["a"]], "dry_run": false, "confirm": true}),
+            &json!({"path": "out/book.xlsx", "sheets": xlsx_sheets}),
+        )
+        .unwrap();
+    assert_eq!(xlsx_dry["dry_run"], true);
+    assert_eq!(xlsx_dry["sheet_count"], 2);
+    assert_eq!(xlsx_dry["sheet_names"], json!(["Data", "Notes"]));
+    assert!(!project.join("out/book.xlsx").exists());
+
+    let xlsx_refused = runtime
+        .execute(
+            "excel.xlsx.write",
+            &json!({"path": "out/book.xlsx", "sheets": xlsx_sheets, "dry_run": false}),
         )
         .unwrap_err();
-    assert_eq!(xlsx_write.code(), "plugin_unsupported");
+    assert_eq!(xlsx_refused.code(), "confirmation_required");
     assert!(!project.join("out/book.xlsx").exists());
+
+    let xlsx_written = runtime
+        .execute(
+            "excel.xlsx.write",
+            &json!({"path": "out/book.xlsx", "sheets": xlsx_sheets, "dry_run": false, "confirm": true}),
+        )
+        .unwrap();
+    assert_eq!(xlsx_written["dry_run"], false);
+    assert_eq!(xlsx_written["sheet_count"], 2);
+    assert_eq!(xlsx_written["row_count"], 5);
+    assert!(project.join("out/book.xlsx").is_file());
+
+    let xlsx_read = runtime
+        .execute("excel.xlsx.read", &json!({"path": "out/book.xlsx"}))
+        .unwrap();
+    assert_eq!(xlsx_read["sheet_names"], json!(["Data", "Notes"]));
+    assert_eq!(xlsx_read["sheets"][0]["rows"][1][1], 10);
+    assert_eq!(xlsx_read["sheets"][0]["rows"][2][0], "李雷");
+    assert_eq!(xlsx_read["sheets"][0]["rows"][3][1], "=1+1");
+    assert_eq!(xlsx_read["sheets"][0]["rows"][3][2], Value::Null);
+    assert_eq!(xlsx_read["sheets"][1]["rows"][0][1], "line1\nline2");
+
+    let xlsx_filtered = runtime
+        .execute(
+            "excel.xlsx.read",
+            &json!({"path": "out/book.xlsx", "sheet": "Notes"}),
+        )
+        .unwrap();
+    assert_eq!(xlsx_filtered["sheet_count"], 1);
+    assert_eq!(xlsx_filtered["sheets"][0]["name"], "Notes");
+
+    let xlsx_bad = runtime
+        .execute("excel.xlsx.read", &json!({"path": "bad.xlsx"}))
+        .unwrap_err();
+    assert_eq!(xlsx_bad.code(), "plugin_parse_error");
 
     let _ = fs::remove_dir_all(&project);
 }

@@ -117,8 +117,19 @@ fn plugin_actions_are_discoverable_guideable_and_executable_via_mcp_handler() {
         "get_action_guide",
         json!({"action_id": "excel.xlsx.write"}),
     );
-    assert!(xlsx_guide.content.contains("NOT SUPPORTED"));
-    assert!(xlsx_guide.content.contains("plugin_unsupported"));
+    assert!(xlsx_guide.content.contains(".xlsx"));
+    assert!(xlsx_guide.content.contains("dry_run"));
+    assert!(xlsx_guide.content.contains("confirm"));
+    assert!(xlsx_guide.content.contains("literal"));
+    assert!(!xlsx_guide.content.contains("NOT SUPPORTED"));
+    let xlsx_read_guide = call(
+        &handler,
+        "get_action_guide",
+        json!({"action_id": "excel.xlsx.read"}),
+    );
+    assert!(xlsx_read_guide.content.contains(".xlsx"));
+    assert!(xlsx_read_guide.content.contains("never evaluated"));
+    assert!(xlsx_read_guide.content.contains("16 MiB"));
 
     // Core meta action lists plugin actions without any backend.
     let listed = call(
@@ -218,7 +229,7 @@ fn plugin_actions_are_discoverable_guideable_and_executable_via_mcp_handler() {
     assert!(!export.is_error);
     assert!(project.join("exports/clip/draft_summary.json").is_file());
 
-    // Excel CSV read + honest xlsx refusal.
+    // Excel CSV read + real XLSX write/read roundtrip and honest failures.
     let csv = call(
         &handler,
         "execute_action",
@@ -227,16 +238,82 @@ fn plugin_actions_are_discoverable_guideable_and_executable_via_mcp_handler() {
     assert!(!csv.is_error);
     assert_eq!(csv.structured_content.as_ref().unwrap()["row_count"], 3);
 
-    let xlsx = call(
+    let xlsx_sheets = json!([
+        {"name": "Data", "rows": [["name", "score", "active"], ["Ada", 10, true], ["李雷", 3.5, false]]},
+        {"name": "Notes", "rows": [["formula", "=1+1"]]}
+    ]);
+    let xlsx_dry = call(
         &handler,
         "execute_action",
         json!({
             "action_id": "excel.xlsx.write",
-            "input": {"path": "out/book.xlsx", "rows": [["a"]], "dry_run": false, "confirm": true}
+            "input": {"path": "out/book.xlsx", "sheets": xlsx_sheets}
         }),
     );
-    assert_eq!(error_code(&xlsx), "plugin_unsupported");
+    assert!(!xlsx_dry.is_error);
+    assert_eq!(
+        xlsx_dry.structured_content.as_ref().unwrap()["dry_run"],
+        json!(true)
+    );
     assert!(!project.join("out/book.xlsx").exists());
+
+    let xlsx_refused = call(
+        &handler,
+        "execute_action",
+        json!({
+            "action_id": "excel.xlsx.write",
+            "input": {"path": "out/book.xlsx", "sheets": xlsx_sheets, "dry_run": false}
+        }),
+    );
+    assert_eq!(error_code(&xlsx_refused), "confirmation_required");
+    assert!(!project.join("out/book.xlsx").exists());
+
+    let xlsx_written = call(
+        &handler,
+        "execute_action",
+        json!({
+            "action_id": "excel.xlsx.write",
+            "input": {"path": "out/book.xlsx", "sheets": xlsx_sheets, "dry_run": false, "confirm": true}
+        }),
+    );
+    assert!(!xlsx_written.is_error);
+    assert_eq!(
+        xlsx_written.structured_content.as_ref().unwrap()["sheet_count"],
+        2
+    );
+    assert!(project.join("out/book.xlsx").is_file());
+
+    let xlsx_read = call(
+        &handler,
+        "execute_action",
+        json!({"action_id": "excel.xlsx.read", "input": {"path": "out/book.xlsx"}}),
+    );
+    assert!(!xlsx_read.is_error);
+    let xlsx_body = xlsx_read.structured_content.as_ref().unwrap();
+    assert_eq!(xlsx_body["sheet_names"], json!(["Data", "Notes"]));
+    assert_eq!(xlsx_body["sheets"][0]["rows"][1][0], "Ada");
+    assert_eq!(xlsx_body["sheets"][0]["rows"][1][1], 10);
+    assert_eq!(xlsx_body["sheets"][0]["rows"][2][0], "李雷");
+    assert_eq!(xlsx_body["sheets"][1]["rows"][0][1], "=1+1");
+
+    fs::write(project.join("bad.xlsx"), b"not a zip").unwrap();
+    let xlsx_bad = call(
+        &handler,
+        "execute_action",
+        json!({"action_id": "excel.xlsx.read", "input": {"path": "bad.xlsx"}}),
+    );
+    assert_eq!(error_code(&xlsx_bad), "plugin_parse_error");
+
+    let xlsx_escape = call(
+        &handler,
+        "execute_action",
+        json!({
+            "action_id": "excel.xlsx.write",
+            "input": {"path": "../escape.xlsx", "rows": [["a"]], "dry_run": false, "confirm": true}
+        }),
+    );
+    assert_eq!(error_code(&xlsx_escape), "plugin_invalid_args");
+    assert!(!project.parent().unwrap().join("escape.xlsx").exists());
 
     let _ = fs::remove_dir_all(&project);
 }
