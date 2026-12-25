@@ -7,4 +7,10 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+gd-config = { path = "../gd-config" }
+gd-core = { path = "../gd-core" }
+gd-discovery = { path = "../gd-discovery" }
+gd-platform = { path = "../gd-platform" }
+gd-protocol = { path = "../gd-protocol" }
+gd-safety = { path = "../gd-safety" }
 serde_json.workspace = true

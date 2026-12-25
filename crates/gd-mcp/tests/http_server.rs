@@ -88,7 +88,7 @@ fn send(addr: SocketAddr, raw: &[u8]) -> String {
 
 fn post(addr: SocketAddr, body: &str) -> String {
     let raw = format!(
-        "POST /mcp HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nAccept: application/json\r\nContent-Length: {}\r\n\r\n{}",
+        "POST /mcp HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\nAccept: application/json\r\nContent-Length: {}\r\n\r\n{}",
         body.len(),
         body
     );
@@ -155,7 +155,7 @@ fn post_over_tcp_matches_stdio_responses() {
 
     let ping = r#"{"jsonrpc":"2.0","id":5,"method":"ping"}"#;
     let raw = format!(
-        "POST /mcp HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer top-secret\r\nCookie: s=secret\r\nContent-Type: application/json\r\nAccept: application/json\r\nContent-Length: {}\r\n\r\n{}",
+        "POST /mcp HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nAuthorization: Bearer top-secret\r\nCookie: s=secret\r\nContent-Type: application/json\r\nAccept: application/json\r\nContent-Length: {}\r\n\r\n{}",
         ping.len(),
         ping
     );
@@ -178,15 +178,24 @@ fn notification_and_unsupported_methods() {
 
     let get = Response::parse(&send(
         running.addr,
-        b"GET /mcp HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        b"GET /mcp HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
     ));
-    assert_eq!((get.status, get.body.as_str()), (405, ""));
-    assert_eq!(get.header("allow"), Some("POST"));
+    assert_eq!((get.status, get.body.as_str()), (406, ""));
     assert_eq!(get.header("connection"), Some("close"));
+
+    let no_session = Response::parse(&send(
+        running.addr,
+        b"GET /mcp HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nAccept: text/event-stream\r\n\r\n",
+    ));
+    assert_eq!(no_session.status, 400);
+    assert_eq!(
+        serde_json::from_str::<Value>(&no_session.body).unwrap()["error"]["code"],
+        gd_mcp::jsonrpc::INVALID_REQUEST
+    );
 
     let other = Response::parse(&send(
         running.addr,
-        b"GET /other HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        b"GET /other HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
     ));
     assert_eq!(other.status, 404);
     running.stop();
@@ -215,10 +224,44 @@ fn malformed_bounds_and_chunked_are_rejected() {
         413
     );
 
-    let chunked = "POST /mcp HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nAccept: application/json\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n";
+    let ping = r#"{"jsonrpc":"2.0","id":9,"method":"ping"}"#;
+    let chunked = format!(
+        "POST /mcp HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\nAccept: application/json\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{}\r\n0\r\n\r\n",
+        8,
+        &ping[..8]
+    );
+    let chunked_resp = Response::parse(&send(running.addr, chunked.as_bytes()));
+    assert_eq!(chunked_resp.status, 400);
+    let complete = format!(
+        "POST /mcp HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\nAccept: application/json\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{}\r\n{:x}\r\n{}\r\n0\r\n\r\n",
+        8,
+        &ping[..8],
+        ping.len() - 8,
+        &ping[8..]
+    );
+    let resp = Response::parse(&send(running.addr, complete.as_bytes()));
+    assert_eq!(resp.status, 200);
+    assert_eq!(serde_json::from_str::<Value>(&resp.body).unwrap()["id"], 9);
+
+    let empty_chunked = "POST /mcp HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\nAccept: application/json\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n";
     assert_eq!(
-        Response::parse(&send(running.addr, chunked.as_bytes())).status,
+        Response::parse(&send(running.addr, empty_chunked.as_bytes())).status,
+        400
+    );
+    let unsupported = "POST /mcp HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\nAccept: application/json\r\nTransfer-Encoding: gzip\r\n\r\n";
+    assert_eq!(
+        Response::parse(&send(running.addr, unsupported.as_bytes())).status,
         501
+    );
+    let smuggling = "POST /mcp HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\nAccept: application/json\r\nContent-Length: 2\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n";
+    assert_eq!(
+        Response::parse(&send(running.addr, smuggling.as_bytes())).status,
+        400
+    );
+    let malformed_chunk = "POST /mcp HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\nAccept: application/json\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n";
+    assert_eq!(
+        Response::parse(&send(running.addr, malformed_chunk.as_bytes())).status,
+        400
     );
 
     let many: String = (0..=MAX_HTTP_HEADERS)

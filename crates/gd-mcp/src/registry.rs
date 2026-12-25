@@ -1,4 +1,4 @@
-use serde_json::Value;
+use serde_json::{json, Value};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToolResult {
@@ -29,11 +29,7 @@ pub trait ToolHandler: Send + Sync {
 
 pub fn dispatch(handler: &dyn ToolHandler, name: &str, args: &Value) -> ToolResult {
     if !crate::tools::TOOL_NAMES.contains(&name) {
-        return ToolResult {
-            content: format!("unknown tool: {name}"),
-            structured_content: None,
-            is_error: true,
-        };
+        return error_result("unknown_tool", format!("unknown tool: {name}"));
     }
     match handler.call(name, args) {
         Ok(mut result) => {
@@ -42,11 +38,15 @@ pub fn dispatch(handler: &dyn ToolHandler, name: &str, args: &Value) -> ToolResu
             }
             result
         }
-        Err(e) => ToolResult {
-            content: format!("{}: {}", e.code, e.message),
-            structured_content: None,
-            is_error: true,
-        },
+        Err(e) => error_result(e.code, e.message),
+    }
+}
+
+fn error_result(code: &'static str, message: String) -> ToolResult {
+    ToolResult {
+        content: format!("{code}: {message}"),
+        structured_content: Some(json!({"error": {"code": code, "message": message}})),
+        is_error: true,
     }
 }
 
