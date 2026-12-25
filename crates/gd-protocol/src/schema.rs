@@ -85,8 +85,11 @@ pub const CLIENT_ERRORS: [&str; 15] = [
 ];
 
 pub fn schema_sha256() -> String {
+    // Hash canonical LF line endings so Windows checkouts with CRLF produce
+    // the same protocol digest as macOS/Linux.
+    let canonical = SCHEMA_JSON.replace("\r\n", "\n");
     let mut h = Sha256::new();
-    h.update(SCHEMA_JSON.as_bytes());
+    h.update(canonical.as_bytes());
     format!("{:x}", h.finalize())
 }
 
