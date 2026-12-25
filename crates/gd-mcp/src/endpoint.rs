@@ -1,6 +1,7 @@
 //! Stateful MCP Streamable HTTP endpoint: sessions, SSE `GET`, `DELETE` and `/health`.
 use std::time::{Duration, Instant};
 
+use crate::control_plane::{handle_control_request, is_control_path, ControlPlane};
 use crate::endpoint_mcp::{handle_delete, handle_get, handle_post};
 use crate::health::HealthInfo;
 use crate::http::{
@@ -21,6 +22,7 @@ pub struct HttpState {
     pub sessions: McpSessionStore,
     pub policy: HttpPolicy,
     pub health: HealthInfo,
+    control: ControlPlane,
     rate_limiter: RateLimiter,
     started_at: Instant,
 }
@@ -42,6 +44,7 @@ impl HttpState {
             sessions,
             policy,
             health,
+            control: ControlPlane::default(),
             rate_limiter,
             started_at: Instant::now(),
         }
@@ -61,6 +64,15 @@ impl HttpState {
     pub fn with_health(mut self, health: HealthInfo) -> Self {
         self.health = health;
         self
+    }
+
+    pub fn with_control_plane(mut self, control: ControlPlane) -> Self {
+        self.control = control;
+        self
+    }
+
+    pub fn control_plane(&self) -> &ControlPlane {
+        &self.control
     }
 
     pub fn sessions(&self) -> &McpSessionStore {
@@ -98,6 +110,9 @@ pub fn handle_http_action(
     }
     if path == HEALTH_PATH || path == STATUS_PATH {
         return HttpAction::Response(handle_health(state, method, headers));
+    }
+    if is_control_path(path) {
+        return HttpAction::Response(handle_control(state, method, path, headers, body));
     }
     if path != MCP_PATH {
         return HttpAction::Response(empty(404));
@@ -175,6 +190,33 @@ fn handle_health(state: &HttpState, method: &str, headers: &[(String, String)]) 
         state.started_at.elapsed().as_millis(),
     );
     json_response(200, json.to_string().into_bytes())
+}
+
+fn handle_control(
+    state: &HttpState,
+    method: &str,
+    path: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+) -> HttpResponse {
+    if !state.policy.origin.allows(header_value(headers, "origin")) {
+        return empty(403);
+    }
+    if !auth_ok(&state.policy, headers) {
+        let mut response = empty(401);
+        response
+            .headers
+            .push(("WWW-Authenticate".into(), "Bearer".into()));
+        return response;
+    }
+    if let Err(retry) = state.rate_limiter.try_acquire() {
+        let mut response = empty(429);
+        response
+            .headers
+            .push(("Retry-After".into(), retry_after(retry)));
+        return response;
+    }
+    handle_control_request(&state.control, method, path, headers, body)
 }
 
 fn auth_ok(policy: &HttpPolicy, headers: &[(String, String)]) -> bool {
