@@ -59,8 +59,16 @@ public enum OpenTarget: Equatable {
         guard let url = URL(string: target),
               url.scheme?.lowercased() == scheme else { return nil }
         if scheme == "mailto" {
-            guard !target.contains("#"), url.path.contains("@"),
-                  !url.path.contains("/"), !url.path.contains(":") else { return nil }
+            // Validate the raw address rather than URL.path: Foundation's
+            // non-hierarchical path parsing differs across macOS versions.
+            let rest = String(target.dropFirst("mailto:".count))
+            let address = rest.split(
+                separator: "?", maxSplits: 1, omittingEmptySubsequences: false
+            ).first.map(String.init) ?? ""
+            guard !target.contains("#"), let at = address.firstIndex(of: "@"),
+                  at != address.startIndex,
+                  address.index(after: at) != address.endIndex,
+                  !address.contains("/"), !address.contains(":") else { return nil }
             return url
         }
         guard let host = url.host, !host.isEmpty else { return nil }
