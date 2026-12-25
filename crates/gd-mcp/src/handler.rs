@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use gd_config::Config;
 use gd_core::{is_guide_allowed, is_mutating_op, Step};
 use gd_discovery::{default_catalog, ActionCatalog};
+use gd_plugin::PluginRuntime;
 use gd_protocol::Mode;
 use gd_safety::{Caller, EgressPolicy};
 use serde_json::Value;
@@ -23,6 +24,7 @@ pub struct CoreToolHandler {
     pub(crate) egress: EgressPolicy,
     pub(crate) caller_loopback: bool,
     pub(crate) backend: Option<Arc<dyn RuntimeBackend>>,
+    pub(crate) plugins: Option<Arc<PluginRuntime>>,
     pub(crate) mode: Mutex<Mode>,
     pub(crate) readonly: AtomicBool,
 }
@@ -40,6 +42,7 @@ impl CoreToolHandler {
             egress: EgressPolicy::new(Vec::<String>::new(), Vec::<String>::new(), false, false),
             caller_loopback: false,
             backend: None,
+            plugins: None,
             mode: Mutex::new(Mode::DryRun),
             readonly: AtomicBool::new(false),
         }
@@ -62,6 +65,9 @@ impl CoreToolHandler {
 
     pub fn with_catalog(mut self, catalog: ActionCatalog) -> Self {
         self.catalog = catalog;
+        if let Some(runtime) = &self.plugins {
+            self.catalog.register_plugins(runtime.registry());
+        }
         self
     }
 
@@ -77,6 +83,16 @@ impl CoreToolHandler {
 
     pub fn with_backend(mut self, backend: Arc<dyn RuntimeBackend>) -> Self {
         self.backend = Some(backend);
+        self
+    }
+
+    /// Attach an explicit plugin runtime and expose its plugin actions in the
+    /// discovery catalog. Plugin actions execute only through this binding; when
+    /// absent they remain discoverable (if registered) but execution is gated with
+    /// `capability_unavailable`.
+    pub fn with_plugin_runtime(mut self, runtime: Arc<PluginRuntime>) -> Self {
+        self.catalog.register_plugins(runtime.registry());
+        self.plugins = Some(runtime);
         self
     }
 

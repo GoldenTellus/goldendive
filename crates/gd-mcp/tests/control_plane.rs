@@ -442,7 +442,7 @@ fn providers_and_guides_are_read_only_lists() {
 
     let (status, body) = send(&plane, "GET", "/guides", None);
     assert_eq!(status, 200);
-    assert_eq!(body["catalog_version"], 1);
+    assert_eq!(body["catalog_version"], 2);
     assert!(body["count"].as_u64().unwrap() > 10);
     let appearance = body["guides"]
         .as_array()

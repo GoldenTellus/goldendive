@@ -1,0 +1,32 @@
+{
+  "format": "goldendive.jianying.draft.v1",
+  "version": 1,
+  "name": "sample",
+  "canvas_config": {
+    "width": 1080,
+    "height": 1920,
+    "ratio": "9:16"
+  },
+  "fps": 30,
+  "duration_ms": 3000,
+  "materials": {
+    "texts": [],
+    "audios": [],
+    "transitions": []
+  },
+  "tracks": [
+    {
+      "type": "video",
+      "segments": [],
+      "transitions": []
+    },
+    {
+      "type": "text",
+      "segments": []
+    },
+    {
+      "type": "audio",
+      "segments": []
+    }
+  ]
+}

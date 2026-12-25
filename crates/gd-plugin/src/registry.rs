@@ -46,6 +46,17 @@ impl PluginRegistry {
             .flat_map(|m| m.actions.iter())
             .collect()
     }
+    /// Actions paired with their owning plugin id (used by discovery catalogs).
+    pub fn action_entries(&self) -> Vec<(&str, &PluginAction)> {
+        self.manifests
+            .iter()
+            .flat_map(|m| m.actions.iter().map(move |action| (m.id.as_str(), action)))
+            .collect()
+    }
+    /// Manifest for one plugin id, if loaded.
+    pub fn get(&self, id: &str) -> Option<&Manifest> {
+        self.manifests.iter().find(|m| m.id == id)
+    }
     pub fn find_action(&self, id: &str) -> Option<&PluginAction> {
         self.actions().into_iter().find(|a| a.id == id)
     }
@@ -65,6 +76,7 @@ mod tests {
             min_goldendive: "1.0.0".into(),
             license: "MIT".into(),
             source: "original".into(),
+            catalog_version: crate::manifest::DEFAULT_CATALOG_VERSION,
             actions: vec![PluginAction {
                 id: action.into(),
                 summary: "s".into(),

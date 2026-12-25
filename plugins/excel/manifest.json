@@ -1,0 +1,42 @@
+{
+  "id": "excel",
+  "name": "Excel CSV/TSV Plugin",
+  "version": "0.1.0",
+  "api_version": 1,
+  "min_goldendive": "1.0.0",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "source": "original",
+  "catalog_version": 2,
+  "actions": [
+    {
+      "id": "excel.csv.read",
+      "summary": "Read a CSV or TSV table from the designated project dir",
+      "guide": "args: {\"path\":\"data/sample.csv\",\"delimiter\":\",\"}. Read-only. `path` is relative to the project dir with .csv or .tsv extension; delimiter is ',' or '\\t' (defaults from extension). UTF-8 files up to 1 MiB, 10000 rows, 256 columns, 32768 chars per cell are parsed RFC-4180-style (doubled quotes and quoted newlines). Rejects traversal, absolute paths, symlinks and oversize/invalid files.",
+      "mutating": false
+    },
+    {
+      "id": "excel.csv.write",
+      "summary": "Write a bounded table to a CSV or TSV file in the designated project dir",
+      "guide": "args: {\"path\":\"out/report.csv\",\"rows\":[[\"name\",\"score\"],[\"Ada\",10]],\"delimiter\":\",\",\"dry_run\":true,\"confirm\":false}. Rows are arrays of strings/numbers/booleans/null; cells are quoted when needed. Path is relative with .csv/.tsv extension; delimiter ',' or '\\t' (defaults from extension). Mutating actions default to dry_run=true; real writes require dry_run=false and confirm=true. Bounded to 1 MiB / 10000 rows / 256 columns / 100000 cells; symlinks and traversal are rejected.",
+      "mutating": true
+    },
+    {
+      "id": "excel.xlsx.read",
+      "summary": "Read .xlsx (NOT SUPPORTED in this build; requires an approved ZIP/XML dependency)",
+      "guide": "NOT SUPPORTED. Reading .xlsx binary workbooks requires a ZIP/XML dependency (e.g. calamine or zip + quick-xml) that has not been approved. This action always returns structured error code plugin_unsupported and never reports fake success. Use excel.csv.read with .csv/.tsv instead; see plugins/excel/README.md for the dependency decision needed.",
+      "mutating": false
+    },
+    {
+      "id": "excel.xlsx.write",
+      "summary": "Write .xlsx (NOT SUPPORTED in this build; requires an approved ZIP/XML dependency)",
+      "guide": "NOT SUPPORTED. Writing .xlsx binary workbooks requires a ZIP/XML dependency (e.g. rust_xlsxwriter or zip + quick-xml) that has not been approved. This action always returns structured error code plugin_unsupported and writes nothing. Use excel.csv.write with .csv/.tsv instead; see plugins/excel/README.md for the dependency decision needed.",
+      "mutating": true
+    }
+  ],
+  "permissions": {
+    "apps": [],
+    "needs_foreground": false,
+    "writes_files": true,
+    "network": false
+  }
+}
