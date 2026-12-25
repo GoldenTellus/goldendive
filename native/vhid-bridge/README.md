@@ -96,10 +96,11 @@ GoldendiveHIDBridge [--karabiner-sock PATH] [--bridge-sock PATH]
 
 ### Known gaps (tracked by scope C-08)
 
-- Request-level token auth + audit are implemented on the bridge; the
-  goldendive app-side client (event taps, 256-slot queue, f42 tunnel, reading
-  the token from `SDInstallTokenFile` and sending `SD_BRIDGE_OP_AUTH` first) is
-  not part of this bridge port yet.
+- Request-level token auth + audit are implemented on the bridge; the Rust
+  app-side client (`crates/gd-macos-client/src/vh_bridge.rs`) discovers paths
+  from `SDInstallTokenFile`/`SDInstallEndpointFile`, sends `SD_BRIDGE_OP_AUTH`
+  first, and exposes status/pointing/keyboard/reset. Event taps, the 256-slot
+  queue, and the f42 tunnel are still not ported.
 - The token is readable by the console GUI uid (0600) so the app can use it;
   same-uid processes could read it. This is layered with `getpeereid()` and is
   intended as defense-in-depth until app-side client identity checks land.

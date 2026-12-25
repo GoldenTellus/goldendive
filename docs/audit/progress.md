@@ -70,8 +70,11 @@
 | #67 | `784b06f` | P0 harness 权限请求按钮/麦克风 UsageDescription + TCC 验证记录 + 短期终端启动/后续单二进制 `--helper` 决策 | 256 |
 | #68 | `9549271` | 进度台账更新（#64–#67、256 Rust / 78 Swift） | 256 |
 | #69 | `f2cb06d` | P0 Spike 1：`native/vhid-bridge` + `scripts/{install,uninstall,build,vhid_status}_vhid.sh` + 请求级 token 鉴权/审计 + CI `native-vhid-bridge` | 256 |
+| #70 | `2d69149` | 审计文档：记录 VHID 合并与 owner P0 步骤 | 256 |
+| #71 | `c0600c6` | VHID 实装修复：`vhid_status` 通过 launchd label 识别 UUID 命名 bridge，endpoint 路径只去 CR/LF（保留空格） | 256 |
+| #72 | `d17b47b` | `gd-macos-client` app-side VHID bridge client（manifest/endpoint/token 校验、AUTH 首帧、status/pointing/keyboard/reset）+ doctor 测试注入 candidates 去宿主依赖 | 272 |
 
-当前 `cargo test --workspace --all-targets`：**256 passed, 0 failed**（2026-12-25 本地复核；另有 native/macos-helper Swift 78 tests；VHID `scripts/tests/test_vhid.py` 与 `test_vhid_bridge.py` 本地通过）；CI 含 macOS-intel/Ubuntu/Windows、Swift helper、native-vhid-bridge 与 security-supply-chain job。CI 配置见 `.github/workflows/ci.yml`（三平台均跑 `cargo test --workspace --all-targets`；macOS 额外 fmt/clippy）。
+当前 `cargo test --workspace --all-targets`：**272 passed, 0 failed**（2026-12-25 本地复核；另有 native/macos-helper Swift 78 tests；VHID `scripts/tests/test_vhid.py` 与 `test_vhid_bridge.py` 本地通过）；CI 含 macOS-intel/Ubuntu/Windows、Swift helper、native-vhid-bridge 与 security-supply-chain job。CI 配置见 `.github/workflows/ci.yml`（三平台均跑 `cargo test --workspace --all-targets`；macOS 额外 fmt/clippy）。
 
 ## 尚未完成（1.0 仍需继续）
 
@@ -90,7 +93,7 @@
 - 依赖审批/许可审计与 `cargo audit`/`cargo deny` CI 门禁（详见 `docs/audit/user-actions.md`）。
 - gd-desktop 的 Tauri 实际窗口/原生插件（NSPanel/level/sharing/ignoresMouse/NSVisualEffectView/CGEventTap）；`apps/desktop` 正式应用。
 - native/macos-helper：Swift JSONL 协议骨架 + 只读 `ax` 树查询已落（安全门先读 role/subrole/identifier、失败 fail-closed、永不读取 AXValue、跳过 secure 子树、caps/truncated 传播；78 Swift tests+smoke；独立隐私复核 PASS）；仍缺抓屏/输入/act/query/hash/mirror、socket/0600/同 UID 校验、签名 bundle/TCC 与 Skypro HID/mirror 迁移（owner 真机门禁）。
-- P0 真机 Spike 1：Karabiner VirtualHID 驱动安装/卸载脚本与 HID bridge 已合入（#69 `f2cb06d`；请求级 token 鉴权+审计、UUID 隔离、固定包 SHA/Team ID 校验、CI `native-vhid-bridge`）；仍需 owner 用管理员权限安装驱动扩展并执行 P1–P6/T1–T8；app-side bridge client（读 `SDInstallTokenFile`、AUTH 首帧、事件 tap/队列/f42 隧道）待实现。
+- P0 真机 Spike 1：驱动/bridge/脚本已合入（#69 `f2cb06d`）并已在真机完成 P1–P3：Karabiner v9.0.0 包安装 + 扩展 `[activated enabled]` + bridge READY（`driver_activated=1 driver_connected=1 kbd_ready=1 pointing_ready=1`；带 token AUTH 的 STATUS 全 1）；app-side Rust client 已合入（#72 `d17b47b`：manifest/endpoint/token 校验、AUTH 首帧、status/pointing/keyboard/reset）；仍缺事件 tap/256 槽队列/f42 隧道/桌面 app 接线，以及 owner 执行 P4–P6 与 T1–T8 真机矩阵。
 - 打包：短期 ad-hoc + 终端启动 P0 验证；后续主 App 单二进制 + `--helper` 模式免费统一 TCC 到主 App（owner 已确认）；发布签名/公证（Developer ID）待决定。
 - 真实验收 KPI（95%/P50/P95/反检测 E2E）、发布、基准。
 - 真实 BYOK/真机/权限类验证清单见 `docs/audit/user-actions.md`。

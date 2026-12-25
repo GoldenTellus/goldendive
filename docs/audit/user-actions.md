@@ -8,15 +8,24 @@
 
 - [x] P0 本地免费 ad-hoc 打包与 harness 已验证：`scripts/package-local.sh` 生成 `dist/local/Goldendive.app` + 嵌套 helper；辅助功能/录屏/麦克风/输入监控已在系统设置中开启；终端上下文启动 harness 点击 Check helper 返回 `ok:true, accessibility:true, screenRecording:true`（见 `docs/audit/p0-local-packaging.md`）。
 - [x] owner 已确认短期方案：继续当前 ad-hoc 打包 + 终端启动完成 P0 验证；后续打包改造为**主 App 单二进制 + `--helper` 模式**（免费统一 TCC 到主 App 一行；见 `docs/audit/p0-local-packaging.md`）。
-- [ ] P0 真机 Spike 1：仍需管理员安装 Karabiner 驱动/扩展、按 P1–P6 执行，并在真实桌面运行 T1–T8 注入矩阵；驱动脚本已交付，app-side VHID client（`SDInstallTokenFile` + AUTH 首帧）与 helper 输入/抓屏/act/query 仍待实现；单二进制 `--helper` 打包改造待实现。
-- [ ] P1：管理员安装 Karabiner-DriverKit-VirtualHIDDevice v9：先在仓库根执行 `./scripts/package-local.sh` 与 `./scripts/build_vhid.sh`，再执行 `sudo ./scripts/install_vhid.sh`（会校验固定 SHA-256/Developer ID、生成 0600 token、安装 UUID 隔离 LaunchDaemons；不触碰 Skypro）。
-- [ ] P2：系统设置 → 登录项与扩展 → 驱动程序扩展：启用 Karabiner
-- [ ] P3：授予权限：屏幕录制（重启生效）、辅助功能、输入监控、麦克风；确认 TCC 列表只出现 goldendive 主 App。完成后运行 `./scripts/vhid_status.sh`（只读、无需 sudo）确认 bridge/socket/token/扩展/日志；驱动细节用 `sudo tail -n 80 "<log_dir>"/*.log` 查看 `driver_activated=1` 等行。
+- [ ] P0 真机 Spike 1：P1–P3 已完成（见下方实装记录）；仍需按 P4–P6 演练并在真实桌面运行 T1–T8 注入矩阵；app-side Rust client 已交付，事件 tap/队列/f42 隧道/桌面 app 接线与 helper 输入/抓屏/act/query 仍待实现；单二进制 `--helper` 打包改造待实现。
+- [x] P1：管理员安装 Karabiner-DriverKit-VirtualHIDDevice v9.0.0：`package-local.sh` / `build_vhid.sh` / `sudo install_vhid.sh` 成功；包 SHA-256 与 Developer ID 校验通过，UUID 隔离 LaunchDaemons 已加载，bridge 监听 0600 socket，token 文件 0600。
+- [x] P2：系统设置 → 登录项与扩展 → 驱动程序扩展：`.Karabiner-VirtualHIDDevice-Manager` 扩展已启用；`systemextensionsctl list` 显示 `[activated enabled]`。
+- [x] P3：TCC 已授权：辅助功能、录屏与系统录音、输入监控、麦克风列表中 Goldendive/GoldendiveNative 均为勾选；harness 在 ZCode shell 上下文启动、点击 Check helper 返回 `accessibility:true, screenRecording:true`。`./scripts/vhid_status.sh` 显示 `RESULT: READY`；驱动日志显示 `driver_activated=1 driver_connected=1 virtual_hid_keyboard_ready=1 virtual_hid_pointing_ready=1`。
 - [ ] P4：执行 `tccutil reset` 恢复演练
 - [ ] P5：物理基线：真实鼠标/输入法/音量亮度键/200Hz
 - [ ] P6：卸载/重装演练：`--driver-only`、force-lock、保留独立 Karabiner
 - [ ] 运行 T1–T8 注入矩阵（自进程 HID / postToPid / SkyLight / SLPS / IME / SystemDefined / 白名单 / 看门狗）并记录结果
 - 详细步骤与判据：`docs/audit/phase0.md` §1；脚本操作与卸载见 `scripts/README-vhid.md`（卸载：`sudo ./scripts/uninstall_vhid.sh [--driver-only]`）。
+
+### P0 实装记录（2026-12-25）
+
+- 执行：`./scripts/package-local.sh` → `./scripts/build_vhid.sh` → `sudo ./scripts/install_vhid.sh`（在终端中由你输入管理员密码；脚本未修改 Skypro/独立 Karabiner）；系统设置中启用驱动扩展。
+- 结果：`./scripts/vhid_status.sh` → `RESULT: READY`；bridge 进程（root，UUID 命名二进制）运行，socket/endpoint 0600，token 0600，扩展 `[activated enabled]`，Karabiner daemon 运行。
+- 驱动日志：`connected to Karabiner daemon`；`driver_activated=1`、`driver_connected=1`、`virtual_hid_keyboard_ready=1`、`virtual_hid_pointing_ready=1`。
+- 请求鉴权：读取 manifest 的 `SDInstallEndpointFile`/`SDInstallTokenFile` 后发送 AUTH 首帧 + STATUS，返回 `auth ok=1`、`status ok=1 connected=1 driver_activated=1 driver_connected=1 kbd_ready=1 pointing_ready=1`（bridge pid 66135）。
+- TCC 验证：辅助功能/录屏/输入监控/麦克风列表中 Goldendive 与 GoldendiveNative 均为 1；从 ZCode shell 上下文启动 `dist/local/Goldendive.app/Contents/MacOS/Goldendive` 后点击 Check helper，返回 `accessibility:true, screenRecording:true`。注意：从系统设置看到两行是 ad-hoc 无共享 Team ID 的已知限制；终端窗口上下文本次返回 false，`zsh`/ZCode 上下文有效；重建 ad-hoc 后可能需重新勾选/确认。
+- 仍需你执行：P4 `tccutil reset` 恢复演练、P5 物理基线、P6 卸载/重装演练、T1–T8 注入矩阵（待事件 tap/队列/f42 隧道接线后运行）。
 
 ## 2. Tauri + Glisse PoC 真机验证（Spike 2）
 
