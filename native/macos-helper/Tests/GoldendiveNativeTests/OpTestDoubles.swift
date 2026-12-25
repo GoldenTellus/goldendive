@@ -340,6 +340,7 @@ func opTestSession(
     displays: StubDisplayCatalog = StubDisplayCatalog(),
     sessionProbe: StubSessionProbe = StubSessionProbe(),
     axService: AXQueryService = AXQueryService(),
+    audio: AudioService? = nil,
     accessibility: Bool = true,
     screenRecording: Bool = true
 ) -> HelperSession {
@@ -357,6 +358,6 @@ func opTestSession(
             status: PermissionStatus(accessibility: accessibility, screenRecording: screenRecording)
         ),
         axService: axService, apps: apps, appOps: appOps, axLive: axLive,
-        input: input, capture: capture, session: sessionProbe
+        input: input, capture: capture, audio: audio, session: sessionProbe
     )
 }

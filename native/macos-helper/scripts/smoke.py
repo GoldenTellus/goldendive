@@ -218,6 +218,55 @@ def scenario_malformed_and_ops(binary):
     print("PASS malformed/non-utf8/oversized/unknown/invalid-args/recovery")
 
 
+def scenario_audio_ops(binary):
+    """Non-hardware audio/TTS ops: status/voices/validation only (never starts capture or speaks)."""
+    lines = [
+        b'{"id":1,"op":"audio.status"}\n',
+        b'{"id":2,"op":"tts.voices","language":"en","limit":1}\n',
+        b'{"id":3,"op":"audio.play"}\n',
+        b'{"id":4,"op":"tts.speak","text":"   "}\n',
+        b'{"id":5,"op":"audio.stop"}\n',
+        b'{"id":6,"op":"audio.mute","muted":"yes"}\n',
+        b'{"id":7,"op":"shutdown"}\n',
+    ]
+    proc = run_helper(binary, b"".join(lines))
+    replies, _ = decode_replies(proc, "audio")
+    expect(len(replies) == 7, f"audio: expected 7 replies, got {len(replies)}")
+    status = replies[0]
+    expect(status["id"] == 1 and status["ok"] is True, f"audio.status failed: {status}")
+    expect(status.get("source") == "AVFoundation", f"audio.status source: {status}")
+    permissions = status.get("permissions") or {}
+    expect(permissions.get("microphone") in ("granted", "denied", "undetermined", "restricted"), "audio permission invalid")
+    expect(isinstance(permissions.get("granted"), bool), "audio permission granted must be bool")
+    capture = status.get("capture") or {}
+    expect(capture.get("state") == "idle" and capture.get("active") is False, "audio capture must be idle")
+    expect(capture.get("sample_rate") == 24000 and capture.get("frame_samples") == 480, "audio capture format invalid")
+    playback = status.get("playback") or {}
+    expect(playback.get("state") == "idle" and playback.get("muted") is False, "audio playback must be idle/unmuted")
+    speech = status.get("speech") or {}
+    expect(speech.get("speaking") is False and speech.get("speech_fallback") is True, "audio speech status invalid")
+    expect(isinstance(speech.get("voice_count"), int), "audio voice_count invalid")
+    expect("code" not in status and "error" not in status, "audio.status must omit code/error")
+
+    voices = replies[1]
+    expect(voices["id"] == 2 and voices["ok"] is True, f"tts.voices failed: {voices}")
+    expect(isinstance(voices.get("voices"), list) and len(voices["voices"]) <= 1, "tts.voices limit not applied")
+    expect(isinstance(voices.get("total"), int) and voices["total"] >= voices["count"], "tts.voices counts invalid")
+
+    missing_pcm = replies[2]
+    expect(missing_pcm["id"] == 3 and missing_pcm.get("code") == "invalid_args", "audio.play must require pcm")
+    expect(set(missing_pcm.keys()) == {"id", "ok", "code", "error"}, "audio.play error must omit payload")
+    empty_text = replies[3]
+    expect(empty_text["id"] == 4 and empty_text.get("code") == "invalid_args", "tts.speak must reject empty text")
+    stop = replies[4]
+    expect(stop["id"] == 5 and stop["ok"] is True and stop.get("stopped") is False, f"audio.stop idle failed: {stop}")
+    bad_mute = replies[5]
+    expect(bad_mute["id"] == 6 and bad_mute.get("code") == "invalid_args", "audio.mute must validate muted")
+    shutdown = replies[6]
+    expect(shutdown["id"] == 7 and shutdown["ok"] is True and shutdown.get("shutdown") is True, "audio shutdown failed")
+    print("PASS audio.status/tts.voices/validation")
+
+
 def validate_ax_payload(reply):
     expect(reply["ok"] is True, "ax success reply must be ok")
     expect("code" not in reply and "error" not in reply, "ax success must omit code/error")
@@ -689,6 +738,7 @@ def main():
             scenario_dev_mode,
             scenario_auth,
             scenario_malformed_and_ops,
+            scenario_audio_ops,
             scenario_ax,
             scenario_native_ops,
             scenario_interactive,
