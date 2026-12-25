@@ -1,11 +1,12 @@
 # GoldendiveNative — macOS native helper
 
 Phase 0 native macOS helper (scope C-01, OS-06). It is **protocol-first and
-honest**: JSONL stdin/stdout envelope, request authentication, health/preflight
-reporting, reset/shutdown, the read-only `ax` op, query/element/action ops, app
-and window lifecycle, screen/display capture, and synthetic input. Every op
-validates arguments and fails closed on missing permissions; unsupported
-sub-features return a structured error instead of faking success.
+honest**: JSONL stdin/stdout envelope or owner-only AF_UNIX socket envelope,
+request authentication, health/preflight reporting, reset/shutdown, the
+read-only `ax` op, query/element/action ops, app and window lifecycle,
+screen/display capture, and synthetic input. Every op validates arguments and
+fails closed on missing permissions; unsupported sub-features return a
+structured error instead of faking success.
 
 - Target: macOS 14+ Apple Silicon (arm64), Swift 6.3 / Xcode.
 - Dependencies: Foundation, AppKit, ApplicationServices, CoreGraphics,
@@ -175,10 +176,19 @@ returned `n` values can be used by `element`/`act`/`click`/`scroll`.
 
 ## JSONL protocol
 
-- Transport now: stdin/stdout, one JSON object per line (JSONL). stdout is
-  protocol-only; diagnostics go to stderr. A future phase adds AF_UNIX
-  `~/.local/state/goldendive/native.sock` (0600, dir 0700, flock single
-  instance); those socket/peer checks are **not** part of this scaffold.
+- Transports: stdin/stdout by default, and AF_UNIX socket mode via
+  `--socket [PATH]` or `--serve-socket PATH` (also `--socket=PATH` /
+  `--serve-socket=PATH`). With no socket flag, stdio behavior is unchanged.
+  `Goldendive --helper` accepts the same flags (e.g.
+  `Goldendive --helper --socket [PATH]`). In stdio mode stdout is protocol-only;
+  in socket mode all protocol replies go to the socket and stdout is empty.
+  Diagnostics always go to stderr only and never include tokens or request
+  content.
+- Default socket path follows `StatePaths`:
+  `~/.local/state/goldendive/native.sock`. The parent directory is created with
+  mode 0700; an existing owned parent is tightened to 0700. Symlinked parents,
+  foreign-owned parents, non-directory parents, paths containing `.`/`..`/empty
+  components, relative paths, and paths longer than 103 UTF-8 bytes are refused.
 - Maximum request line: **1 MiB (1,048,576 bytes, excluding `\n`)**. Lines
   without a newline at EOF are accepted. Oversized lines are dropped until the
   next newline and receive one `id:0` error; the next line is processed.
@@ -204,6 +214,45 @@ Example exchange (development mode, no token configured):
 {"id":3,"ok":true,"shutdown":true,"pid":12345}
 ```
 
+## Socket transport
+
+- **Permissions**: bound socket is a real Unix socket (never a symlink or
+  regular file) with mode **0600** and owner equal to the current effective UID.
+  The server sets `umask(077)` around `bind` and verifies/chmods to 0600 before
+  `listen`. The parent directory must be 0700 and owned by the current user.
+- **Single instance**: `flock(LOCK_EX|LOCK_NB)` on `<socket>.lock` (regular file
+  `0600`, `O_NOFOLLOW`). A second server for the same socket path fails with exit
+  code 1 and leaves the running server untouched. The lock file may remain on
+  disk (0600); the lock itself is released when the descriptor closes.
+- **Stale sockets**: after acquiring the lock, an existing path is removed only
+  when `lstat` shows a non-symlink Unix socket owned by the current UID with
+  owner-only permissions, a connect probe is refused, and a re-`lstat` still
+  matches the same device/inode/UID. Regular files, symlinks, foreign-owned
+  entries, loose-permission sockets, and live listeners are rejected and never
+  unlinked.
+- **Peer check**: every accepted connection is validated with `getpeereid(2)`;
+  only peers with the current effective UID are served (others are closed).
+- **Concurrency / framing**: a single-threaded `poll(2)` loop serves the same
+  `HelperSession`, allowing multiple sequential requests per connection and
+  multiple clients, bounded to **16 concurrent clients** by default. Requests
+  are processed one at a time in arrival order; a client above the bound is
+  closed. Each connection has its own 1 MiB `LineFramer`; pending writes per
+  client are bounded to 64 MiB (overflow closes that client). No server-side
+  request timeout is imposed; each op keeps its own validation/timeout behavior.
+- **Shutdown**: an authenticated `shutdown`/`bye` request replies on the socket,
+  flushes pending replies (bounded wait), closes the listener, and removes the
+  socket before exit 0. `SIGINT`/`SIGTERM` stop the loop and remove the socket.
+  Cleanup unlinks only the socket inode this server bound; a replaced path is
+  not removed. Unauthenticated shutdown is rejected with `auth_failed`.
+- **Errors**: listener/setup failures exit 1; invalid CLI arguments exit 2; a
+  clean shutdown or signal exits 0.
+
+```sh
+GOLDENDIVE_HELPER_TOKEN=dev-token .build/debug/GoldendiveNative \
+  --socket /tmp/goldendive-test/native.sock
+# or: Goldendive --helper --socket /tmp/goldendive-test/native.sock
+```
+
 ## Authentication
 
 - Token source: environment variable **`GOLDENDIVE_HELPER_TOKEN`** only. It is
@@ -218,9 +267,10 @@ Example exchange (development mode, no token configured):
   checked.
 - Token absent or empty: development mode (stderr warning, `auth_required:false`).
 - Auth failure is counted and cleared by an authenticated `reset`.
-- Local-only boundary: this scaffold uses stdio only; socket permissions
-  (0600), directory 0700, same-UID peer checks, and single-instance locking
-  remain to be implemented with the socket transport.
+- Socket boundary: socket permissions (0600), directory 0700, same-UID
+  `getpeereid` checks, strict stale-socket validation, and single-instance
+  locking are enforced for socket mode; every request over the socket still
+  requires the auth token when configured.
 
 ## Security / TCC notes
 
@@ -266,8 +316,13 @@ Example exchange (development mode, no token configured):
   reported only through window `onscreen:false` and capture failures for
   non-rendered windows.
 - OCR uses Vision and returns line-level boxes; it is only run when `ocr:true`.
-- Helper IPC socket/auth transport, single-instance lock, and signed bundle
-  packaging are not part of this package yet.
+- Cross-UID peer rejection is implemented with `getpeereid`, but single-user CI
+  cannot create a second UID; tests cover the same-UID accept path and the pure
+  peer-policy decision. The socket loop is single-threaded, so a long-running op
+  delays other clients' requests (ops retain their own deadlines/timeouts).
+- Signed bundle packaging is not part of this Swift package; `scripts/package-local.sh`
+  embeds `GoldendiveNativeCore` into the ad-hoc `Goldendive --helper` app and
+  smoke-tests `--helper --socket`.
 
 ## Build, run, test
 
@@ -277,7 +332,7 @@ Prerequisites: macOS 14+ arm64 and Xcode/Swift 6.3 (`swift --version`);
 ```sh
 cd native/macos-helper
 make build          # swift build -> .build/debug/GoldendiveNative
-make test           # swift test (118 unit tests)
+make test           # swift test (135 unit tests)
 make smoke          # builds + runs scripts/smoke.py against the binary
 make release        # swift build -c release
 ```
@@ -306,6 +361,9 @@ printf '%s\n' '{"id":1,"op":"health","auth":"dev-token"}' \
   - `LineIO.swift`, `Protocol.swift`, `RequestParser.swift`, `Auth.swift`,
     `HelperState.swift`, `Version.swift`, `HelperSession.swift` — envelope,
     framing, auth, counters, dispatcher.
+  - `HelperSocketServer.swift`, `HelperEntry.swift` — launch flag parsing,
+    owner-only AF_UNIX server (path/lock/stale/peer checks, bounded poll loop),
+    shared stdio/socket entry point.
   - `Permissions.swift`, `SessionProbe.swift` — read-only TCC preflight and
     pure/injectable session lock detection (`screen_locked`).
   - `JSONSupport.swift`, `OpErrors.swift`, `Coordinates.swift` — strict JSON
@@ -329,12 +387,15 @@ printf '%s\n' '{"id":1,"op":"health","auth":"dev-token"}' \
   - `CaptureModels.swift`, `CaptureBackend.swift`, `CaptureCodec.swift`,
     `CaptureOps.swift`, `CaptureDisplayOps.swift` — ScreenCaptureKit/
     CoreGraphics/ImageIO capture, display/region ops, Vision OCR, path writing.
-- `Sources/GoldendiveNative/main.swift` — wiring, stdio loop, shutdown/EOF.
-- `Tests/GoldendiveNativeTests/` — XCTest unit tests (118 total) covering
+- `Sources/GoldendiveNative/main.swift` — delegates to `runHelperEntry()`
+  (stdio by default; socket with `--socket`/`--serve-socket`).
+- `Tests/GoldendiveNativeTests/` — XCTest unit tests (135 total) covering
   framing, parsing, auth, replies, dispatch, AX builder/security/caps/query/
   element/act with fake backends, capture/display/region/window payloads with
   fake backends, input plans/key mapping/typetarget/secure refusal/focus guard,
-  path symlink/traversal refusal.
+  path symlink/traversal refusal, and socket launch/path/permissions/auth/
+  stale/single-instance/oversized/concurrency/shutdown behavior.
 - `scripts/smoke.py` — spawns the binary and asserts JSONL behavior
   end-to-end, including permission fail-closed, capture shape/max_width
-  scaling, and typetarget shape when granted.
+  scaling, typetarget shape when granted, and socket transport behavior
+  (`--socket-only [--helper]` runs only socket checks).

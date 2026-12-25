@@ -4,14 +4,20 @@
 import json
 import os
 import select
+import shutil
+import socket
+import stat
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BINARY = ROOT / ".build" / "debug" / "GoldendiveNative"
 TOKEN_ENV = "GOLDENDIVE_HELPER_TOKEN"
 MAX_LINE = 1_048_576
+HELPER_ARGS = []
 
 
 def run_helper(binary, payload, token=None):
@@ -20,7 +26,7 @@ def run_helper(binary, payload, token=None):
     if token is not None:
         env[TOKEN_ENV] = token
     return subprocess.run(
-        [str(binary)],
+        [str(binary), *HELPER_ARGS],
         input=payload,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -480,19 +486,216 @@ def scenario_native_ops(binary):
         expect(validated, "typetarget: no system app resolved for shape check")
         print("PASS typetarget shape")
 
+class SocketLineClient:
+    def __init__(self, path, timeout=3.0):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(timeout)
+        self.buffer = b""
+        try:
+            self.sock.connect(path)
+        except OSError:
+            self.sock.close()
+            raise
+
+    def send(self, obj):
+        self.send_raw((json.dumps(obj) + "\n").encode("utf-8"))
+
+    def send_raw(self, data):
+        self.sock.sendall(data)
+
+    def read(self, timeout=3.0):
+        self.sock.settimeout(timeout)
+        while b"\n" not in self.buffer:
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                if not self.buffer:
+                    return None
+                break
+            self.buffer += chunk
+        if b"\n" in self.buffer:
+            line, _, self.buffer = self.buffer.partition(b"\n")
+        else:
+            line, self.buffer = self.buffer, b""
+        return json.loads(line.decode("utf-8"))
+
+    def close(self):
+        self.sock.close()
+
+
+def connect_socket_when_ready(path, proc=None, timeout=4.0):
+    deadline = time.time() + timeout
+    last_error = None
+    while time.time() < deadline:
+        if proc is not None and proc.poll() is not None:
+            stderr = proc.stderr.read().decode("utf-8", "replace") if proc.stderr else ""
+            raise AssertionError(
+                f"helper exited early rc={proc.returncode} stderr={stderr!r}"
+            )
+        try:
+            return SocketLineClient(path)
+        except OSError as error:
+            last_error = error
+            time.sleep(0.03)
+    raise AssertionError(f"could not connect to socket {path}: {last_error!r}")
+
+
+def scenario_socket(binary):
+    token = "socket-smoke-token-2d7a"
+    sock_dir = tempfile.mkdtemp(prefix="gdsk-")
+    os.chmod(sock_dir, 0o700)
+    socket_path = os.path.join(sock_dir, "native.sock")
+    env = os.environ.copy()
+    env.pop(TOKEN_ENV, None)
+    env[TOKEN_ENV] = token
+    procs = []
+    try:
+        # Pre-create a stale owner-only socket to verify strict stale cleanup.
+        stale = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        stale.bind(socket_path)
+        stale.close()
+        os.chmod(socket_path, 0o600)
+        expect(stat.S_ISSOCK(os.lstat(socket_path).st_mode), "stale fixture is not a socket")
+
+        proc = subprocess.Popen(
+            [str(binary), *HELPER_ARGS, "--socket", socket_path],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+        )
+        procs.append(proc)
+        client = connect_socket_when_ready(socket_path, proc)
+
+        st = os.lstat(socket_path)
+        expect(stat.S_ISSOCK(st.st_mode), "socket path is not a socket")
+        expect((st.st_mode & 0o777) == 0o600, f"socket mode must be 0600, got {oct(st.st_mode & 0o777)}")
+        expect(st.st_uid == os.geteuid(), "socket not owned by current uid")
+        dir_mode = os.lstat(sock_dir).st_mode & 0o777
+        expect(dir_mode == 0o700, f"socket parent mode must be 0700, got {oct(dir_mode)}")
+
+        client.send({"id": 1, "op": "health"})
+        reply = client.read()
+        expect(reply["id"] == 1 and reply["ok"] is False and reply.get("code") == "auth_failed", f"missing auth: {reply}")
+        client.send({"id": 2, "op": "ping", "auth": "wrong-token"})
+        reply = client.read()
+        expect(reply["id"] == 2 and reply.get("code") == "auth_failed", f"wrong auth: {reply}")
+        client.send({"id": 3, "op": "ping", "auth": token})
+        reply = client.read()
+        expect(
+            reply["id"] == 3 and reply["ok"] is True and reply.get("pong") is True and reply.get("auth_required") is True,
+            f"authed ping: {reply}",
+        )
+        client.send({"id": 4, "op": "health", "auth": token})
+        reply = client.read()
+        expect(reply["id"] == 4 and reply["ok"] is True, f"authed health: {reply}")
+
+        # A second server for the same socket must refuse and leave the first running.
+        second = subprocess.run(
+            [str(binary), *HELPER_ARGS, "--socket", socket_path],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+            timeout=10,
+        )
+        expect(second.returncode != 0, "second socket server must fail")
+        second_stderr = second.stderr.decode("utf-8", "replace")
+        expect("already running" in second_stderr, f"second server diagnostic: {second_stderr!r}")
+        client.send({"id": 5, "op": "ping", "auth": token})
+        reply = client.read()
+        expect(reply["id"] == 5 and reply["ok"] is True, "first server stopped serving")
+
+        # A second concurrent client can exchange requests.
+        other = connect_socket_when_ready(socket_path, proc)
+        other.send({"id": 6, "op": "ping", "auth": token})
+        reply = other.read()
+        expect(reply["id"] == 6 and reply["ok"] is True, f"concurrent ping: {reply}")
+        other.close()
+
+        client.send({"id": 7, "op": "shutdown", "auth": token})
+        reply = client.read()
+        expect(reply["id"] == 7 and reply["ok"] is True and reply.get("shutdown") is True, f"shutdown: {reply}")
+        expect(client.read(timeout=1.0) is None, "server must close connection after shutdown")
+        client.close()
+        expect(proc.wait(timeout=5) == 0, f"socket server exit code {proc.returncode}")
+        expect(not os.path.exists(socket_path), "socket must be removed on clean shutdown")
+
+        stdout = proc.stdout.read().decode("utf-8", "replace")
+        stderr = proc.stderr.read().decode("utf-8", "replace")
+        combined = stdout + stderr + second_stderr + second.stdout.decode("utf-8", "replace")
+        expect(token not in combined, "socket auth token leaked to stdout/stderr")
+        expect("starting socket" in stderr and "auth_required=true" in stderr, "missing socket startup diagnostic")
+        expect("socket stopped reason=shutdown" in stderr, "missing shutdown diagnostic")
+
+        # SIGTERM performs the same socket cleanup.
+        signal_dir = tempfile.mkdtemp(prefix="gdsg-")
+        os.chmod(signal_dir, 0o700)
+        signal_client = None
+        try:
+            signal_path = os.path.join(signal_dir, "native.sock")
+            signal_proc = subprocess.Popen(
+                [str(binary), *HELPER_ARGS, "--socket", signal_path],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env=env,
+            )
+            procs.append(signal_proc)
+            signal_client = connect_socket_when_ready(signal_path, signal_proc)
+            signal_client.send({"id": 1, "op": "ping", "auth": token})
+            reply = signal_client.read()
+            expect(reply["ok"] is True, f"signal server ping: {reply}")
+            signal_client.close()
+            signal_client = None
+            signal_proc.terminate()
+            expect(signal_proc.wait(timeout=5) == 0, f"SIGTERM exit code {signal_proc.returncode}")
+            expect(not os.path.exists(signal_path), "SIGTERM must remove socket")
+        finally:
+            if signal_client is not None:
+                signal_client.close()
+            shutil.rmtree(signal_dir, ignore_errors=True)
+
+        print("PASS socket auth/perms/stale/single-instance/concurrent/shutdown/SIGTERM")
+    finally:
+        for proc in procs:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+        shutil.rmtree(sock_dir, ignore_errors=True)
+
+
 def main():
-    binary = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_BINARY
+    args = sys.argv[1:]
+    helper_mode = False
+    socket_only = False
+    positional = []
+    for arg in args:
+        if arg == "--helper":
+            helper_mode = True
+        elif arg == "--socket-only":
+            socket_only = True
+        else:
+            positional.append(arg)
+    global HELPER_ARGS
+    HELPER_ARGS = ["--helper"] if helper_mode else []
+    binary = Path(positional[0]) if positional else DEFAULT_BINARY
     if not binary.is_file():
         print(f"helper binary not found: {binary} (run `make build` first)", file=sys.stderr)
         return 2
-    for scenario in (
-        scenario_dev_mode,
-        scenario_auth,
-        scenario_malformed_and_ops,
-        scenario_ax,
-        scenario_native_ops,
-        scenario_interactive,
-    ):
+    scenarios = (
+        (scenario_socket,)
+        if socket_only
+        else (
+            scenario_dev_mode,
+            scenario_auth,
+            scenario_malformed_and_ops,
+            scenario_ax,
+            scenario_native_ops,
+            scenario_interactive,
+            scenario_socket,
+        )
+    )
+    for scenario in scenarios:
         scenario(binary)
     print("ALL SMOKE TESTS PASSED")
     return 0
