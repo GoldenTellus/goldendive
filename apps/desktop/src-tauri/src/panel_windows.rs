@@ -8,44 +8,61 @@
 //! `set_ignore_cursor_events`. The window sharing type is applied through Tauri's
 //! `content_protected` (`true` -> `NSWindowSharingType::None`, `false` -> `ReadOnly`).
 //!
+//! On macOS, HUD/Output/TaskBoard request `NSVisualEffectView` vibrancy through
+//! Tauri `WindowEffectsConfig` (Liquid Glass Regular on macOS 26+ with a per-kind
+//! material fallback on macOS 14–15). Draw/Point stay fully transparent with no
+//! effect so they never obscure the underlying content. Draw/Point full-screen
+//! geometry targets one selected monitor (`open_panel(monitor = <index>)`) using
+//! Tauri's `available_monitors()`/`primary_monitor()` in logical coordinates.
+//!
 //! Tauri 2 does not expose NSPanel nonactivating style masks, explicit
-//! `NSScreenSaverWindowLevel`, `NSVisualEffectView` or `CGEventTap`; those remain
-//! documented limitations (`live_probe: false`). The panel state reported here is
-//! shell-tracked window state, not a CGWindowList runtime probe.
+//! `NSScreenSaverWindowLevel`, or `CGEventTap`; those remain documented
+//! limitations (`live_probe: false`). The panel state reported here is shell-tracked
+//! window state, not a CGWindowList runtime probe.
 //!
 //! Inputs are restricted to the five allowlisted panel ids; window labels, titles,
-//! routes and sizes are static per kind. No arbitrary label/path/geometry is
-//! accepted from the frontend.
+//! routes and sizes are static per kind. Monitor indices are validated against the
+//! enumerated monitor list. No arbitrary label/path/geometry is accepted from the
+//! frontend.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::sync::Mutex;
 
 use gd_desktop::{spec_for, KeyPolicy, PanelLevel, PanelSpec, SharingMode, WindowKind};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::utils::config::WindowEffectsConfig;
+use tauri::utils::{WindowEffect, WindowEffectState};
+use tauri::{
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Monitor, State, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder,
+};
 
 use crate::panel_specs::{key_policy_name, kind_name, level_name, sharing_name};
 
 pub const PANEL_STATE_EVENT: &str = "panel://state";
 
 pub const SNAPSHOT_DETAIL: &str =
-    "Real Tauri secondary WebView windows created via WebviewWindowBuilder with safe defaults from gd-desktop::spec_for. State is tracked by the shell; no CGWindowList runtime probe is run.";
+    "Real Tauri secondary WebView windows created via WebviewWindowBuilder with safe defaults from gd-desktop::spec_for, macOS visual effects for HUD/Output/TaskBoard, and per-monitor placement. State is tracked by the shell; no CGWindowList runtime probe is run.";
 
 pub const LIMITATION_NSPANEL: &str =
     "NSPanel nonactivating style mask is not exposed by Tauri 2; a regular borderless NSWindow is used (focus best-effort).";
 pub const LIMITATION_SHARING: &str =
     "sharingType is set via Tauri content_protected (true -> .none, false -> .readOnly); no runtime CGWindowList probe is run.";
 pub const LIMITATION_VIBRANCY: &str =
-    "NSVisualEffectView vibrancy is not wired; the window is transparent WebView content only.";
+    "NSVisualEffectView vibrancy is requested via Tauri WindowEffectsConfig (Liquid Glass Regular on macOS 26+ with per-kind material fallback) on macOS only for HUD/Output/TaskBoard; Draw/Point stay fully transparent with no effects and non-macOS has no vibrancy.";
 pub const LIMITATION_EVENT_TAP: &str = "CGEventTap and other global input hooks are not wired.";
 pub const LIMITATION_COLLECTION: &str =
     "visible_on_all_workspaces maps to NSWindowCollectionBehaviorCanJoinAllSpaces only; fullScreenAuxiliary/stationary/ignoresCycle are not exposed by Tauri 2.";
-pub const SNAPSHOT_LIMITATIONS: [&str; 5] = [
+pub const LIMITATION_MULTI_DISPLAY: &str =
+    "Multi-display: open_panel targets one selected monitor via the optional monitor index from panel_monitors (defaulting to the primary monitor); simultaneous full-screen overlay windows on all displays remain a follow-up.";
+pub const SNAPSHOT_LIMITATIONS: [&str; 6] = [
     LIMITATION_NSPANEL,
     LIMITATION_SHARING,
     LIMITATION_VIBRANCY,
     LIMITATION_EVENT_TAP,
     LIMITATION_COLLECTION,
+    LIMITATION_MULTI_DISPLAY,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -152,6 +169,231 @@ impl PanelKind {
     }
 }
 
+/// Deterministic macOS vibrancy effect for a panel kind. Draw/Point use `None`
+/// so the full-screen overlay stays fully transparent and never obscures content.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PanelEffect {
+    /// HUD material fallback with Liquid Glass Regular on macOS 26+.
+    HudWindow,
+    /// Under-window material fallback with Liquid Glass Regular on macOS 26+.
+    UnderWindowBackground,
+    /// Window background material fallback with Liquid Glass Regular on macOS 26+.
+    WindowBackground,
+}
+
+impl PanelEffect {
+    /// Tauri visual-effect material used on macOS 14–15 (and as the fallback).
+    pub const fn material(self) -> WindowEffect {
+        match self {
+            Self::HudWindow => WindowEffect::HudWindow,
+            Self::UnderWindowBackground => WindowEffect::UnderWindowBackground,
+            Self::WindowBackground => WindowEffect::WindowBackground,
+        }
+    }
+
+    /// Tauri `WindowEffectsConfig`: Liquid Glass Regular on macOS 26+ with the
+    /// per-kind `NSVisualEffectView` material fallback on macOS 14–15.
+    pub fn config(self) -> WindowEffectsConfig {
+        WindowEffectsConfig {
+            effects: vec![WindowEffect::LiquidGlassRegular, self.material()],
+            state: Some(WindowEffectState::Active),
+            radius: None,
+            color: None,
+            interactive: false,
+        }
+    }
+}
+
+/// Sanitized, owned monitor geometry captured from Tauri's monitor enum.
+/// `width`/`height`/`position_x`/`position_y` are physical pixels; placement
+/// converts them to logical coordinates with `scale_factor`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MonitorGeometry {
+    pub index: u32,
+    pub name: Option<String>,
+    pub width: u32,
+    pub height: u32,
+    pub position_x: i32,
+    pub position_y: i32,
+    pub scale_factor: f64,
+    pub primary: bool,
+}
+
+/// Logical-pixel monitor rectangle used for window placement.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MonitorRect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+impl MonitorGeometry {
+    pub fn logical_rect(&self) -> MonitorRect {
+        let scale = sanitize_scale(self.scale_factor);
+        MonitorRect {
+            x: f64::from(self.position_x) / scale,
+            y: f64::from(self.position_y) / scale,
+            width: (f64::from(self.width) / scale).max(1.0),
+            height: (f64::from(self.height) / scale).max(1.0),
+        }
+    }
+
+    pub fn to_dto(&self) -> PanelMonitor {
+        PanelMonitor {
+            index: self.index,
+            name: self.name.clone(),
+            width: self.width,
+            height: self.height,
+            scale_factor: sanitize_scale(self.scale_factor),
+            position: PanelPoint {
+                x: self.position_x,
+                y: self.position_y,
+            },
+            primary: self.primary,
+        }
+    }
+}
+
+pub fn sanitize_scale(scale: f64) -> f64 {
+    if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    }
+}
+
+pub fn sanitize_monitor_name(name: Option<&str>) -> Option<String> {
+    let cleaned: String = name?.chars().filter(|ch| !ch.is_control()).collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.chars().take(128).collect())
+    }
+}
+
+/// Deterministic monitor-selection failure. An explicit out-of-range monitor
+/// index is rejected (never silently redirected to another monitor).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MonitorError {
+    OutOfRange { requested: u32, available: usize },
+}
+
+impl fmt::Display for MonitorError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::OutOfRange {
+                requested,
+                available,
+            } => write!(
+                f,
+                "invalid monitor index {requested}: {available} monitor(s) available"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for MonitorError {}
+
+/// Pick the requested monitor, or the primary/first monitor when omitted.
+pub fn select_monitor(
+    monitors: &[MonitorGeometry],
+    requested: Option<u32>,
+) -> Result<Option<&MonitorGeometry>, MonitorError> {
+    match requested {
+        Some(index) => monitors
+            .get(index as usize)
+            .map(Some)
+            .ok_or(MonitorError::OutOfRange {
+                requested: index,
+                available: monitors.len(),
+            }),
+        None => Ok(monitors
+            .iter()
+            .find(|monitor| monitor.primary)
+            .or_else(|| monitors.first())),
+    }
+}
+
+/// Pure logical window placement derived from a panel plan, enumerated monitors
+/// and the optional validated monitor index.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PanelPlacement {
+    /// Selected monitor index when geometry came from an enumerated monitor.
+    pub monitor_index: Option<u32>,
+    /// Explicit logical x-position; `None` keeps Tauri's default placement.
+    pub x: Option<f64>,
+    /// Explicit logical y-position; `None` keeps Tauri's default placement.
+    pub y: Option<f64>,
+    /// Logical width in points.
+    pub width: f64,
+    /// Logical height in points.
+    pub height: f64,
+    /// Center using Tauri's `.center()` when no explicit position is set.
+    pub center: bool,
+    /// True when the window geometry matches a full monitor frame.
+    pub fill_monitor: bool,
+}
+
+pub fn placement_for(
+    plan: &PanelOpenPlan,
+    monitors: &[MonitorGeometry],
+    requested: Option<u32>,
+) -> Result<PanelPlacement, MonitorError> {
+    let selected = select_monitor(monitors, requested)?;
+    if plan.fill_primary_monitor {
+        return Ok(match selected {
+            Some(monitor) => {
+                let rect = monitor.logical_rect();
+                PanelPlacement {
+                    monitor_index: Some(monitor.index),
+                    x: Some(rect.x),
+                    y: Some(rect.y),
+                    width: rect.width,
+                    height: rect.height,
+                    center: false,
+                    fill_monitor: true,
+                }
+            }
+            None => PanelPlacement {
+                monitor_index: None,
+                x: None,
+                y: None,
+                width: plan.width,
+                height: plan.height,
+                center: false,
+                fill_monitor: false,
+            },
+        });
+    }
+    let width = plan.width;
+    let height = plan.height;
+    Ok(match selected {
+        Some(monitor) if requested.is_some() => {
+            let rect = monitor.logical_rect();
+            PanelPlacement {
+                monitor_index: Some(monitor.index),
+                x: Some(rect.x + (rect.width - width) / 2.0),
+                y: Some(rect.y + (rect.height - height) / 2.0),
+                width,
+                height,
+                center: false,
+                fill_monitor: false,
+            }
+        }
+        _ => PanelPlacement {
+            monitor_index: None,
+            x: None,
+            y: None,
+            width,
+            height,
+            center: plan.center,
+            fill_monitor: false,
+        },
+    })
+}
+
 /// Safe window-build plan derived from the panel spec. Pure and unit-tested.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PanelOpenPlan {
@@ -160,6 +402,7 @@ pub struct PanelOpenPlan {
     pub height: f64,
     pub fill_primary_monitor: bool,
     pub center: bool,
+    pub effects: Option<PanelEffect>,
     pub decorations: bool,
     pub transparent: bool,
     pub skip_taskbar: bool,
@@ -190,12 +433,19 @@ pub fn open_plan_for(kind: PanelKind) -> PanelOpenPlan {
         PanelKind::TaskBoard => (760.0, 440.0, false, true),
         PanelKind::Output => (560.0, 240.0, false, true),
     };
+    let effects = match kind {
+        PanelKind::Hud => Some(PanelEffect::HudWindow),
+        PanelKind::Output => Some(PanelEffect::UnderWindowBackground),
+        PanelKind::TaskBoard => Some(PanelEffect::WindowBackground),
+        PanelKind::Draw | PanelKind::Point => None,
+    };
     PanelOpenPlan {
         kind,
         width,
         height,
         fill_primary_monitor,
         center,
+        effects,
         decorations: false,
         transparent: true,
         skip_taskbar: true,
@@ -227,7 +477,14 @@ pub struct PanelCapabilities {
     pub nonactivating_panel: bool,
     pub screen_saver_level: bool,
     pub visual_effect_view: bool,
+    pub multi_display: bool,
     pub event_tap: bool,
+}
+
+/// Whether Tauri window effects are actually applied for this kind on `platform`.
+/// Effects are only built on macOS and only for kinds with a planned effect.
+pub fn visual_effect_view_on(platform: &str, kind: PanelKind) -> bool {
+    platform == "macos" && open_plan_for(kind).effects.is_some()
 }
 
 pub fn capabilities_for(kind: PanelKind) -> PanelCapabilities {
@@ -245,7 +502,8 @@ pub fn capabilities_for(kind: PanelKind) -> PanelCapabilities {
         // Not exposed by Tauri 2 without a native plugin.
         nonactivating_panel: false,
         screen_saver_level: false,
-        visual_effect_view: false,
+        visual_effect_view: cfg!(target_os = "macos") && plan.effects.is_some(),
+        multi_display: desktop_window_support(),
         event_tap: false,
     }
 }
@@ -259,6 +517,7 @@ pub fn limitations_for(kind: PanelKind) -> Vec<&'static str> {
         LIMITATION_VIBRANCY,
         LIMITATION_EVENT_TAP,
         LIMITATION_COLLECTION,
+        LIMITATION_MULTI_DISPLAY,
     ];
     if !plan.level_exact {
         match spec.level {
@@ -280,10 +539,10 @@ pub fn limitations_for(kind: PanelKind) -> Vec<&'static str> {
     }
     match kind {
         PanelKind::Draw => out.push(
-            "Draw maps to WindowKind::Draw (overlay window kind stays spec-only); per-display full-screen geometry spans only the primary monitor.",
+            "Draw maps to WindowKind::Draw (overlay window kind stays spec-only); full-screen geometry follows the selected monitor via open_panel(monitor=...), defaulting to the primary monitor.",
         ),
         PanelKind::Point => out.push(
-            "Point is off by default; this window opens only after an explicit user request (no auto-open).",
+            "Point is off by default; this window opens only after an explicit user request (no auto-open). Full-screen geometry follows the selected monitor via open_panel(monitor=...), defaulting to the primary monitor.",
         ),
         PanelKind::TaskBoard => out.push(
             "Task board maps to WindowKind::Dashboard (normal, key/main) because gd-desktop has no TaskBoard kind.",
@@ -291,6 +550,30 @@ pub fn limitations_for(kind: PanelKind) -> Vec<&'static str> {
         PanelKind::Hud | PanelKind::Output => {}
     }
     out
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PanelPoint {
+    /// Physical x-position relative to the desktop origin.
+    pub x: i32,
+    /// Physical y-position relative to the desktop origin.
+    pub y: i32,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PanelMonitor {
+    pub index: u32,
+    pub name: Option<String>,
+    /// Physical pixel width reported by Tauri.
+    pub width: u32,
+    /// Physical pixel height reported by Tauri.
+    pub height: u32,
+    pub scale_factor: f64,
+    /// Physical top-left position reported by Tauri.
+    pub position: PanelPoint,
+    pub primary: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -470,10 +753,75 @@ pub fn snapshot_from_app(app: &AppHandle, runtime: &PanelRuntimeState) -> PanelS
     })
 }
 
+fn monitor_geometry_from_tauri(monitor: &Monitor, index: u32, primary: bool) -> MonitorGeometry {
+    MonitorGeometry {
+        index,
+        name: sanitize_monitor_name(monitor.name().map(String::as_str)),
+        width: monitor.size().width,
+        height: monitor.size().height,
+        position_x: monitor.position().x,
+        position_y: monitor.position().y,
+        scale_factor: sanitize_scale(monitor.scale_factor()),
+        primary,
+    }
+}
+
+fn monitor_matches_primary(monitor: &Monitor, primary: &Monitor) -> bool {
+    monitor.position().x == primary.position().x
+        && monitor.position().y == primary.position().y
+        && monitor.size().width == primary.size().width
+        && monitor.size().height == primary.size().height
+        && (monitor.scale_factor() - primary.scale_factor()).abs() < f64::EPSILON
+}
+
+fn collect_monitor_geometries(app: &AppHandle) -> Result<Vec<MonitorGeometry>, String> {
+    let monitors = app
+        .available_monitors()
+        .map_err(|error| format!("failed to enumerate monitors: {error}"))?;
+    let primary = app.primary_monitor().ok().flatten();
+    let primary_index = primary.as_ref().and_then(|primary| {
+        monitors
+            .iter()
+            .position(|monitor| monitor_matches_primary(monitor, primary))
+    });
+    Ok(monitors
+        .iter()
+        .enumerate()
+        .map(|(index, monitor)| {
+            monitor_geometry_from_tauri(monitor, index as u32, primary_index == Some(index))
+        })
+        .collect())
+}
+
+fn resolve_panel_placement(
+    app: &AppHandle,
+    kind: PanelKind,
+    plan: &PanelOpenPlan,
+    requested: Option<u32>,
+) -> Result<PanelPlacement, String> {
+    let map_error = |error: MonitorError| format!("failed to place panel '{}': {error}", kind.id());
+    match collect_monitor_geometries(app) {
+        Ok(monitors) => placement_for(plan, &monitors, requested).map_err(map_error),
+        Err(error) if requested.is_some() => {
+            Err(format!("failed to place panel '{}': {error}", kind.id()))
+        }
+        Err(_) => {
+            // Preserve the primary-monitor behavior when enumeration fails.
+            if let Some(primary) = app.primary_monitor().ok().flatten() {
+                let geometry = monitor_geometry_from_tauri(&primary, 0, true);
+                placement_for(plan, &[geometry], None).map_err(map_error)
+            } else {
+                placement_for(plan, &[], None).map_err(map_error)
+            }
+        }
+    }
+}
+
 fn build_panel_window(
     app: &AppHandle,
     kind: PanelKind,
     plan: &PanelOpenPlan,
+    placement: &PanelPlacement,
 ) -> Result<WebviewWindow, String> {
     let url = WebviewUrl::App(kind.url_path().into());
     let mut builder = WebviewWindowBuilder::new(app, kind.window_label(), url)
@@ -491,21 +839,16 @@ fn build_panel_window(
         .content_protected(plan.content_protected)
         .visible(false);
 
-    if plan.fill_primary_monitor {
-        if let Some(monitor) = app.primary_monitor().ok().flatten() {
-            let scale = monitor.scale_factor();
-            let scale = if scale > 0.0 { scale } else { 1.0 };
-            let width = (monitor.size().width as f64 / scale).max(1.0);
-            let height = (monitor.size().height as f64 / scale).max(1.0);
-            builder = builder.inner_size(width, height).position(0.0, 0.0);
-        } else {
-            builder = builder.inner_size(plan.width, plan.height);
-        }
-    } else {
-        builder = builder.inner_size(plan.width, plan.height);
-        if plan.center {
-            builder = builder.center();
-        }
+    #[cfg(target_os = "macos")]
+    if let Some(effect) = plan.effects {
+        builder = builder.effects(effect.config());
+    }
+
+    builder = builder.inner_size(placement.width, placement.height);
+    if let (Some(x), Some(y)) = (placement.x, placement.y) {
+        builder = builder.position(x, y);
+    } else if placement.center {
+        builder = builder.center();
     }
 
     builder.build().map_err(|error| {
@@ -514,6 +857,14 @@ fn build_panel_window(
             kind.window_label()
         )
     })
+}
+
+fn apply_placement(window: &WebviewWindow, placement: &PanelPlacement) -> tauri::Result<()> {
+    window.set_size(LogicalSize::new(placement.width, placement.height))?;
+    if let (Some(x), Some(y)) = (placement.x, placement.y) {
+        window.set_position(LogicalPosition::new(x, y))?;
+    }
+    Ok(())
 }
 
 fn main_is_focused(app: &AppHandle) -> bool {
@@ -604,15 +955,28 @@ pub fn panel_state(
     Ok(snapshot_from_app(&app, &runtime))
 }
 
+/// Tauri command: sanitized monitor list for UI/diagnostic monitor selection.
+/// `width`/`height` and `position` are physical pixels; `scale_factor` maps them
+/// to logical coordinates used for panel placement.
+#[tauri::command]
+pub fn panel_monitors(app: AppHandle) -> Result<Vec<PanelMonitor>, String> {
+    let monitors = collect_monitor_geometries(&app)?;
+    Ok(monitors.iter().map(MonitorGeometry::to_dto).collect())
+}
+
 /// Tauri command: create or show a secondary panel window from the allowlist.
+/// `monitor` optionally selects a validated monitor index from `panel_monitors`;
+/// omitted preserves the primary-monitor/default placement behavior.
 #[tauri::command]
 pub fn open_panel(
     app: AppHandle,
     manager: State<'_, PanelManager>,
     kind: String,
+    monitor: Option<u32>,
 ) -> Result<PanelSnapshot, String> {
     let kind = PanelKind::parse(&kind)?;
     let plan = open_plan_for(kind);
+    let placement = resolve_panel_placement(&app, kind, &plan, monitor)?;
     let mut runtime = manager.lock()?;
     let click_through = runtime.click_through_for(kind);
     let main_was_focused = main_is_focused(&app);
@@ -620,11 +984,21 @@ pub fn open_panel(
     let (window, created) = match app.get_webview_window(kind.window_label()) {
         Some(window) => (window, false),
         None => {
-            let window = build_panel_window(&app, kind, &plan)?;
+            let window = build_panel_window(&app, kind, &plan, &placement)?;
             attach_panel_events(&app, &window, kind);
             (window, true)
         }
     };
+
+    if !created && monitor.is_some() {
+        if let Err(error) = apply_placement(&window, &placement) {
+            drop(runtime);
+            return Err(format!(
+                "failed to apply monitor placement for panel '{}': {error}",
+                kind.id()
+            ));
+        }
+    }
 
     if let Err(error) = window.set_content_protected(plan.content_protected) {
         drop(runtime);
@@ -824,6 +1198,7 @@ mod tests {
         assert!(!draw.focused);
         assert!(draw.accept_first_mouse);
         assert!(draw.fill_primary_monitor);
+        assert_eq!(draw.effects, None, "draw stays transparent without effects");
         assert!(!draw.level_exact, "screenSaver-1 not exposed by Tauri");
 
         let point = open_plan_for(PanelKind::Point);
@@ -831,6 +1206,10 @@ mod tests {
         assert!(point.content_protected);
         assert!(point.always_on_top);
         assert!(!point.focusable);
+        assert_eq!(
+            point.effects, None,
+            "point stays transparent without effects"
+        );
         assert!(!point.level_exact);
 
         let hud = open_plan_for(PanelKind::Hud);
@@ -839,17 +1218,20 @@ mod tests {
         assert!(hud.always_on_top);
         assert!(hud.focusable, "whenClicked can become key best-effort");
         assert!(hud.level_exact, "floating maps to always_on_top");
+        assert_eq!(hud.effects, Some(PanelEffect::HudWindow));
 
         let output = open_plan_for(PanelKind::Output);
         assert!(output.click_through);
         assert!(!output.content_protected, "output conservative readOnly");
         assert!(output.always_on_top && output.focusable && output.level_exact);
+        assert_eq!(output.effects, Some(PanelEffect::UnderWindowBackground));
 
         let board = open_plan_for(PanelKind::TaskBoard);
         assert!(!board.click_through);
         assert!(!board.content_protected, "dashboard readOnly");
         assert!(!board.always_on_top && board.focusable && board.level_exact);
         assert!(!board.fill_primary_monitor);
+        assert_eq!(board.effects, Some(PanelEffect::WindowBackground));
     }
 
     #[test]
@@ -861,16 +1243,26 @@ mod tests {
         assert!(hud.level_exact);
         assert!(!hud.nonactivating_panel);
         assert!(!hud.screen_saver_level);
-        assert!(!hud.visual_effect_view);
+        assert_eq!(
+            hud.visual_effect_view,
+            visual_effect_view_on(std::env::consts::OS, PanelKind::Hud)
+        );
+        assert_eq!(hud.visual_effect_view, cfg!(target_os = "macos"));
+        assert_eq!(hud.multi_display, desktop_window_support());
         assert!(!hud.event_tap);
 
         let point = capabilities_for(PanelKind::Point);
         assert!(!point.level_exact);
         assert!(!point.focusable);
         assert!(!point.nonactivating_panel && !point.screen_saver_level);
+        assert!(!point.visual_effect_view, "point has no visual effect");
         let board = capabilities_for(PanelKind::TaskBoard);
         assert!(!board.always_on_top);
         assert!(board.level_exact);
+        assert_eq!(
+            board.visual_effect_view,
+            visual_effect_view_on(std::env::consts::OS, PanelKind::TaskBoard)
+        );
     }
 
     #[test]
@@ -883,10 +1275,13 @@ mod tests {
             assert!(joined.contains("NSVisualEffectView"));
             assert!(joined.contains("CGEventTap"));
             assert!(joined.contains("CanJoinAllSpaces"));
+            assert!(joined.contains("Multi-display"));
+            assert!(joined.contains("panel_monitors"));
         }
         let draw = limitations_for(PanelKind::Draw).join(" ");
         assert!(draw.contains("screenSaverMinusOne"));
         assert!(draw.contains("primary monitor"));
+        assert!(draw.contains("selected monitor"));
         let point = limitations_for(PanelKind::Point).join(" ");
         assert!(point.contains("screenSaver"));
         assert!(point.contains("off by default"));
@@ -915,7 +1310,7 @@ mod tests {
         assert_eq!(snapshot.supported, desktop_window_support());
         assert_eq!(snapshot.platform, std::env::consts::OS);
         assert_eq!(snapshot.event, PANEL_STATE_EVENT);
-        assert_eq!(snapshot.limitations.len(), 5);
+        assert_eq!(snapshot.limitations.len(), 6);
         let by_kind = |kind: &str| {
             snapshot
                 .panels
@@ -1053,12 +1448,31 @@ mod tests {
         assert_eq!(draw["capabilities"]["nonactivatingPanel"], false);
         assert_eq!(draw["capabilities"]["screenSaverLevel"], false);
         assert_eq!(draw["capabilities"]["visualEffectView"], false);
+        assert_eq!(
+            draw["capabilities"]["multiDisplay"],
+            desktop_window_support()
+        );
         assert_eq!(draw["capabilities"]["eventTap"], false);
+        let hud = value["panels"]
+            .as_array()
+            .expect("panels array")
+            .iter()
+            .find(|panel| panel["kind"] == "hud")
+            .expect("hud entry");
+        assert_eq!(
+            hud["capabilities"]["visualEffectView"],
+            cfg!(target_os = "macos")
+        );
         assert!(draw["limitations"]
             .as_array()
             .expect("limitations")
             .iter()
             .any(|item| item.as_str().unwrap_or("").contains("NSPanel")));
+        assert!(draw["limitations"]
+            .as_array()
+            .expect("limitations")
+            .iter()
+            .any(|item| item.as_str().unwrap_or("").contains("Multi-display")));
     }
 
     #[test]
@@ -1072,5 +1486,298 @@ mod tests {
             assert_eq!(plan.always_on_top, spec.level != PanelLevel::Normal);
             assert_eq!(spec, spec_for(kind.window_kind()));
         }
+    }
+
+    fn monitor(
+        index: u32,
+        x: i32,
+        y: i32,
+        width: u32,
+        height: u32,
+        scale: f64,
+        primary: bool,
+    ) -> MonitorGeometry {
+        MonitorGeometry {
+            index,
+            name: Some(format!("Display {index}")),
+            width,
+            height,
+            position_x: x,
+            position_y: y,
+            scale_factor: scale,
+            primary,
+        }
+    }
+
+    fn two_monitors() -> Vec<MonitorGeometry> {
+        vec![
+            monitor(0, 0, 0, 2560, 1600, 2.0, true),
+            monitor(1, 2560, 0, 3840, 2160, 2.0, false),
+        ]
+    }
+
+    #[test]
+    fn effects_are_deterministic_per_panel_kind_and_skip_overlays() {
+        assert_eq!(
+            open_plan_for(PanelKind::Hud).effects,
+            Some(PanelEffect::HudWindow)
+        );
+        assert_eq!(
+            open_plan_for(PanelKind::Output).effects,
+            Some(PanelEffect::UnderWindowBackground)
+        );
+        assert_eq!(
+            open_plan_for(PanelKind::TaskBoard).effects,
+            Some(PanelEffect::WindowBackground)
+        );
+        assert_eq!(open_plan_for(PanelKind::Draw).effects, None);
+        assert_eq!(open_plan_for(PanelKind::Point).effects, None);
+
+        let hud = PanelEffect::HudWindow.config();
+        assert_eq!(
+            hud.effects,
+            vec![WindowEffect::LiquidGlassRegular, WindowEffect::HudWindow]
+        );
+        assert_eq!(hud.state, Some(WindowEffectState::Active));
+        assert!(hud.radius.is_none() && hud.color.is_none());
+        assert!(!hud.interactive);
+        assert_eq!(
+            PanelEffect::UnderWindowBackground.material(),
+            WindowEffect::UnderWindowBackground
+        );
+        assert_eq!(
+            PanelEffect::WindowBackground.material(),
+            WindowEffect::WindowBackground
+        );
+    }
+
+    #[test]
+    fn visual_effect_view_capability_is_truthful_per_platform_and_kind() {
+        for kind in [PanelKind::Hud, PanelKind::Output, PanelKind::TaskBoard] {
+            assert!(visual_effect_view_on("macos", kind));
+            assert!(!visual_effect_view_on("linux", kind));
+            assert!(!visual_effect_view_on("windows", kind));
+        }
+        for kind in [PanelKind::Draw, PanelKind::Point] {
+            assert!(!visual_effect_view_on("macos", kind));
+            assert!(!visual_effect_view_on("linux", kind));
+            assert!(!visual_effect_view_on("windows", kind));
+        }
+        for kind in PanelKind::ALL {
+            assert_eq!(
+                capabilities_for(kind).visual_effect_view,
+                visual_effect_view_on(std::env::consts::OS, kind)
+            );
+            assert_eq!(
+                capabilities_for(kind).multi_display,
+                desktop_window_support()
+            );
+        }
+    }
+
+    #[test]
+    fn select_monitor_defaults_to_primary_and_rejects_out_of_range_indices() {
+        let monitors = two_monitors();
+        let primary = select_monitor(&monitors, None)
+            .expect("select primary")
+            .expect("primary monitor");
+        assert_eq!(primary.index, 0);
+        assert!(primary.primary);
+        let second = select_monitor(&monitors, Some(1))
+            .expect("select second")
+            .expect("second monitor");
+        assert_eq!(second.index, 1);
+
+        let error = select_monitor(&monitors, Some(2)).expect_err("out of range");
+        assert_eq!(
+            error,
+            MonitorError::OutOfRange {
+                requested: 2,
+                available: 2
+            }
+        );
+        let message = error.to_string();
+        assert!(message.contains("invalid monitor index 2"));
+        assert!(message.contains("2 monitor(s) available"));
+
+        assert!(select_monitor(&[], None).expect("empty default").is_none());
+        assert_eq!(
+            select_monitor(&[], Some(0)).expect_err("empty explicit"),
+            MonitorError::OutOfRange {
+                requested: 0,
+                available: 0
+            }
+        );
+    }
+
+    #[test]
+    fn select_monitor_prefers_flagged_primary_over_first_entry() {
+        let monitors = vec![
+            monitor(0, 0, 0, 100, 100, 1.0, false),
+            monitor(1, 100, 0, 200, 200, 1.0, true),
+        ];
+        let selected = select_monitor(&monitors, None)
+            .expect("select primary")
+            .expect("monitor");
+        assert_eq!(selected.index, 1);
+
+        let placement = placement_for(&open_plan_for(PanelKind::Draw), &monitors, None)
+            .expect("fill primary-flagged monitor");
+        assert_eq!(placement.monitor_index, Some(1));
+        assert_eq!(placement.x, Some(100.0));
+        assert_eq!(placement.y, Some(0.0));
+        assert_eq!((placement.width, placement.height), (200.0, 200.0));
+    }
+
+    #[test]
+    fn draw_and_point_fill_selected_monitor_in_logical_coordinates() {
+        let monitors = two_monitors();
+        for kind in [PanelKind::Draw, PanelKind::Point] {
+            let plan = open_plan_for(kind);
+            let primary = placement_for(&plan, &monitors, None).expect("primary placement");
+            assert_eq!(primary.monitor_index, Some(0));
+            assert_eq!((primary.x, primary.y), (Some(0.0), Some(0.0)));
+            assert_eq!((primary.width, primary.height), (1280.0, 800.0));
+            assert!(primary.fill_monitor && !primary.center);
+
+            let second = placement_for(&plan, &monitors, Some(1)).expect("second placement");
+            assert_eq!(second.monitor_index, Some(1));
+            assert_eq!((second.x, second.y), (Some(1280.0), Some(0.0)));
+            assert_eq!((second.width, second.height), (1920.0, 1080.0));
+            assert!(second.fill_monitor && !second.center);
+        }
+    }
+
+    #[test]
+    fn fill_placement_without_monitors_falls_back_to_plan_size() {
+        let plan = open_plan_for(PanelKind::Draw);
+        let placement = placement_for(&plan, &[], None).expect("fallback placement");
+        assert_eq!(placement.monitor_index, None);
+        assert_eq!((placement.x, placement.y), (None, None));
+        assert_eq!(
+            (placement.width, placement.height),
+            (plan.width, plan.height)
+        );
+        assert!(!placement.fill_monitor && !placement.center);
+    }
+
+    #[test]
+    fn invalid_monitor_index_is_rejected_for_every_panel_kind() {
+        let monitors = two_monitors();
+        for kind in PanelKind::ALL {
+            let plan = open_plan_for(kind);
+            let error = placement_for(&plan, &monitors, Some(2)).expect_err("invalid index");
+            assert_eq!(
+                error,
+                MonitorError::OutOfRange {
+                    requested: 2,
+                    available: 2
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn floating_panels_keep_default_centering_and_center_on_explicit_monitor() {
+        let monitors = two_monitors();
+        let hud = open_plan_for(PanelKind::Hud);
+        let default = placement_for(&hud, &monitors, None).expect("default hud placement");
+        assert_eq!(default.monitor_index, None);
+        assert_eq!((default.x, default.y), (None, None));
+        assert_eq!((default.width, default.height), (600.0, 136.0));
+        assert!(default.center && !default.fill_monitor);
+
+        let second = placement_for(&hud, &monitors, Some(1)).expect("hud on second monitor");
+        assert_eq!(second.monitor_index, Some(1));
+        assert_eq!(second.x, Some(1280.0 + (1920.0 - 600.0) / 2.0));
+        assert_eq!(second.y, Some((1080.0 - 136.0) / 2.0));
+        assert!(!second.center && !second.fill_monitor);
+
+        for kind in [PanelKind::Output, PanelKind::TaskBoard] {
+            let plan = open_plan_for(kind);
+            let centered = placement_for(&plan, &monitors, Some(0)).expect("explicit primary");
+            assert_eq!(centered.monitor_index, Some(0));
+            assert_eq!(centered.x, Some((1280.0 - plan.width) / 2.0));
+            assert_eq!(centered.y, Some((800.0 - plan.height) / 2.0));
+            assert!(!centered.center && !centered.fill_monitor);
+        }
+    }
+
+    #[test]
+    fn default_placement_matches_legacy_primary_monitor_behavior() {
+        let monitors = two_monitors();
+        for kind in PanelKind::ALL {
+            let plan = open_plan_for(kind);
+            let placement = placement_for(&plan, &monitors, None).expect("default placement");
+            if plan.fill_primary_monitor {
+                assert_eq!(placement.monitor_index, Some(0));
+                assert_eq!((placement.x, placement.y), (Some(0.0), Some(0.0)));
+                assert_eq!((placement.width, placement.height), (1280.0, 800.0));
+            } else {
+                assert_eq!(placement.monitor_index, None);
+                assert_eq!((placement.x, placement.y), (None, None));
+                assert_eq!(
+                    (placement.width, placement.height),
+                    (plan.width, plan.height)
+                );
+                assert_eq!(placement.center, plan.center);
+            }
+        }
+    }
+
+    #[test]
+    fn negative_monitor_positions_and_missing_scale_are_normalized() {
+        let left = monitor(0, -1920, -400, 2560, 1600, 2.0, false);
+        let rect = left.logical_rect();
+        assert_eq!(rect.x, -960.0);
+        assert_eq!(rect.y, -200.0);
+        assert_eq!((rect.width, rect.height), (1280.0, 800.0));
+
+        for bad in [0.0, -2.0, f64::NAN, f64::INFINITY] {
+            let geometry = MonitorGeometry {
+                scale_factor: bad,
+                ..left.clone()
+            };
+            let rect = geometry.logical_rect();
+            assert_eq!((rect.width, rect.height), (2560.0, 1600.0));
+            assert_eq!(geometry.to_dto().scale_factor, 1.0);
+        }
+    }
+
+    #[test]
+    fn monitor_names_are_sanitized_and_dtos_serialize_camel_case() {
+        assert_eq!(sanitize_monitor_name(None), None);
+        assert_eq!(sanitize_monitor_name(Some(" \t\u{0007} ")), None);
+        assert_eq!(
+            sanitize_monitor_name(Some("  Built-in\nRetina\tDisplay  ")),
+            Some("Built-inRetinaDisplay".to_string())
+        );
+        let long = "x".repeat(300);
+        assert_eq!(
+            sanitize_monitor_name(Some(&long)).map(|s| s.len()),
+            Some(128)
+        );
+
+        let geometry = MonitorGeometry {
+            index: 1,
+            name: sanitize_monitor_name(Some(" Side\u{0007} Display ")),
+            width: 3840,
+            height: 2160,
+            position_x: 2560,
+            position_y: -120,
+            scale_factor: 2.0,
+            primary: false,
+        };
+        let dto = geometry.to_dto();
+        assert_eq!(dto.name.as_deref(), Some("Side Display"));
+        let value = serde_json::to_value(&dto).expect("monitor json");
+        assert_eq!(value["index"], 1);
+        assert_eq!(value["name"], "Side Display");
+        assert_eq!(value["width"], 3840);
+        assert_eq!(value["height"], 2160);
+        assert_eq!(value["scaleFactor"], 2.0);
+        assert_eq!(value["position"]["x"], 2560);
+        assert_eq!(value["position"]["y"], -120);
+        assert_eq!(value["primary"], false);
     }
 }

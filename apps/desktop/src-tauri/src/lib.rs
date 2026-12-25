@@ -64,6 +64,7 @@ pub fn run() {
             permissions::permission_status,
             panel_specs::panel_specs,
             panel_windows::panel_state,
+            panel_windows::panel_monitors,
             panel_windows::open_panel,
             panel_windows::close_panel,
             panel_windows::hide_panels,
