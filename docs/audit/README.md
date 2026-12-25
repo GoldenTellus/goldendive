@@ -19,7 +19,7 @@
 ## 残余与复核（2026-12-25 第二轮）
 
 - 第一轮 11 项历史缺口：8 完整闭环、3 部分闭环，已全部在 v1.0-scope-2 中补写；第二轮复核发现的 P0（ADR 15→16 工具、ADR D7 口径、crate 映射 gd-platform/gd-plugin、kind4 分片语义、native-tools 精确 action 表、Dexter 指针通道、Skydive Replay、首次披露/接收方同意、语音前端/语音模型管理、early/clarify/cutoff）及 Phase 0 spike 修订已在 `v1.0-scope-3` 中补齐（scope/acceptance/inventory + ADR-0001..0007 + phase0.md）。
-- 待后续核验项：ADR-0001..0004 定稿仍待 owner/真机验证（Tauri+Glisse PoC 实测、BYOK 冒烟、插件 SDK Phase 1 等）；P1 细节（多屏 8KiB/参考图阈值、确认倒计时/PTT/TTS 语义矩阵、Seed trace 限额、instant 完整词组、微信窗口定向/Device Hub）已写入 scope/inventory/acceptance。X-32 工具/上游测试映射表已完成并落 `docs/audit/x32-mapping.md`（2026-12-25）；进度台账见 `docs/audit/progress.md`（当前基线 `7c7208f`：456 passed, 0 failed；Swift helper 135 tests；desktop Vitest 102 + Rust 28 tests；VHID/input relay 测试通过）。
+- 待后续核验项：ADR-0001..0004 定稿仍待 owner/真机验证（Tauri+Glisse PoC 实测、BYOK 冒烟、插件 SDK Phase 1 等）；P1 细节（多屏 8KiB/参考图阈值、确认倒计时/PTT/TTS 语义矩阵、Seed trace 限额、instant 完整词组、微信窗口定向/Device Hub）已写入 scope/inventory/acceptance。X-32 工具/上游测试映射表已完成并落 `docs/audit/x32-mapping.md`（2026-12-25）；进度台账见 `docs/audit/progress.md`（当前基线 `78ee0a3`：534 passed, 0 failed；Swift helper 135 tests；desktop Vitest 119 + Tauri Rust 39 tests；VHID/input relay 测试通过）。
 
 ## rust-anything 试点（2026-12-25）
 
