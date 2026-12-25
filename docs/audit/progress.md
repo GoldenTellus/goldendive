@@ -107,8 +107,10 @@
 | #104 | `7903caa` | apps/desktop helper 生命周期（start/stop/status、内存 token、外部 helper 检测/不重复、退出清理）与 BYOK provider config UI（仅 api_key_env；160 Vitest + 97 Tauri Rust） | 631 |
 | #105 | `2d8f0cc` | 审计文档更新（#101–#104） | 631 |
 | #106 | `def906f` | Excel 真实 `.xlsx` 读写（owner 批准 calamine 0.41 + rust_xlsxwriter 0.107；ZIP/加密/路径/大小/公式字面/dry-run+confirm；MSRV 1.89；gd-stt as_chunks lint 修复） | 636 |
+| #107 | `dd14665` | 审计文档更新（#105/#106、calamine/rust_xlsxwriter 依赖审计、MSRV 1.89、xlsx 残余边界） | 636 |
+| #108 | 本 PR | CI 新增 `desktop-tauri` job（macOS：`apps/desktop/src-tauri` fmt/clippy/test，覆盖 97 个 Tauri Rust 测试；同步 lockfile） | 636 |
 
-当前 `cargo test --workspace --all-targets`：**636 passed, 0 failed**（2026-12-26 复核；另有 native/macos-helper Swift **183 tests**、`apps/desktop` Vitest **160 tests** + Tauri Rust **97 tests**、`native/macos-input-relay` C/CLI/mock-bridge/active worker 测试、VHID `scripts/tests/test_vhid.py` 与 `test_vhid_bridge.py` 本地通过）；CI 含 macOS-intel/Ubuntu/Windows、Swift helper + package-local smoke、native-vhid-bridge、native-input-relay 与 security-supply-chain job。CI 配置见 `.github/workflows/ci.yml`（三平台均跑 `cargo test --workspace --all-targets`；macOS 额外 fmt/clippy）。
+当前 `cargo test --workspace --all-targets`：**636 passed, 0 failed**（2026-12-26 复核；另有 native/macos-helper Swift **183 tests**、`apps/desktop` Vitest **160 tests** + Tauri Rust **97 tests**、`native/macos-input-relay` C/CLI/mock-bridge/active worker 测试、VHID `scripts/tests/test_vhid.py` 与 `test_vhid_bridge.py` 本地通过）；CI 含 macOS-intel/Ubuntu/Windows、Swift helper + package-local smoke、native-vhid-bridge、native-input-relay、desktop-shell、desktop-tauri（Tauri Rust fmt/clippy/97 tests）与 security-supply-chain job。CI 配置见 `.github/workflows/ci.yml`（三平台均跑 `cargo test --workspace --all-targets`；macOS 额外 fmt/clippy；desktop-tauri 跑 `apps/desktop/src-tauri`）。
 
 ## 尚未完成（1.0 仍需继续）
 
