@@ -20,6 +20,8 @@ use crate::helper_backend::{HelperCall, MCP_DENIED_HELPER_OPS};
 
 const WAIT_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
+mod helper_executor_ax;
+
 /// Helper-backed executor used by the live MCP runtime.
 pub struct HelperExecutor {
     call: Arc<dyn HelperCall>,
@@ -170,8 +172,14 @@ impl HelperExecutor {
         if step.op == "app.open" {
             return self.dispatch_open(plan, step);
         }
+        if step.op == "open_folder" || step.op == "app.open_folder" {
+            return self.dispatch_open_folder(plan, step);
+        }
         let app = self.app_for(plan, step)?;
         self.note_app(&app);
+        if let Some(receipt) = self.dispatch_ax_extension(plan, step, &app) {
+            return receipt;
+        }
         match step.op.as_str() {
             "pointer.click" => {
                 let args = self.click_args(plan, step, &app)?;

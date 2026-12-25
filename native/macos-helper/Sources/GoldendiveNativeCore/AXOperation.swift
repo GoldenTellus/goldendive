@@ -7,19 +7,37 @@ public struct AXQueryService {
     let reader: AXTreeReading
     public let captures: AXCaptureStore
     var captureSequence: UInt64 = 0
+    let directoryBackend: AXDirectoryBackend
+    let localPathProbe: AXLocalPathProbing
+    public let authCards: AXAuthCardRegistry
+    var directoryState: AXDirectoryState
+    var controlsState: AXControlsState
 
     public init(
         resolver: AXAppResolving = SystemAXAppResolver(),
         reader: AXTreeReading = SystemAXTreeReader(),
-        captures: AXCaptureStore = AXCaptureStore()
+        captures: AXCaptureStore = AXCaptureStore(),
+        directoryBackend: AXDirectoryBackend = SystemAXDirectoryBackend(),
+        localPathProbe: AXLocalPathProbing = SystemAXLocalPathProbe(),
+        authCards: AXAuthCardRegistry = AXAuthCardRegistry(),
+        directoryState: AXDirectoryState = AXDirectoryState(),
+        controlsState: AXControlsState = AXControlsState()
     ) {
         self.resolver = resolver
         self.reader = reader
         self.captures = captures
+        self.directoryBackend = directoryBackend
+        self.localPathProbe = localPathProbe
+        self.authCards = authCards
+        self.directoryState = directoryState
+        self.controlsState = controlsState
     }
 
     public mutating func reset() {
         captures.clear()
+        directoryState.clear()
+        controlsState.clear()
+        authCards.clearPending()
     }
 
     public mutating func handle(

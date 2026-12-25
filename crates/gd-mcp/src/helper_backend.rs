@@ -20,7 +20,22 @@ pub const MCP_DENIED_HELPER_OPS: &[&str] = &[
 
 /// Read-only helper ops exposed to MCP (status/observe/frame reads).
 pub const MCP_READONLY_HELPER_OPS: &[&str] = &[
-    "ping", "health", "ax", "query", "element", "frame", "hash", "windows", "window", "pid",
+    "ping",
+    "health",
+    "ax",
+    "query",
+    "element",
+    "frame",
+    "hash",
+    "windows",
+    "window",
+    "pid",
+    "ax.directory",
+    "ax.directory.local",
+    "ax.directory.window",
+    "ax.query",
+    "ax.controls",
+    "ax.controls.table",
 ];
 
 pub fn is_helper_op_allowed_for_mcp(op: &str) -> bool {
@@ -146,6 +161,11 @@ fn helper_error(reply: &HelperReply) -> ToolError {
         Some("denied") => "helper_denied",
         Some("busy") => "helper_busy",
         Some("stale") => "helper_stale",
+        Some("not_found") => "helper_not_found",
+        Some("ambiguous") => "helper_ambiguous",
+        Some("invalid_args") => "invalid_args",
+        Some("screen_locked") => "helper_screen_locked",
+        Some("failed") => "helper_failed",
         Some("protocol") => "helper_protocol",
         _ => "helper_error",
     };

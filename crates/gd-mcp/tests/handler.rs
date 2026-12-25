@@ -514,7 +514,22 @@ fn helper_backend_exposes_only_readonly_ops() {
         assert!(!is_helper_op_allowed_for_mcp(op), "{op}");
     }
     for allowed in [
-        "ping", "health", "ax", "query", "element", "frame", "hash", "windows", "window", "pid",
+        "ping",
+        "health",
+        "ax",
+        "query",
+        "element",
+        "frame",
+        "hash",
+        "windows",
+        "window",
+        "pid",
+        "ax.directory",
+        "ax.directory.local",
+        "ax.directory.window",
+        "ax.query",
+        "ax.controls",
+        "ax.controls.table",
     ] {
         assert!(is_helper_op_allowed_for_mcp(allowed), "{allowed}");
     }

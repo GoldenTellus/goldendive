@@ -15,7 +15,7 @@ plain JSON file checked in with the repository and consumed by `cargo test`.
 | `media_frames.json` | Generated from the textual rules in schema `x-media` / `x-display-segments` and `docs/scope.md` | PolyForm Noncommercial 1.0.0; deterministic big-endian headers (`>BdI`, `>IIIBI`), SHA-256 over the bytes after the 32-byte digest, no CRC field in v1 |
 | `core_contract.json` | Curated from `crates/gd-core/src/receipt_wire.rs`, `crates/gd-protocol/src/wire.rs`, and ADR-0005 | PolyForm Noncommercial 1.0.0 |
 | `mcp_contract.json` | Curated from `crates/gd-mcp/src/{jsonrpc,server,http,sse,health,control_plane,live}.rs` and acceptance A-04/A-05 | PolyForm Noncommercial 1.0.0; shared identifiers mirror the protocol schema |
-| `helper_contract.json` | Curated from `crates/gd-platform/src/helper.rs`, `crates/gd-macos-client/src/client.rs`, `native/macos-helper/Sources/GoldendiveNativeCore/{Protocol,RequestParser}.swift`, and `apps/desktop/src-tauri/src/probe.rs` | PolyForm Noncommercial 1.0.0 |
+| `helper_contract.json` | Curated from `crates/gd-platform/src/helper.rs`, `crates/gd-macos-client/src/client.rs`, `native/macos-helper/Sources/GoldendiveNativeCore/{Protocol,RequestParser,AXDirectoryOps,AXControlsOps}.swift`, and `apps/desktop/src-tauri/src/probe.rs` | PolyForm Noncommercial 1.0.0; includes `ax.directory` / `ax.controls` request-reply fixtures |
 
 These fixtures are derived from repository-owned sources only; no upstream
 binary or downloaded archive is included.

@@ -53,6 +53,24 @@
       "auth": "s3cret",
       "args": {},
       "line": "{\"auth\":\"s3cret\",\"id\":3,\"op\":\"health\"}"
+    },
+    {
+      "name": "ax_directory_with_app",
+      "id": 4,
+      "op": "ax.directory",
+      "args": {
+        "app": "Finder"
+      },
+      "line": "{\"app\":\"Finder\",\"id\":4,\"op\":\"ax.directory\"}"
+    },
+    {
+      "name": "ax_controls_with_app",
+      "id": 5,
+      "op": "ax.controls",
+      "args": {
+        "app": "Finder"
+      },
+      "line": "{\"app\":\"Finder\",\"id\":5,\"op\":\"ax.controls\"}"
     }
   ],
   "replies": [
@@ -98,6 +116,44 @@
       "code": "auth_failed",
       "error": "auth_failed: bad token",
       "payload": {}
+    },
+    {
+      "name": "directory_success",
+      "line": "{\"id\":4,\"ok\":true,\"app\":\"Finder\",\"directory_token\":\"dir_test\",\"rows\":[]}",
+      "id": 4,
+      "ok": true,
+      "code": null,
+      "error": null,
+      "payload": {
+        "app": "Finder",
+        "directory_token": "dir_test",
+        "rows": []
+      }
+    },
+    {
+      "name": "controls_success",
+      "line": "{\"id\":5,\"ok\":true,\"capture_id\":\"c1\",\"controls_table\":\"ui_c1\",\"candidates\":[{\"pick_id\":\"pick_c1-2\",\"ordinal\":1,\"n\":2,\"role\":\"button\",\"title\":\"Save\",\"x\":10,\"y\":10,\"w\":60,\"h\":24}]}",
+      "id": 5,
+      "ok": true,
+      "code": null,
+      "error": null,
+      "payload": {
+        "capture_id": "c1",
+        "controls_table": "ui_c1",
+        "candidates": [
+          {
+            "pick_id": "pick_c1-2",
+            "ordinal": 1,
+            "n": 2,
+            "role": "button",
+            "title": "Save",
+            "x": 10,
+            "y": 10,
+            "w": 60,
+            "h": 24
+          }
+        ]
+      }
     }
   ],
   "helper_error_codes": [
