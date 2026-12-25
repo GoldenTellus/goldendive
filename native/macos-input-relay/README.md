@@ -1,7 +1,8 @@
-# macos-input-relay — P0 Spike 1 tap core + T1–T8 visibility probe
+# macos-input-relay — active 5-tap relay runtime + T1–T8 visibility probe
 
 Production-oriented core of Skypro's event-tap / VHID relay pipeline with
-goldendive security boundaries (`docs/scope.md` C-03/C-08), plus the
+goldendive security boundaries (`docs/scope.md` C-03/C-08), the
+`macos-input-relay-worker` active 5-tap consume/relay worker, and the
 `macos-input-probe` executable for the T1–T8 visibility matrix.
 
 Target: **macOS 14+ Apple Silicon (arm64)**, no third-party dependencies.
@@ -13,8 +14,8 @@ Ported/adapted from **Skypro v0.0.6** (`155208f`), MIT License,
 
 | Upstream | Goldendive |
 |---|---|
-| `src/app/sd_event_tap.m` (1445 lines) | `src/gd_shape.c`, `src/gd_input_filter.c`, `src/gd_tap_order.c`, `src/gd_f42_tunnel.c`, `src/gd_event_tap.c` |
-| `src/app/sd_hid_relay.m` (766 lines) | `src/gd_relay_queue.c`, `src/gd_f42_tunnel.c`, `src/gd_lease.c` |
+| `src/app/sd_event_tap.m` (1445 lines) | `src/gd_shape.c`, `src/gd_input_filter.c`, `src/gd_tap_order.c`, `src/gd_f42_tunnel.c`, `src/gd_event_tap.c`, active taps `src/gd_active_taps*.c` |
+| `src/app/sd_hid_relay.m` (766 lines) | `src/gd_relay_queue.c`, `src/gd_f42_tunnel.c`, `src/gd_lease.c`, active engine `src/gd_active*.c`, cursor convergence `src/gd_cursor.c` |
 | `src/common/sd_input_filter.h` | `gd_is_input_method_path` in `src/gd_input_filter.c` |
 | `src/common/sd_tap_order.h` | `src/gd_tap_order.c` (+ own listen-only tap registry) |
 | `src/common/sd_hid_keymap.h` | `include/gd_hid_keymap.h` |
@@ -52,6 +53,35 @@ file headers; wire ABI comes from `native/vhid-bridge/include/goldendive_vhid_pr
 - **Bridge auth**: manifest endpoint/token files validated as regular 0600
   non-symlink files, peer UID must be root (unless explicit mock-test flag),
   AUTH frame sent first; token bytes are never logged.
+- **Active engine** (`gd_active_engine`): relays only whitelisted/eligible
+  synthetic events; enqueues into the 256-slot coalescing queue and emits VHID
+  keyboard/pointing/reset reports through a sink (real `gd_vhid_client` or mock).
+  Reset-all barriers are emitted on queue overflow, physical takeover, offline
+  fail-open with held state, force-lock, bridge failure recovery and exit.
+  Non-whitelisted/pre-spoofed/IME/SystemDefined/offline events default to
+  native passthrough; force-lock never swallows input.
+- **Active SafetyGate hook** (`gd_safety_policy`): small fail-closed policy
+  interface refusing relay while a password/secure field is focused, secure
+  event input is on, the screen is locked, or high-risk/unconfirmed state is
+  reported. Runtime reads focused-element role/subrole metadata only (never
+  `kAXValueAttribute`/text); missing AX metadata is treated as unavailable and
+  denies relay. Explicit `--no-safety` is an owner test opt-out only.
+- **Force-lock state machine** (`gd_force_lock`): hooks for physical takeover,
+  offline/watchdog, SafetyGate and owner control; relay stays blocked until a
+  reset acknowledgement, with explicit release or transient timeout.
+- **Cursor convergence** (`gd_cursor`): closed-loop relative steps capped at
+  28px → 2px → 1px micro-steps, 40-step cap, 8ms pacing (125Hz, below the
+  200Hz physical hot-path ceiling), warp fallback for far targets or failed
+  convergence; physical events take the fast passthrough path with no cursor or
+  safety queries.
+- **Same-window/device learning**: PostToPid mouse confirmation uses the pure
+  fail-closed window policy plus runtime `CGWindowListCopyWindowInfo` foreground
+  PID/window; VHID registry IDs come from IOKit and real hardware IDs are
+  learned from physical events (bounded, two-observation replacement).
+- **Control/counters/audit**: owner-only control socket (0600, same-UID peer,
+  single instance, bounded line JSON `status|disarm|resume|reset|quit`),
+  status/counter JSON, and bounded 0600 JSONL audit (metadata/field numbers
+  only — no key characters, Unicode text, passwords or tokens).
 - **degraded.visibility**: structured reasons/counts for visibility fallbacks
   (`postToPid.*`, `skylight.*`, `slps`, `systemDefined`, `ime`,
   `backend_offline`, `tap.not_listening`).
@@ -60,21 +90,32 @@ file headers; wire ABI comes from `native/vhid-bridge/include/goldendive_vhid_pr
 
 - `include/` — pure headers: `gd_event.h`, `gd_input_filter.h`, `gd_tap_order.h`,
   `gd_relay_queue.h`, `gd_f42_tunnel.h`, `gd_lease.h`, `gd_ime_cache.h`,
-  `gd_degraded.h`, `gd_compat.h`, `gd_hid_keymap.h`, runtime/probe headers.
-- `src/` — pure core (`gd_*.c`), runtime (`gd_sender_identity.c`,
-  `gd_vhid_client.c`, `gd_vhid_paths.c`, `gd_event_tap.c`, `gd_skylight.c`,
-  `gd_inject*.c`), probe CLI (`probe_*.c`, `probe_target.m`).
-- `tests/` — C unit tests (5 binaries), CLI/matrix smoke test and mock-bridge
-  socket test.
-- `Makefile` — clang build for arm64 macOS 14+, `unit-test`, `test`.
+  `gd_degraded.h`, `gd_compat.h`, `gd_hid_keymap.h`, active engine headers
+  (`gd_active.h`, `gd_cursor.h`, `gd_force_lock.h`, `gd_same_window.h`,
+  `gd_dev_learn.h`, `gd_safety_policy.h`, `gd_audit.h`), runtime/bridge headers
+  (`gd_bridge_client.h`, `gd_runtime.h`, `gd_event_extract.h`,
+  `gd_active_taps.h`, `gd_control.h`, `gd_status.h`), probe headers.
+- `src/` — pure core (`gd_*.c`), active engine (`gd_active*.c`, `gd_cursor.c`,
+  `gd_force_lock.c`, `gd_same_window.c`, `gd_dev_learn.c`,
+  `gd_safety_policy.c`, `gd_audit.c`), runtime (`gd_bridge_client.c`,
+  `gd_dry_sink.c`, `gd_event_extract.c`, `gd_runtime*.c`,
+  `gd_active_taps*.c`, `gd_active_run.c`, `gd_control.c`, `gd_status.c`,
+  `gd_sender_identity.c`, `gd_vhid_client.c`, `gd_vhid_paths.c`,
+  `gd_event_tap.c`, `gd_skylight.c`, `gd_inject*.c`), worker CLI
+  (`gd_worker_*.c`), probe CLI (`probe_*.c`, `probe_target.m`).
+- `tests/` — C unit tests (7 binaries: pure policies, active engine with mocked
+  bridge sink, plus existing core tests), probe CLI/matrix smoke test,
+  mock-bridge socket test, and worker CLI/mock-bridge integration test.
+- `Makefile` — clang build for arm64 macOS 14+, `unit-test`, `test`, `worker`.
 
 ## Build and test
 
 ```sh
 cd native/macos-input-relay
-make test          # builds probe + all tests; runs C unit tests, CLI matrix, mock bridge IPC
-make unit-test     # pure C logic only (no TCC, no sockets, no driver)
-make build         # .build/macos-input-probe
+make test          # builds probe + worker + all tests; runs C unit tests, probe CLI/matrix, mock bridge IPC, worker CLI/mock bridge
+make unit-test     # pure C logic / active engine / control+audit only (no TCC, no real input, no driver)
+make build         # .build/macos-input-probe + .build/macos-input-relay-worker
+make worker        # .build/macos-input-relay-worker only
 ```
 
 No TCC, driver install, LaunchDaemon, or system setting is modified by builds or
@@ -126,6 +167,126 @@ never read or logged**. The target window logs only event type/keycode/coords.
 - `--allow-skylight`: allows private SkyLight/SLPS attempts to the disposable
   target; missing symbols become `unavailable` + `degraded.*`, never abort.
 
+## Active relay runtime + worker CLI
+
+`macos-input-relay-worker` runs the active mode. It is a separate binary so
+the probe CLI stays read-only/visible by default.
+
+### Active pipeline
+
+- **5 consuming taps** (`gd_active_taps*.c`): HID head, Session head/tail,
+  Annotated head/tail (`kCGEventTapOptionDefault`, head/tail placement).
+  Annotated taps exclude SystemDefined on macOS 14+. All five must be created
+  or all are released (`5-tap or rollback`); incomplete sets retry every 1s;
+  health checks run at 5s (ready) / 1s (not ready).
+- **Own listen-only registry**: current-process listen-only taps are registered
+  and ignored by foreign-tap ordering (`gd_own_tap_registry`), so voice/pointer/
+  probe monitors never trigger reseat. Newer foreign taps trigger a reseat
+  limited by `100ms` minimum gap, 8 per 2s, then 2s backoff.
+- **Generation barrier**: rebuild/suspend bumps the engine generation; any
+  in-flight callback from a retired slot returns the event untouched.
+- **Prerequisite gate**: consuming taps are suspended (released) unless
+  Screen Recording + Accessibility + VHID bridge ready are all present; a
+  missing prerequisite is fail-open (`backend_offline` / `tap.not_listening`
+  degraded counts) and retried every 1s.
+- **Event flow**: tap callback -> `gd_event_from_cg` (integer fields/keycode/
+  coords only; no Unicode reads) -> runtime resolves sender identity (PID +
+  start time + SecCode) and IME cache -> `gd_active_process` classifies with
+  the existing whitelist/shape/IME/SystemDefined/offline rules -> relay
+  decisions enqueue into the 256-slot queue and flush VHID reports through
+  `gd_vhid_client` (AUTH first, STATUS heartbeat, KEYBOARD/POINTING/RESET);
+  passthrough decisions write back normalized fields or leave the event
+  untouched.
+- **Relay output**: 6KRO + explicit/effective modifiers; mouse buttons/scroll
+  (14ms wheel budget with deferred coalescing); relative cursor convergence
+  (28→2→1px, 40 steps, 8ms pacing, warp fallback); f42 tunnel token stamped at
+  HID/Session and stripped at the exit tap; `f101` lock bit cleared; `hold_ms`
+  lease (0–5000ms, renewal capped at start+5s) coordinated with 1.5s mouse /
+  3s keyboard watchdogs. Overflow/takeover/offline-with-held-state/force-lock/
+  exit emit `RESET_ALL` (epoch barrier), and bridge failures fail open with a
+  deferred recovery reset.
+- **Force-lock**: physical mouse button/Esc takeover, owner `disarm`, SafetyGate
+  or control hooks lock relay while native passthrough remains intact; release
+  and transient timeout also require a reset acknowledgement.
+- **Same-window + dev learning**: PostToPid mouse relay requires target PID ==
+  foreground PID and window evidence matching the foreground window from
+  `CGWindowListCopyWindowInfo`; VHID registry IDs come from IOKit and physical
+  hardware IDs are learned from physical events (bounded candidate history).
+- **SafetyGate hook**: policy interface evaluated before every relay. Runtime
+  queries `IsSecureEventInputEnabled`, session lock/console state and AX focused
+  element role/subrole metadata only (never AXValue/text). Unavailable metadata
+  fails closed. `--no-safety` disables the policy only for explicit owner
+  diagnostics.
+- **Control/counters/audit**: default control socket
+  `$TMPDIR/goldendive-input-relay-<uid>.sock` (override
+  `GOLDENDIVE_INPUT_RELAY_SOCK` or `--control-socket`), mode 0600, same-UID
+  peer check, single instance, bounded newline JSON commands
+  `status|disarm|resume|reset|quit`. Audit JSONL defaults in live mode to
+  `$TMPDIR/goldendive-input-relay-<uid>.jsonl` (0600, bounded 1MiB, no key
+  characters/token/text/password). `--audit PATH --audit-max-bytes N` overrides.
+
+### Commands
+
+```sh
+W=./.build/macos-input-relay-worker
+
+$W --status --json [--manifest PATH] [--allow-same-uid]   # preflight, compat, bridge STATUS, safety/audit/control
+$W --run --once --dry-run --json ...                     # safe dry-plan / simulated events, no taps/bridge/OS input
+$W --run --once --mock-bridge --json ...                 # same with mock bridge kind
+
+# Simulated whitelisted keyboard/mouse through dry-run (no OS input):
+$W --run --once --dry-run --json \
+  --whitelist 'pid=4242,start_sec=1,start_usec=2,id=com.example.sender' \
+  --cursor-x 0 --cursor-y 0 \
+  --simulate 'type=keydown,tap=3,f41=4242,keycode=0x00,sender_pid=4242,sender_start_sec=1,sender_start_usec=2,sender_id=com.example.sender' \
+  --simulate 'type=keyup,tap=3,f41=4242,keycode=0x00,sender_pid=4242,sender_start_sec=1,sender_start_usec=2,sender_id=com.example.sender'
+
+# Real active worker (owner run; consumes events only when SR+AX+VHID ready):
+$W --run --json --duration-ms 30000 \
+  --audit /tmp/gd-relay-audit.jsonl --control-socket /tmp/gd-relay.sock
+```
+
+`--simulate` event keys: `type` (`keydown/keyup/flags/mousemove/leftdown/.../
+scroll/sysdef`), `tap`, `gen`, `keycode`, `f40/f41/f42/f45/f51/f87/f91/f92/
+f101`, `flags`, `x/y`, `scroll_dy/scroll_dx`, `hold_ms`, `ime`, `unicode`,
+`ts_usec`, plus optional `sender_pid/sender_start_sec/sender_start_usec/
+sender_id/sender_team/sender_flags` (identity is still matched against the
+whitelist; missing/mismatched sender is rejected). `--simulate-safety` accepts
+`available,secure_input,password,secure_field,locked,high_risk,confirmed`.
+Other flags: `--foreground-pid`, `--front-most-window`, `--cursor-x/y`,
+`--converge-sync`/`--async-cursor`, `--no-warp`, `--warp-threshold`,
+`--generation`, `--audit-max-bytes`, `--allow-simulate-inject`,
+`--require-confirmation`, `--no-safety`, `--no-audit`, `--no-control`.
+
+Safety guard: non-dry `--simulate` opens the real bridge and requires
+`--allow-simulate-inject`; use it only with a mock socket/manifest. Never run
+injection toward real apps while credentials/passwords may be focused. `--run`
+without `--dry-run`/`--simulate` requires Input Monitoring + Accessibility +
+Screen Recording + VHID bridge ready; if any is missing it does not arm
+consuming taps and retries every 1s.
+
+### Wiring into the app later
+
+The worker is a reference runtime; the signed app/native helper can link the
+same modules directly:
+
+1. Build the engine with `gd_active_config_init` / `gd_active_engine_init`,
+   add whitelist identities from `gd_sender_identity_query` (app PID + start +
+   SecCode/Team ID), and set `gd_active_set_safety_policy` with an app-provided
+   query (secure-field/password/high-risk/confirmation state) or
+   `gd_active_runtime_safety_query`.
+2. Provide `gd_bridge_sink` backed by `gd_bridge_client` (AUTH/STATUS/heartbeat)
+   or the app's existing bridge transport; keep report emission bounded/off the
+   200Hz physical hot path if bridging over IPC adds latency.
+3. Own the 5-tap registration via `gd_active_taps` on a dedicated run loop,
+   refresh foreground/window context and VHID IDs from `gd_runtime_*`, and call
+   `gd_active_runtime_process` for each event (or use `gd_active_taps_run`).
+4. Expose `status`/`disarm`/`resume`/`reset`/`quit` on the app control socket
+   and persist audit JSONL under the per-user log directory; wire lock-screen
+   and TCC-revocation disarm to `gd_active_force_lock`/tap suspend.
+5. Keep the feature default-off until the app UI opt-in and T1–T8 owner runs
+   pass; the probe and worker never modify TCC, drivers, daemons or settings.
+
 ## Permissions / owner run steps (ZCode context)
 
 | Path / test | Requirement |
@@ -135,13 +296,19 @@ never read or logged**. The target window logs only event type/keycode/coords.
 | `cgevent.*`, `systemDefined` | Accessibility / Post Events (`CGPreflightPostEventAccess`) |
 | `vhid.*` | installed Karabiner v9 + `GoldendiveHIDBridge` (root) + `/Library/Preferences/com.goldendive.app.plist` (see `scripts/README-vhid.md`) |
 | `skylight.*`, `slps.record` | live WindowServer session + private symbols; best-effort via dlsym |
-| full active relay (not yet wired) | Screen Recording + Accessibility + Input Monitoring on signed goldendive app; driver extension |
+| `worker --status` / `--dry-run` / `--simulate` (mock) | none beyond readable manifest/token for status; never creates consuming taps or OS input |
+| `worker --run` (active 5-tap) | Screen Recording (`CGPreflightScreenCaptureAccess`) + Accessibility (`CGPreflightPostEventAccess`) + Input Monitoring (`CGPreflightListenEventAccess`) + VHID bridge ready + AX metadata access for the SafetyGate (`AXIsProcessTrusted`/focused role metadata); if unavailable, taps are not armed / relay fails closed |
+| `worker --run --once --simulate --allow-simulate-inject` | explicit test-only guard; only with a mock bridge socket/manifest (never a real app/foreground credentials) |
 
 Recommended owner/ZCode sequence:
 
 ```sh
 cd <goldendive checkout>/native/macos-input-relay
 make test
+./.build/macos-input-relay-worker --status --json       # preflight + bridge STATUS
+./.build/macos-input-relay-worker --run --once --dry-run --json \
+  --whitelist 'pid=4242,start_sec=1,start_usec=2,id=com.example.sender' \
+  --simulate 'type=keydown,tap=3,f41=4242,keycode=0x00,sender_pid=4242,sender_start_sec=1,sender_start_usec=2,sender_id=com.example.sender'
 ./.build/macos-input-probe status --json
 ./.build/macos-input-probe matrix --json
 ./.build/macos-input-probe taps --json --duration-ms 2000
@@ -150,13 +317,16 @@ make test
 # only on a disposable desktop, with owner consent:
 ./.build/macos-input-probe matrix --json --execute --spawn-target --activate-target --allow-global
 ./.build/macos-input-probe matrix --json --execute --spawn-target --allow-skylight
+# active worker (owner consent; consumes input only after SR+AX+VHID ready):
+./.build/macos-input-relay-worker --run --json --duration-ms 30000 \
+  --audit /tmp/gd-relay-audit.jsonl
 ```
 
-Never run `inject` toward real apps while credentials/passwords may be focused;
-VHID keyboard reports go to the current foreground app. T8 (disable mode, revoke
-TCC, uninstall/reinstall, preserve standalone Karabiner) is owner-manual and is
-reported as `manual_required`; this module never modifies TCC, drivers, daemons
-or system settings.
+Never run `inject`/`--simulate` (non-dry) toward real apps while credentials/
+passwords may be focused; VHID keyboard reports go to the current foreground
+app. T8 (disable mode, revoke TCC, uninstall/reinstall, preserve standalone
+Karabiner) is owner-manual and is reported as `manual_required`; this module
+never modifies TCC, drivers, daemons or system settings.
 
 ## T1–T8 matrix rows
 
@@ -179,36 +349,43 @@ or system settings.
 
 ## Explicitly unimplemented from upstream (honest scope)
 
-The full upstream 5-tap **active** relay engine and 766-line relay worker are not
-wired into the goldendive app yet. Ported as production-ready pure logic +
-listen-only runtime:
+The active 5-tap consume/relay engine, worker CLI, cursor convergence, device-ID
+learning, same-window detection, force-lock, control/counters/audit and
+SafetyGate policy hook are now implemented in this module and covered by
+pure/mocked tests. Remaining gaps:
 
-- **Not ported**: active 5-tap create/consume/relay callbacks in an app process
-  (HID/Session/Annotated head + Session/Annotated tail with live Mach port
-  cohorts); relay worker thread emitting bridge reports; closed-loop cursor
-  convergence, warp fallback and 1px micro-step (`sd_cursor_step.h`); hardware
-  dev-ID learning and `sdVHIDMatches*DevID` live writes; mirror chrome drag
-  handling; 200Hz physical mouse hot path; force-lock state machine; control
-  socket/counters/audit log wiring; TCC dual-protection; license/installer
-  flows; active SafetyGate password/secure-field/high-risk/lock-screen refusal
-  integration (must be called by the Rust/app integrator before relay); real
-  same-window detection for PostToPid mouse (probe currently requires explicit
-  confirmation); pinned-URL Karabiner install and uninstall (see vhid scripts).
-- **Not verified on this machine**: real IME sender injection, macOS 14/15/26
-  matrix, full T1–T8 with `--allow-global`/`--allow-skylight`/VHID, P0–P6 driver/
-  TCC drills. Only non-destructive offline tests + a limited live run
-  (`matrix --execute --spawn-target`) were executed.
+- **Not wired into the shipped app**: the signed goldendive app/native helper
+  still needs to link the worker/engine, provide the app's whitelist identity
+  source, bridge transport/connection ownership, SafetyGate high-risk/confirmed
+  action inputs, lock-screen/TCC-revocation disarm hooks, and log-directory
+  policy. The worker is a runnable reference binary, not yet launched by the app.
+- **Not ported**: mirror chrome drag handling; full 200Hz physical hot-path
+  benchmark (E/P core split, pointer-check median/p95, sleep assertion); TCC
+  dual-protection; license/installer flows; pinned-URL Karabiner install and
+  uninstall (see vhid scripts); app-side IR/plan integration.
+- **Not verified on this machine**: live active 5-tap consume/relay against real
+  apps/VHID injection (only mocked bridge + dry-run simulation were executed);
+  real IME sender injection; real hardware dev-ID learning and CGWindowList
+  same-window behavior against live target windows; macOS 14/15 regression;
+  full T1–T8 with `--allow-global`/`--allow-skylight`/VHID and P0–P6 driver/TCC
+  drills. The active worker's SafetyGate needs AX focused-metadata access; when
+  unavailable it fails closed and refuses relay.
 - Upstream `sd_macos_compat` SLS window-capture option policy is ported as pure
   policy; capture/mirror code itself is out of this module.
+- `sd_cursor_step.h` upstream numbers (`28→2/40 步/8ms`) are implemented as
+  documented constants in `gd_cursor.h`; exact parity against upstream live
+  pointer behavior needs the owner 200Hz/click-error check.
 
 ## Documentation updates needed (not edited here)
 
 - `docs/audit/phase0.md` / `docs/audit/progress.md` / `docs/audit/user-actions.md`:
-  record tap core module + probe commands/results and remaining active-relay gap.
-- `docs/acceptance.md` §2.3/§2.9: map T1–T8 rows to this probe and note owner-manual
-  T8/P5/P6.
-- `docs/scope.md` C-08: optionally reference `native/macos-input-relay` as the
-  tap-core/probe home and note sender whitelist identity source.
+  record the active 5-tap worker, mock/dry-run test results and remaining live
+  owner validation (not edited here per path ownership).
+- `docs/acceptance.md` §2.3/§2.9: map SKY-01/02/03/05/06/07/09/23/26 to the new
+  engine/worker tests and note owner-manual live T1–T8/P5/P6.
+- `docs/scope.md` C-08: reference `native/macos-input-relay` as the active-relay
+  home (5-tap engine, SafetyGate policy hook, control/audit) and sender
+  whitelist identity source.
 - `NOTICE.md` / provenance ledger: add native module provenance entry if desired
   (headers already carry `Source`/MIT references).
 
@@ -236,3 +413,15 @@ TCC/driver/system changes. A disposable probe target window was spawned.
 - Not run: IME sender injection, `--allow-global` / `--activate-target`,
   VHID key/pointing injection toward a real app, P4–P6/T8 owner drills, macOS
   14/15 regression.
+- Active relay runtime tests (2026-12-25, non-destructive): `test_active_policy`
+  (cursor 28→2→1px/8ms/40-step warp, force-lock, same-window policy, dev-ID
+  learning, SafetyGate fail-closed, audit 0600/bounded/no key-or-token, control
+  0600/peer-uid/single-instance/symlink reject), `test_active_engine` (mocked
+  bridge sink: keyboard/6KRO, sender/shape/IME/SystemDefined/generation
+  rejection, queue overflow reset barrier, f42 stamp/keep/strip/expiry/f101,
+  lease/watchdog 1.5s/3s/5s cap, takeover+force-lock, SafetyGate denial, cursor
+  convergence/warp, same-window fallback, offline/reset/recovery, 14ms scroll
+  budget), `test_worker_cli.py` (status JSON, dry-run/mock, sender/shape
+  rejection, cursor/same-window/safety, audit file mode, mock bridge
+  AUTH/STATUS/KEYBOARD/POINTING/RESET + wrong-token fail-closed). `make test`
+  passed; no real taps or VHID reports were sent toward user apps.
