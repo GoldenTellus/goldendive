@@ -132,8 +132,8 @@ python3 scripts/tests/test_vhid_bridge.py
   goldendive-specific: `/Library/Preferences/com.goldendive.app.plist`.
 - Per-user app residue uses `com.goldendive.app` preference `GDLogDirUUID`;
   the future app must use that key for uninstall cleanup to find its logs.
-- App-side bridge client (reading `SDInstallTokenFile` from the manifest and
-  sending `SD_BRIDGE_OP_AUTH`) is not part of this port yet.
+- App-side Rust client (`crates/gd-macos-client/src/vh_bridge.rs`) is delivered;
+  event taps/queue/f42 tunnel/desktop wiring and real-driver T1–T8 remain.
 - Manifest keys remain `SDInstall*` for compatibility with upstream scripts;
   token file is recorded as `SDInstallTokenFile`.
 - Real driver/extension/TCC/T1–T8 execution remains owner-manual.
