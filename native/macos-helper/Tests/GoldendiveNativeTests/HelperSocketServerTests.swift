@@ -725,6 +725,10 @@ final class HelperSocketServerTests: XCTestCase {
         if !sendFailed {
             XCTAssertNil(try third.readLine())
         }
+        let deadline = Date().addingTimeInterval(2.0)
+        while !diagnostics.joined.contains("connection limit 2 reached"), Date() < deadline {
+            usleep(10_000)
+        }
         XCTAssertTrue(diagnostics.joined.contains("connection limit 2 reached"))
 
         try first.send(#"{"id":5,"op":"shutdown"}"# + "\n")
