@@ -49,7 +49,7 @@
 
 - [ ] Developer ID Application / Installer 证书与 notarization 凭据（或允许 ad-hoc 本地构建先不公证）
 - [ ] 确认 goldendive bundle id（默认提议 `com.goldendive.app`）与 Team ID
-- [ ] 确认更新源域名/签名密钥（Ed25519 清单）
+- [ ] 确认更新源域名/签名密钥（Ed25519 清单）：更新引擎已落（`goldendive update apply/rollback`，2026-12-26）；需要你提供真实更新源域名/托管（发布未压缩 ustar tar + 签名 manifest）、Ed25519 发布公钥（写入本机 `GOLDENDIVE_UPDATE_PUBLIC_KEYS` 或 `<state-dir>/keys.json`，格式 `{"keys":{"<key_id>":"<base64 32-byte public key>"}}`）与私钥签名流程；Developer ID/公证凭据用于真实 `.app` bundle 的 codesign/spctl/stapler 门禁。
 - 待我实现打包脚本后需要你提供一个可用的 Developer ID 签名环境。
 
 ## 5. 产品/范围决策

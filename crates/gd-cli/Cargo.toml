@@ -22,6 +22,9 @@ gd-mcp = { path = "../gd-mcp" }
 gd-platform = { path = "../gd-platform" }
 gd-trace = { path = "../gd-trace" }
 gd-protocol = { path = "../gd-protocol" }
+serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
+ring.workspace = true
 reqwest.workspace = true
 tokio = { workspace = true, features = ["rt", "macros"] }

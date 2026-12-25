@@ -431,7 +431,10 @@ dependencies = [
  "gd-protocol",
  "gd-trace",
  "reqwest",
+ "ring",
+ "serde",
  "serde_json",
+ "sha2",
  "tokio",
 ]
 

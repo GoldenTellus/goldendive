@@ -106,8 +106,8 @@ fn help_version_and_exit_codes_for_all_commands() {
     assert_eq!(parsed["error"]["code"], "invalid_args");
 
     let apply = run_bin_with(None, &["update", "apply"], &[]);
-    assert_eq!(code(&apply), 3);
-    assert!(stderr(&apply).contains("not implemented"));
+    assert_eq!(code(&apply), 2);
+    assert!(stderr(&apply).contains("--manifest"));
 }
 
 #[test]
@@ -364,7 +364,7 @@ fn update_local_commands_and_consent_safe_network_requirement() {
     let value: Value = serde_json::from_str(&stdout(&status)).unwrap();
     assert_eq!(value["command"], "status");
     assert_eq!(value["network_attempted"], false);
-    assert_eq!(value["apply_supported"], false);
+    assert_eq!(value["apply_supported"], true);
 
     let check = run_bin_with(
         Some(temp.path()),
@@ -385,7 +385,7 @@ fn update_local_commands_and_consent_safe_network_requirement() {
     assert_eq!(code(&plan), 0);
     let value: Value = serde_json::from_str(&stdout(&plan)).unwrap();
     assert_eq!(value["requires_consent"], true);
-    assert_eq!(value["apply_supported"], false);
+    assert_eq!(value["apply_supported"], true);
     assert!(value["rollback_steps"].as_array().unwrap().len() >= 3);
 
     let rollback = run_bin_with(
