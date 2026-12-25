@@ -14,6 +14,7 @@ export function VoiceRuntimePanel({ className }: { className?: string }) {
       onCancel={voice.cancel}
       onPtt={voice.ptt}
       onSpeak={voice.speak}
+      onDispatchTurns={voice.dispatchTurns}
       onRefresh={voice.refresh}
       onClearEvents={voice.clearEvents}
       onDismissError={voice.dismissError}

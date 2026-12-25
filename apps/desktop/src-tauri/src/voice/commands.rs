@@ -4,9 +4,13 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
 
+use crate::session::{SessionService, SESSION_STATE_EVENT};
+use crate::voice::dispatch::{dispatch_turns, VoiceDispatchRequest, VoiceDispatchView};
 use crate::voice::error::VoiceError;
 use crate::voice::service::VoiceService;
-use crate::voice::types::{VoiceEventView, VoiceOutcomeView, VoiceStartRequest, VoiceStatusView};
+use crate::voice::types::{
+    VoiceEventView, VoiceOutcomeView, VoiceStartRequest, VoiceStatusView, VoiceTurnView,
+};
 
 pub const VOICE_EVENT: &str = "voice://event";
 
@@ -106,4 +110,47 @@ pub async fn voice_speak(
 ) -> Result<VoiceOutcomeView, VoiceError> {
     let service = service.inner().clone();
     run_blocking(app, service, move |service| service.speak(&text)).await
+}
+
+/// Tauri command: drain bounded, redacted finalized voice turns for display.
+#[tauri::command]
+pub async fn voice_take_turns(
+    service: State<'_, Arc<VoiceService>>,
+) -> Result<Vec<VoiceTurnView>, VoiceError> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || service.take_turns())
+        .await
+        .map_err(|_| VoiceError::internal("voice_take_turns task failed"))
+}
+
+/// Tauri command: dispatch finalized voice turns through the session service
+/// (dry-run default, background explicit, drive rejected). Per-turn session
+/// errors are returned in the result; request errors reject before draining.
+#[tauri::command]
+pub async fn voice_dispatch_turns(
+    app: AppHandle,
+    voice: State<'_, Arc<VoiceService>>,
+    session: State<'_, Arc<SessionService>>,
+    mode: Option<String>,
+    apps: Option<Vec<String>>,
+    turn_ids: Option<Vec<u64>>,
+) -> Result<VoiceDispatchView, VoiceError> {
+    let voice = voice.inner().clone();
+    let session = session.inner().clone();
+    let request = VoiceDispatchRequest {
+        mode,
+        apps,
+        turn_ids,
+    };
+    let (result, event) = tauri::async_runtime::spawn_blocking(move || {
+        let result = dispatch_turns(&voice, &session, request);
+        let event = result.as_ref().ok().map(|_| session.session_state());
+        (result, event)
+    })
+    .await
+    .map_err(|_| VoiceError::internal("voice_dispatch_turns task failed"))?;
+    if let Some(event) = event {
+        let _ = app.emit(SESSION_STATE_EVENT, &event);
+    }
+    result
 }

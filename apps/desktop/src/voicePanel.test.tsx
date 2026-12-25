@@ -4,14 +4,17 @@ import { VoiceRuntimeView } from "./components/voice/VoiceRuntimeView";
 import { VoiceRuntimePanel } from "./components/voice/VoiceRuntimePanel";
 import {
   MOCK_VOICE_DETAIL,
+  VOICE_DISPATCH_MODES,
   VOICE_LIMITATIONS,
   createMockVoiceStatus,
   createVoicePttHold,
   submitVoiceSpeak,
   voiceControlAvailability,
+  voiceDispatchAvailability,
   voiceEventSummary,
 } from "./lib/voiceRuntime";
-import { providerView, runningVoiceStatus, voiceEvent, voiceState, voiceStatus } from "./test/voiceFixtures";
+import { providerView, runningVoiceStatus, voiceEvent, voiceState, voiceStatus, voiceTurn } from "./test/voiceFixtures";
+import { task as sessionTask } from "./test/sessionFixtures";
 
 function noop() {}
 
@@ -250,6 +253,102 @@ describe("Voice runtime panel (SSR)", () => {
     expect(mocked.preview).toBe(true);
     expect(mocked.canPtt).toBe(false);
     expect(mocked.canSpeak).toBe(false);
+
+    expect(VOICE_DISPATCH_MODES).toEqual(["dry-run", "background"]);
+    expect(voiceDispatchAvailability(runningVoiceStatus(), "tauri", "idle", 1)).toMatchObject({
+      preview: false,
+      running: true,
+      canDispatch: true,
+    });
+    expect(voiceDispatchAvailability(runningVoiceStatus(), "tauri", "dispatching", 1).canDispatch).toBe(false);
+    expect(voiceDispatchAvailability(runningVoiceStatus(), "tauri", "idle", 0).canDispatch).toBe(false);
+    expect(voiceDispatchAvailability(voiceStatus(), "tauri", "idle", 1).canDispatch).toBe(false);
+    expect(voiceDispatchAvailability(runningVoiceStatus(), "mock", "idle", 1).canDispatch).toBe(false);
+  });
+
+  it("renders collected turns with dry-run/background dispatch controls and honest disabled states", () => {
+    const running = renderView(
+      voiceState({
+        status: runningVoiceStatus(),
+        turns: [voiceTurn({ utteranceId: 7, text: "click 10 20" })],
+      }),
+    );
+    expect(running).toContain("voice-turns");
+    expect(running).toContain("voice-turn-item");
+    expect(running).toContain("click 10 20");
+    expect(running).toContain("turn 7");
+    expect(running).toContain("Send last turn to session");
+    expect(running).toContain("Send to session");
+    expect(running).toContain("Dry-run (default, no OS input)");
+    expect(running).toContain("Background (explicit helper dispatch)");
+    expect(running).not.toContain("Drive (explicit consent + confirmation)");
+    expect(running).toContain("Spoken text is untrusted input");
+    expect(tag(running, "voice-dispatch-last")).not.toContain("disabled");
+    expect(tag(running, "voice-dispatch-turn")).not.toContain("disabled");
+
+    const empty = renderView(voiceState({ status: runningVoiceStatus() }));
+    expect(empty).toContain("voice-turns-empty");
+    expect(tag(empty, "voice-dispatch-last")).toContain("disabled");
+
+    const idle = renderView(
+      voiceState({ status: voiceStatus(), turns: [voiceTurn({ utteranceId: 8 })] }),
+    );
+    expect(idle).toContain("voice-dispatch-not-running");
+    expect(tag(idle, "voice-dispatch-last")).toContain("disabled");
+    expect(tag(idle, "voice-dispatch-turn")).toContain("disabled");
+
+    const mocked = renderView(
+      voiceState({
+        source: "mock",
+        status: createMockVoiceStatus(),
+        turns: [voiceTurn({ utteranceId: 9 })],
+      }),
+    );
+    expect(mocked).toContain("voice-dispatch-preview");
+    expect(tag(mocked, "voice-dispatch-last")).toContain("disabled");
+  });
+
+  it("renders session dispatch task summaries and per-turn structured errors", () => {
+    const html = renderView(
+      voiceState({
+        status: runningVoiceStatus(),
+        lastDispatch: {
+          mode: "background",
+          turns: [
+            {
+              utteranceId: 1,
+              source: "cloud",
+              atMs: 1_000,
+              task: sessionTask({
+                taskId: "task-9",
+                mode: "background",
+                summary: "background · 1 step(s): click",
+              }),
+              error: null,
+            },
+            {
+              utteranceId: 2,
+              source: "cloud",
+              atMs: 2_000,
+              task: null,
+              error: {
+                status: 409,
+                code: "run_in_progress",
+                message: "another agent run is in progress",
+              },
+            },
+          ],
+        },
+      }),
+    );
+    expect(html).toContain("voice-dispatch-results");
+    expect(html).toContain("Session dispatch result (background)");
+    expect(html).toContain("background · 1 step(s): click");
+    expect(html).toContain("task-9");
+    expect(html).toContain("run_in_progress");
+    expect(html).toContain("another agent run is in progress");
+    expect(html).toContain("status 409");
+    expect(html).toContain("Another session task is active");
   });
 
   it("drives PTT press/release and speak submit interactions through callbacks", async () => {

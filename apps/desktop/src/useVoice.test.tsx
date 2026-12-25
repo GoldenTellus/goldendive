@@ -6,19 +6,25 @@ import { createVoiceStore } from "./lib/voiceStore";
 import {
   VOICE_EVENT_LIMIT,
   VOICE_POLL_INTERVAL_MS,
+  VOICE_TURN_LIMIT,
   voiceOutcomeUnavailable,
+  type VoiceDispatchMode,
+  type VoiceDispatchView,
   type VoiceEventView,
   type VoiceOutcomeView,
   type VoiceStartRequest,
   type VoiceStatusView,
+  type VoiceTurnView,
 } from "./lib/voiceRuntime";
 import { useVoice } from "./hooks/useVoice";
 import {
   runningVoiceStatus,
   tauriBridge,
+  voiceDispatchView,
   voiceEvent,
   voiceOutcome,
   voiceStatus,
+  voiceTurn,
 } from "./test/voiceFixtures";
 
 interface FakeHandlers {
@@ -29,6 +35,12 @@ interface FakeHandlers {
   cancel?: () => BridgeData<VoiceOutcomeView> | Promise<BridgeData<VoiceOutcomeView>>;
   ptt?: (pressed: boolean) => BridgeData<VoiceOutcomeView> | Promise<BridgeData<VoiceOutcomeView>>;
   speak?: (text: string) => BridgeData<VoiceOutcomeView> | Promise<BridgeData<VoiceOutcomeView>>;
+  takeTurns?: () => BridgeData<VoiceTurnView[]> | Promise<BridgeData<VoiceTurnView[]>>;
+  dispatchTurns?: (
+    mode?: VoiceDispatchMode,
+    apps?: string[],
+    turnIds?: number[],
+  ) => BridgeData<VoiceDispatchView> | Promise<BridgeData<VoiceDispatchView>>;
 }
 
 function fakeVoiceBridge(initialStatus: VoiceStatusView, handlers: FakeHandlers = {}) {
@@ -71,6 +83,18 @@ function fakeVoiceBridge(initialStatus: VoiceStatusView, handlers: FakeHandlers 
     async voiceSpeak(text) {
       calls.push(`voice_speak:${text}`);
       return handlers.speak ? handlers.speak(text) : ok(voiceOutcome({ status: currentStatus }));
+    },
+    async voiceTakeTurns() {
+      calls.push("voice_take_turns");
+      return handlers.takeTurns ? handlers.takeTurns() : ok([]);
+    },
+    async voiceDispatchTurns(mode, apps, turnIds) {
+      calls.push(
+        `voice_dispatch_turns:${JSON.stringify({ mode: mode ?? null, apps: apps ?? null, turnIds: turnIds ?? null })}`,
+      );
+      return handlers.dispatchTurns
+        ? handlers.dispatchTurns(mode, apps, turnIds)
+        : ok(voiceDispatchView({ mode: mode ?? "dry-run", turns: [] }));
     },
     async subscribeVoiceEvent(handler) {
       calls.push("subscribe");
@@ -384,6 +408,121 @@ describe("useVoice actions", () => {
     expect(polls).toBe(1);
     await vi.advanceTimersByTimeAsync(900);
     expect(fake.calls.filter((call) => call === "voice_poll").length).toBe(polls);
+    store.dispose();
+  });
+});
+
+describe("useVoice turn collection and session dispatch", () => {
+  it("auto-collects bounded pending turns after polling only when pendingTurns > 0", async () => {
+    const many = Array.from({ length: 20 }, (_, index) =>
+      voiceTurn({ utteranceId: index + 1, text: `turn ${index + 1}`, atMs: index + 1 }),
+    );
+    const fake = fakeVoiceBridge(runningVoiceStatus(), {
+      poll: () => ({
+        data: voiceOutcome({ status: runningVoiceStatus({ pendingTurns: 1 }) }),
+        source: "tauri",
+      }),
+      takeTurns: () => ({ data: many, source: "tauri" }),
+    });
+    const store = createVoiceStore(fake.bridge);
+    await store.connect();
+    expect(fake.calls.filter((call) => call === "voice_take_turns")).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(fake.calls.filter((call) => call === "voice_take_turns")).toHaveLength(1);
+    const state = store.getState();
+    expect(state.turns).toHaveLength(VOICE_TURN_LIMIT);
+    expect(state.turns[0].utteranceId).toBe(5);
+    expect(state.turns[state.turns.length - 1].utteranceId).toBe(20);
+    store.dispose();
+  });
+
+  it("dispatches selected turns with mode/ids, clears converted turns and keeps errors", async () => {
+    const fake = fakeVoiceBridge(runningVoiceStatus(), {
+      takeTurns: () => ({
+        data: [
+          voiceTurn({ utteranceId: 1 }),
+          voiceTurn({ utteranceId: 2, text: "scroll 1 2", atMs: 2_000 }),
+        ],
+        source: "tauri",
+      }),
+      dispatchTurns: (mode, _apps, turnIds) => {
+        const id = turnIds?.[0] ?? 0;
+        if (id === 1) {
+          return { data: voiceDispatchView({ mode: mode ?? "dry-run" }), source: "tauri" };
+        }
+        return {
+          data: voiceDispatchView({
+            mode: mode ?? "dry-run",
+            turns: [
+              {
+                utteranceId: id,
+                source: "cloud",
+                atMs: 2_000,
+                task: null,
+                error: {
+                  status: 409,
+                  code: "run_in_progress",
+                  message: "another agent run is in progress",
+                },
+              },
+            ],
+          }),
+          source: "tauri",
+        };
+      },
+    });
+    const store = createVoiceStore(fake.bridge);
+    await store.connect();
+    expect(await store.collectTurns()).toBe(true);
+    expect(store.getState().turns.map((turn) => turn.utteranceId)).toEqual([1, 2]);
+
+    expect(await store.dispatchTurns([1], "dry-run")).toBe(true);
+    expect(fake.calls).toContain(
+      'voice_dispatch_turns:{"mode":"dry-run","apps":null,"turnIds":[1]}',
+    );
+    let state = store.getState();
+    expect(state.busy).toBe("idle");
+    expect(state.turns.map((turn) => turn.utteranceId)).toEqual([2]);
+    expect(state.lastDispatch?.turns[0].task?.summary).toContain("dry-run");
+
+    expect(await store.dispatchTurns([2], "background", ["Safari"])).toBe(true);
+    expect(fake.calls).toContain(
+      'voice_dispatch_turns:{"mode":"background","apps":["Safari"],"turnIds":[2]}',
+    );
+    state = store.getState();
+    expect(state.turns.map((turn) => turn.utteranceId)).toEqual([2]);
+    expect(state.lastDispatch?.turns[0].error?.code).toBe("run_in_progress");
+    store.dispose();
+  });
+
+  it("surfaces dispatch request errors and local validation without clearing turns", async () => {
+    const fake = fakeVoiceBridge(runningVoiceStatus(), {
+      takeTurns: () => ({ data: [voiceTurn({ utteranceId: 3 })], source: "tauri" }),
+      dispatchTurns: () => ({
+        data: { mode: "background", turns: [] },
+        source: "tauri",
+        error: "voice_dispatch_turns failed: no pending turns",
+        errorCode: "no_pending_turns",
+        errorStatus: 409,
+      }),
+    });
+    const store = createVoiceStore(fake.bridge);
+    await store.connect();
+    await store.collectTurns();
+
+    expect(await store.dispatchTurns([])).toBe(false);
+    expect(store.getState().errorCode).toBe("invalid_args");
+    expect(store.getState().turns).toHaveLength(1);
+
+    expect(await store.dispatchTurns([3], "drive" as never)).toBe(false);
+    expect(store.getState().errorCode).toBe("invalid_args");
+
+    expect(await store.dispatchTurns([3], "background")).toBe(false);
+    const state = store.getState();
+    expect(state.busy).toBe("idle");
+    expect(state.errorCode).toBe("no_pending_turns");
+    expect(state.errorStatus).toBe(409);
+    expect(state.turns).toHaveLength(1);
     store.dispose();
   });
 });

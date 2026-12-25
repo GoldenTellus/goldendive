@@ -51,6 +51,29 @@ export function voiceControlAvailability(
   };
 }
 
+export interface VoiceDispatchAvailability {
+  preview: boolean;
+  running: boolean;
+  canDispatch: boolean;
+}
+
+/** Dispatch is explicit: disabled in preview, while voice is not running, when
+ * no collected turns exist, or while another voice action is busy. */
+export function voiceDispatchAvailability(
+  status: VoiceStatusView,
+  source: "tauri" | "mock",
+  busy: VoiceBusy,
+  turnCount: number,
+): VoiceDispatchAvailability {
+  const preview = source !== "tauri";
+  const running = isVoiceRunning(status);
+  return {
+    preview,
+    running,
+    canDispatch: !preview && running && busy === "idle" && turnCount > 0,
+  };
+}
+
 export function appendVoiceEvents(
   previous: VoiceEventView[],
   incoming: VoiceEventView[],

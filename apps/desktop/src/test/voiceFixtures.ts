@@ -5,10 +5,13 @@ import { mockBridge } from "../lib/bridgeMock";
 import type { ProviderConfigView } from "../lib/providerConfig";
 import type { VoiceState } from "../lib/voiceStoreTypes";
 import type {
+  VoiceDispatchView,
   VoiceEventView,
   VoiceOutcomeView,
   VoiceStatusView,
+  VoiceTurnView,
 } from "../lib/voiceRuntime";
+import { task as sessionTask } from "./sessionFixtures";
 
 export function voiceStatus(overrides: Partial<VoiceStatusView> = {}): VoiceStatusView {
   return {
@@ -52,6 +55,32 @@ export function voiceOutcome(overrides: Partial<VoiceOutcomeView> = {}): VoiceOu
   };
 }
 
+export function voiceTurn(overrides: Partial<VoiceTurnView> = {}): VoiceTurnView {
+  return {
+    utteranceId: 1,
+    text: "click 10 20",
+    source: "cloud",
+    atMs: 1_000,
+    ...overrides,
+  };
+}
+
+export function voiceDispatchView(overrides: Partial<VoiceDispatchView> = {}): VoiceDispatchView {
+  return {
+    mode: "dry-run",
+    turns: [
+      {
+        utteranceId: 1,
+        source: "cloud",
+        atMs: 1_000,
+        task: sessionTask({ taskId: "task-9", summary: "dry-run · 1 step(s): click" }),
+        error: null,
+      },
+    ],
+    ...overrides,
+  };
+}
+
 export function voiceState(overrides: Partial<VoiceState> = {}): VoiceState {
   return {
     status: voiceStatus(),
@@ -62,6 +91,8 @@ export function voiceState(overrides: Partial<VoiceState> = {}): VoiceState {
     errorCode: null,
     errorStatus: null,
     events: [],
+    turns: [],
+    lastDispatch: null,
     pttPressed: false,
     ...overrides,
   };

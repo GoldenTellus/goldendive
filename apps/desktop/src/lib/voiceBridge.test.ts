@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { createTauriBridge, mockBridge, type TauriInvoke } from "./bridge";
 import { MOCK_VOICE_DETAIL, VOICE_EVENT_NAME } from "./voiceRuntime";
-import { runningVoiceStatus, voiceEvent, voiceOutcome, voiceStatus } from "../test/voiceFixtures";
+import {
+  runningVoiceStatus,
+  voiceDispatchView,
+  voiceEvent,
+  voiceOutcome,
+  voiceStatus,
+  voiceTurn,
+} from "../test/voiceFixtures";
 
 describe("Tauri bridge voice command mapping", () => {
   it("maps voice commands and camelCase args, returning live payloads unchanged", async () => {
@@ -59,6 +66,65 @@ describe("Tauri bridge voice command mapping", () => {
       { command: "voice_ptt", args: { pressed: false } },
       { command: "voice_speak", args: { text: "hello from goldendive" } },
     ]);
+  });
+
+  it("maps voice_take_turns and voice_dispatch_turns args and payloads", async () => {
+    const calls: Array<{ command: string; args?: Record<string, unknown> }> = [];
+    const turns = [voiceTurn({ utteranceId: 7, text: "click 10 20" })];
+    const dispatch = voiceDispatchView();
+    const invoke: TauriInvoke = async <T,>(
+      command: string,
+      args?: Record<string, unknown>,
+    ): Promise<T> => {
+      calls.push({ command, args });
+      if (command === "voice_take_turns") return turns as T;
+      if (command === "voice_dispatch_turns") return dispatch as T;
+      throw new Error(`unexpected ${command}`);
+    };
+    const bridge = createTauriBridge(invoke);
+
+    const taken = await bridge.voiceTakeTurns();
+    expect(taken.source).toBe("tauri");
+    expect(taken.error).toBeUndefined();
+    expect(taken.data).toEqual(turns);
+
+    const withArgs = await bridge.voiceDispatchTurns("background", ["Safari"], [7, 8]);
+    expect(withArgs.source).toBe("tauri");
+    expect(withArgs.error).toBeUndefined();
+    expect(withArgs.data.mode).toBe("dry-run");
+    expect(withArgs.data.turns[0].task?.taskId).toBe("task-9");
+
+    const defaults = await bridge.voiceDispatchTurns();
+    expect(defaults.error).toBeUndefined();
+
+    expect(calls).toEqual([
+      { command: "voice_take_turns", args: undefined },
+      {
+        command: "voice_dispatch_turns",
+        args: { mode: "background", apps: ["Safari"], turnIds: [7, 8] },
+      },
+      { command: "voice_dispatch_turns", args: undefined },
+    ]);
+  });
+
+  it("surfaces structured dispatch errors without fake success", async () => {
+    const failures = [
+      { status: 409, code: "no_pending_turns", message: "no finalized voice turns are pending" },
+      { status: 400, code: "drive_not_supported", message: "drive requires consent" },
+      { status: 409, code: "run_in_progress", message: "another agent run is in progress" },
+      { status: 503, code: "planner_unavailable", message: "model planner unavailable" },
+    ];
+    for (const failure of failures) {
+      const bridge = createTauriBridge(async () => {
+        throw { status: failure.status, code: failure.code, message: failure.message };
+      });
+      const result = await bridge.voiceDispatchTurns("dry-run", undefined, [1]);
+      expect(result.source).toBe("tauri");
+      expect(result.error).toContain("voice_dispatch_turns");
+      expect(result.errorCode).toBe(failure.code);
+      expect(result.errorStatus).toBe(failure.status);
+      expect(result.data).toEqual({ mode: "dry-run", turns: [] });
+    }
   });
 
   it("surfaces structured 400/409/503 voice errors without fake success", async () => {
@@ -183,5 +249,17 @@ describe("mock bridge voice never claims success", () => {
     const unsubscribe = await mockBridge.subscribeVoiceEvent(() => {});
     expect(typeof unsubscribe).toBe("function");
     expect(() => unsubscribe()).not.toThrow();
+
+    const taken = await mockBridge.voiceTakeTurns();
+    expect(taken.source).toBe("mock");
+    expect(taken.error).toBe(MOCK_VOICE_DETAIL);
+    expect(taken.errorCode).toBe("mock");
+    expect(taken.data).toEqual([]);
+
+    const dispatched = await mockBridge.voiceDispatchTurns("background");
+    expect(dispatched.source).toBe("mock");
+    expect(dispatched.error).toBe(MOCK_VOICE_DETAIL);
+    expect(dispatched.errorCode).toBe("mock");
+    expect(dispatched.data).toEqual({ mode: "background", turns: [] });
   });
 });

@@ -12,6 +12,10 @@ pub const MAX_EVENT_ERROR_CHARS: usize = 256;
 pub const MAX_EVENTS_PER_CALL: usize = 128;
 /// Bound on pending `VoiceTurn` records drained by the service.
 pub const MAX_PENDING_TURNS: usize = 16;
+/// Bound on one dispatch call's turns (drained per call).
+pub const MAX_DISPATCH_TURNS: usize = 4;
+/// Bound on recently collected turns retained for dispatch-by-id.
+pub const MAX_TAKEN_TURNS: usize = 16;
 /// Bound on one agent turn's text.
 pub const MAX_TURN_CHARS: usize = 2_000;
 const MAX_LANGUAGE_CHARS: usize = 32;

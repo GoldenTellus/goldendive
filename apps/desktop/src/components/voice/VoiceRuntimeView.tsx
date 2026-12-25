@@ -7,11 +7,13 @@ import {
   voiceControlAvailability,
   voiceErrorHint,
   voiceStateLabel,
+  type VoiceDispatchMode,
   type VoiceStartRequest,
 } from "../../lib/voiceRuntime";
 import { Card, FieldValue, Notice, StatusPill } from "../ui";
 import { VoiceControlsView } from "./VoiceControlsView";
 import { VoiceEventsView } from "./VoiceEventsView";
+import { VoiceTurnsView } from "./VoiceTurnsView";
 import { useI18n, type I18nValue } from "../../hooks/useI18n";
 import type { MessageKey } from "../../lib/i18n";
 
@@ -39,6 +41,7 @@ export interface VoiceRuntimeViewProps {
   onCancel: () => unknown;
   onPtt: (pressed: boolean) => unknown;
   onSpeak: (text: string) => unknown;
+  onDispatchTurns?: (turnIds: number[], mode: VoiceDispatchMode) => unknown;
   onRefresh: () => unknown;
   onClearEvents: () => unknown;
   onDismissError: () => unknown;
@@ -96,6 +99,7 @@ export function VoiceRuntimeView({
   onCancel,
   onPtt,
   onSpeak,
+  onDispatchTurns,
   onRefresh,
   onClearEvents,
   onDismissError,
@@ -233,6 +237,8 @@ export function VoiceRuntimeView({
         onClearEvents={onClearEvents}
         onRefresh={onRefresh}
       />
+
+      <VoiceTurnsView state={state} onDispatchTurns={onDispatchTurns ?? (() => {})} />
 
       <VoiceEventsView events={events} />
 

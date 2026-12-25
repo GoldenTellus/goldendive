@@ -10,10 +10,13 @@ import type { HelperLifecycleStatus } from "./helperLifecycle";
 import type { PanelId, PanelSnapshot } from "./panelWindows";
 import type { ProviderConfigInput, ProviderConfigView } from "./providerConfig";
 import type {
+  VoiceDispatchMode,
+  VoiceDispatchView,
   VoiceEventView,
   VoiceOutcomeView,
   VoiceStartRequest,
   VoiceStatusView,
+  VoiceTurnView,
 } from "./voiceRuntime";
 import type {
   PendingApproval,
@@ -300,6 +303,8 @@ export const TAURI_COMMANDS = [
   "voice_cancel",
   "voice_ptt",
   "voice_speak",
+  "voice_take_turns",
+  "voice_dispatch_turns",
 ] as const;
 
 export const MOCK_DETAIL =
@@ -351,5 +356,11 @@ export interface DesktopBridge {
   voiceCancel(): Promise<BridgeData<VoiceOutcomeView>>;
   voicePtt(pressed: boolean): Promise<BridgeData<VoiceOutcomeView>>;
   voiceSpeak(text: string): Promise<BridgeData<VoiceOutcomeView>>;
+  voiceTakeTurns(): Promise<BridgeData<VoiceTurnView[]>>;
+  voiceDispatchTurns(
+    mode?: VoiceDispatchMode,
+    apps?: string[],
+    turnIds?: number[],
+  ): Promise<BridgeData<VoiceDispatchView>>;
   subscribeVoiceEvent(handler: (event: VoiceEventView) => void): Promise<() => void>;
 }

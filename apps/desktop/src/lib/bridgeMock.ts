@@ -38,6 +38,7 @@ import { MOCK_SESSION_DETAIL } from "./session";
 import { createMockSessionHistory, createMockSessionStatus } from "./sessionMock";
 import {
   MOCK_VOICE_DETAIL,
+  createEmptyVoiceDispatchView,
   createMockVoiceStatus,
   voiceOutcomeUnavailable,
 } from "./voiceRuntime";
@@ -296,6 +297,22 @@ export const mockBridge: DesktopBridge = {
   async voiceSpeak() {
     return {
       data: voiceOutcomeUnavailable(MOCK_VOICE_DETAIL, "mock", "voice_speak"),
+      source: "mock",
+      error: MOCK_VOICE_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async voiceTakeTurns() {
+    return {
+      data: [],
+      source: "mock",
+      error: MOCK_VOICE_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async voiceDispatchTurns(mode) {
+    return {
+      data: createEmptyVoiceDispatchView(mode ?? "dry-run"),
       source: "mock",
       error: MOCK_VOICE_DETAIL,
       errorCode: "mock",
