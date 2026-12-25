@@ -3,11 +3,16 @@
 #![forbid(unsafe_code)]
 
 pub mod client;
+pub mod helper_call;
 pub mod transport;
 #[cfg(unix)]
 pub mod vh_bridge;
 
 pub use client::MacosHelperClient;
+pub use gd_platform::{HelperReply, PlatformError};
+pub use helper_call::{
+    helper_auth_token_from_env, HelperJsonlCall, SharedHelperJsonl, HELPER_TOKEN_ENV,
+};
 pub use transport::HelperTransport;
 #[cfg(unix)]
 pub use transport::{UnixTransport, DEFAULT_HELPER_TIMEOUT, MAX_HELPER_LINE_BYTES};

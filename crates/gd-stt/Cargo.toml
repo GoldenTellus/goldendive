@@ -7,3 +7,5 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+gd-macos-client = { path = "../gd-macos-client" }
+serde_json.workspace = true
