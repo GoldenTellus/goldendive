@@ -18,7 +18,12 @@ pub use agent_bridge::{
     dispatch_voice_turn, RoutedVoiceTurn, TranscriptSource, VecEventSink, VoiceAgentEvent,
     VoiceAgentOutcome, VoiceEventSink, VoiceTurn, VoiceTurnRouter, DEFAULT_MAX_VOICE_TURN_CHARS,
 };
-pub use memory::{MemoryBudget, MemoryStore, TurnRecord, TABLES};
+pub use memory::{
+    BlobDims, BlobRecord, CheckpointState, FileRecord, GcReport, HistoryItemRecord, MemoryBudget,
+    MemoryCipher, MemoryError, MemoryRedactor, MemoryStats, MemoryStore, NoopCipher, PurgeReport,
+    SqliteMemoryStore, TableStats, TaskRecord, TurnRecord, CHECKPOINT_VFS_PATH, DEFAULT_MAX_BYTES,
+    DEFAULT_TTL_DAYS, MAX_BLOB_BYTES, REDACTION_MARK, TABLES,
+};
 pub use realtime::{
     base64_decode, base64_encode, codec_for, InterruptReason, LiveError, LiveStopReason,
     ProtocolError, ProviderCodec, RealtimeClientEvent, RealtimeCodec, RealtimeCommand,
