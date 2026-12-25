@@ -3,16 +3,23 @@ import Foundation
 /// Read-only `ax` operation. Never prompts, injects input, reads AXValue or
 /// exposes values of secure fields. Auth is enforced by `HelperSession` first.
 public struct AXQueryService {
-    private let resolver: AXAppResolving
-    private let reader: AXTreeReading
-    private var captureSequence: UInt64 = 0
+    let resolver: AXAppResolving
+    let reader: AXTreeReading
+    public let captures: AXCaptureStore
+    var captureSequence: UInt64 = 0
 
     public init(
         resolver: AXAppResolving = SystemAXAppResolver(),
-        reader: AXTreeReading = SystemAXTreeReader()
+        reader: AXTreeReading = SystemAXTreeReader(),
+        captures: AXCaptureStore = AXCaptureStore()
     ) {
         self.resolver = resolver
         self.reader = reader
+        self.captures = captures
+    }
+
+    public mutating func reset() {
+        captures.clear()
     }
 
     public mutating func handle(
@@ -101,6 +108,17 @@ public struct AXQueryService {
         if let frame = snapshot.frame {
             payload["frame"] = [frame.width, frame.height]
         }
+        captures.store(
+            AXCaptureRecord(
+                captureID: captureID,
+                table: table,
+                pid: resolved.pid,
+                app: appName,
+                bundleID: resolved.bundleID,
+                elements: snapshot.elements,
+                truncated: truncated
+            )
+        )
         return Reply.success(id: id, payload: payload)
     }
 

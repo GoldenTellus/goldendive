@@ -191,8 +191,8 @@ def scenario_malformed_and_ops(binary):
     for offset, op in enumerate(["frame", "act", "query", "hash"]):
         reply = replies[10 + offset]
         expect(reply["id"] == 10 + offset, f"{op}: id mismatch")
-        expect(reply["ok"] is False and reply.get("code") == "unimplemented", f"{op}: must be unimplemented")
-        expect(str(reply.get("error", "")).startswith("unimplemented:"), f"{op}: error prefix missing")
+        expect(reply["ok"] is False and reply.get("code") == "invalid_args", f"{op}: must require app")
+        expect(str(reply.get("error", "")).startswith("invalid_args:"), f"{op}: error prefix missing")
         expect(set(reply.keys()) == {"id", "ok", "code", "error"}, f"{op}: unexpected payload fields")
 
     exact_reply = replies[14]
@@ -209,7 +209,7 @@ def scenario_malformed_and_ops(binary):
     expect(shutdown["id"] == 17 and shutdown["ok"] is True and shutdown.get("shutdown") is True, "shutdown failed")
     expect("stderr" not in proc.stdout.decode("utf-8", "replace"), "stdout must not contain diagnostics")
     expect("goldendive-native:" in stderr, "expected diagnostics on stderr")
-    print("PASS malformed/non-utf8/oversized/unknown/unimplemented/recovery")
+    print("PASS malformed/non-utf8/oversized/unknown/invalid-args/recovery")
 
 
 def validate_ax_payload(reply):
@@ -373,6 +373,113 @@ def scenario_interactive(binary):
     print("PASS interactive unbuffered exchange")
 
 
+
+def scenario_native_ops(binary):
+    probe = run_helper(binary, b'{"id":1,"op":"ping"}\n{"id":2,"op":"shutdown"}\n')
+    probe_replies, _ = decode_replies(probe, "native-probe")
+    accessibility = bool(probe_replies[0].get("accessibility"))
+    screen_recording = bool(probe_replies[0].get("screenRecording"))
+    lines = [
+        b'{"id":1,"op":"displays"}\n',
+        b'{"id":2,"op":"mirror_status"}\n',
+        b'{"id":3,"op":"pid"}\n',
+        b'{"id":4,"op":"windows"}\n',
+        b'{"id":5,"op":"window","window":4294967295}\n',
+        b'{"id":6,"op":"element"}\n',
+        b'{"id":7,"op":"act"}\n',
+        b'{"id":8,"op":"click"}\n',
+        b'{"id":9,"op":"drag"}\n',
+        b'{"id":10,"op":"scroll"}\n',
+        b'{"id":11,"op":"type"}\n',
+        b'{"id":12,"op":"key"}\n',
+        b'{"id":13,"op":"typetarget"}\n',
+        b'{"id":14,"op":"query"}\n',
+        b'{"id":15,"op":"region"}\n',
+        b'{"id":16,"op":"shutdown"}\n',
+    ]
+    proc = run_helper(binary, b"".join(lines))
+    replies, _ = decode_replies(proc, "native-ops")
+    expect(len(replies) == 16, f"native-ops: expected 16 replies, got {len(replies)}")
+    displays, mirror, pid, windows, window, element, act, click, drag, scroll, typ, key, typetarget, query, region = replies[:15]
+
+    expect(displays["ok"] is True, f"displays failed: {displays}")
+    expect(isinstance(displays.get("displays"), list), "displays list missing")
+    expect(isinstance(displays.get("main_display_id"), int), "main_display_id missing")
+    expect("coordinate_space" in displays, "coordinate_space missing")
+
+    expect(mirror["ok"] is True, f"mirror_status failed: {mirror}")
+    expect(isinstance(mirror.get("mirror_groups"), list), "mirror_groups missing")
+    expect(isinstance(mirror.get("display_ids"), list), "display_ids missing")
+
+    expect(pid["ok"] is True and isinstance(pid.get("pid"), int), f"pid failed: {pid}")
+    expect(windows["ok"] is True and isinstance(windows.get("windows"), list), f"windows failed: {windows}")
+    expect(window["ok"] is False and window.get("code") == "not_found", f"unknown window expected not_found: {window}")
+
+    for label, reply in [
+        ("element", element), ("act", act), ("click", click), ("drag", drag),
+        ("scroll", scroll), ("type", typ), ("key", key), ("typetarget", typetarget),
+        ("query", query), ("region", region),
+    ]:
+        expect(reply["ok"] is False and reply.get("code") == "invalid_args", f"{label}: expected invalid_args, got {reply}")
+        expect(str(reply.get("error", "")).startswith("invalid_args:"), f"{label}: error prefix missing")
+        expect(set(reply.keys()) == {"id", "ok", "code", "error"}, f"{label}: unexpected payload fields")
+
+    missing_app_lines = [
+        b'{"id":20,"op":"frame","app":"Goldendive-Smoke-No-Such-App"}\n',
+        b'{"id":21,"op":"hash","app":"Goldendive-Smoke-No-Such-App"}\n',
+    ]
+    proc2 = run_helper(binary, b"".join(missing_app_lines) + b'{"id":22,"op":"shutdown"}\n')
+    replies2, _ = decode_replies(proc2, "native-missing-app")
+    expected = "not_found" if screen_recording else "permission"
+    for index in (0, 1):
+        expect(replies2[index]["code"] == expected, f"missing app[{index}] expected {expected}: {replies2[index]}")
+    print("PASS native ops metadata/validation/permission shape")
+
+    if not screen_recording:
+        proc3 = run_helper(
+            binary,
+            b'{"id":30,"op":"fullscreen","max_width":64}\n{"id":31,"op":"shutdown"}\n',
+        )
+        replies3, _ = decode_replies(proc3, "native-capture-denied")
+        expect(replies3[0]["code"] == "permission", f"fullscreen must fail closed: {replies3[0]}")
+        print("PASS capture permission fail-closed")
+        return
+    proc3 = run_helper(
+        binary,
+        b'{"id":30,"op":"fullscreen","max_width":64,"format":"png"}\n{"id":31,"op":"shutdown"}\n',
+    )
+    replies3, _ = decode_replies(proc3, "native-fullscreen")
+    shot = replies3[0]
+    expect(shot["ok"] is True, f"fullscreen failed: {shot.get('code')} {shot.get('error')}")
+    expect(isinstance(shot.get("display_id"), int), "fullscreen display_id missing")
+    expect(isinstance(shot.get("width"), int) and shot["width"] <= 64, "fullscreen width not scaled")
+    expect(isinstance(shot.get("png"), str) and shot["png"], "fullscreen png missing")
+    print("PASS fullscreen capture max_width scaling")
+
+    if accessibility:
+        candidates = ["com.apple.dock", "com.apple.finder", "com.apple.systemuiserver"]
+        ty_lines = [
+            json.dumps({"id": 40 + offset, "op": "typetarget", "app": app}).encode() + b"\n"
+            for offset, app in enumerate(candidates)
+        ]
+        ty_lines.append(b'{"id":49,"op":"shutdown"}\n')
+        proc4 = run_helper(binary, b"".join(ty_lines))
+        replies4, _ = decode_replies(proc4, "native-typetarget")
+        validated = False
+        for offset, app in enumerate(candidates):
+            reply = replies4[offset]
+            if reply["ok"]:
+                for field in ("found", "secure", "focus_secure"):
+                    expect(isinstance(reply.get(field), bool), f"typetarget {app}: {field} not bool")
+                expect(isinstance(reply.get("fields"), int), f"typetarget {app}: fields not int")
+                expect(isinstance(reply.get("focused_role"), str), f"typetarget {app}: focused_role")
+                expect("window" in reply, f"typetarget {app}: window missing")
+                validated = True
+                break
+            expect(reply.get("code") in {"not_found", "ambiguous", "permission", "failed"}, f"typetarget {app}: unexpected code {reply.get('code')}")
+        expect(validated, "typetarget: no system app resolved for shape check")
+        print("PASS typetarget shape")
+
 def main():
     binary = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_BINARY
     if not binary.is_file():
@@ -383,6 +490,7 @@ def main():
         scenario_auth,
         scenario_malformed_and_ops,
         scenario_ax,
+        scenario_native_ops,
         scenario_interactive,
     ):
         scenario(binary)
