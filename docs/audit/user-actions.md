@@ -7,7 +7,8 @@
 > 前置：P0 免费 ad-hoc 方案已落地（`scripts/package-local.sh` → `dist/local/Goldendive.app` + 嵌套 helper，ad-hoc 签名；见 `docs/audit/p0-local-packaging.md`），但尚未在真实桌面授予 TCC/做 P0–P6/T1–T8；helper 仍缺输入/抓屏/act/query 等，`apps/desktop` 与 `scripts/install_vhid.sh` 尚未创建。以下步骤待 TCC/驱动安装脚本落地后才可执行。
 
 - [x] P0 本地免费 ad-hoc 打包与 harness 已验证：`scripts/package-local.sh` 生成 `dist/local/Goldendive.app` + 嵌套 helper；辅助功能/录屏/麦克风/输入监控已在系统设置中开启；终端上下文启动 harness 点击 Check helper 返回 `ok:true, accessibility:true, screenRecording:true`（见 `docs/audit/p0-local-packaging.md`）。
-- [ ] P0 真机 Spike 1：仍需管理员安装 Karabiner 驱动/扩展、按 P1–P6 执行，并在真实桌面运行 T1–T8 注入矩阵；helper 输入/抓屏/act/query 与 `scripts/install_vhid.sh` 仍待实现。
+- [x] owner 已确认短期方案：继续当前 ad-hoc 打包 + 终端启动完成 P0 验证；后续打包改造为**主 App 单二进制 + `--helper` 模式**（免费统一 TCC 到主 App 一行；见 `docs/audit/p0-local-packaging.md`）。
+- [ ] P0 真机 Spike 1：仍需管理员安装 Karabiner 驱动/扩展、按 P1–P6 执行，并在真实桌面运行 T1–T8 注入矩阵；helper 输入/抓屏/act/query 与 `scripts/install_vhid.sh` 仍待实现；单二进制 `--helper` 打包改造待实现。
 - [ ] P1：管理员安装 Karabiner-DriverKit-VirtualHIDDevice v9（待脚本交付后按 `sudo scripts/install_vhid.sh` 执行；现阶段如需可暂按上游安装步骤手动安装）
 - [ ] P2：系统设置 → 登录项与扩展 → 驱动程序扩展：启用 Karabiner
 - [ ] P3：授予权限：屏幕录制（重启生效）、辅助功能、输入监控、麦克风；确认 TCC 列表只出现 goldendive 主 App

@@ -31,6 +31,12 @@
   - 正式分发前使用 Developer ID 同身份签名可消除该限制。
 - 麦克风请求需要在 Info.plist 中提供 `NSMicrophoneUsageDescription`（否则 TCC 请求会崩溃）；已加入打包脚本。
 
+## 打包架构决策（2026-12-25，owner 确认）
+
+- 短期：继续用当前 ad-hoc 打包 + **终端上下文启动**完成 P0 真机验证（`dist/local/Goldendive.app/Contents/MacOS/Goldendive`，已验证 helper health `true`）。
+- 后续：把打包切换为 **主 App 单二进制 + `--helper` 子模式**——主 App 以 `current_exe --helper` 启动同一可执行文件的 helper 进程，保留 JSONL 协议与进程隔离，同时共享同一 bundle/cdhash，使 macOS TCC 权限统一到主 App `Goldendive` 一行；这是免费条件下首选方案（不再以独立 `GoldendiveNative.app` 作为最终形态）。
+- 不采用：免费自签名证书（TCC 无保证）、进程内 dylib（崩溃/FFI 风险高）作为首选。
+
 ## 使用与限制（免费 ad-hoc）
 
 1. 运行：`scripts/package-local.sh`；本地 P0 权限继承验证建议直接从终端启动可执行文件：
