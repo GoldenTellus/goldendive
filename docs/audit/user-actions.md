@@ -50,10 +50,10 @@
 
 ## 7. 依赖审批与供应链
 
-- [ ] 明确确认当前 Rust 直接依赖的许可/安全审批：`serde`、`serde_json`、`sha2`（workspace `Cargo.toml`），`async-trait`（`gd-core`），`tokio`（workspace features `sync`+`time`，`gd-core`/`gd-agent` 正常依赖；dev 测试额外 `macros`+`rt`），以及 `Cargo.lock` 中传递依赖（如 `serde_core`/`serde_derive`/`itoa`/`memchr`/`zmij`/`proc-macro2`/`quote`/`syn`/`unicode-ident`/`libc`/`block-buffer`/`cfg-if`/`cpufeatures`/`crypto-common`/`digest`/`generic-array`/`typenum`/`pin-project-lite`/`tokio-macros`/`version_check` 等）。按 AGENTS §2.4「依赖新增需 owner 同意；新增依赖必须做许可/安全审计」。
-  - 现状：这些依赖已在 Phase 0 引入，但仓库内未见 owner 明确审批记录；若此前仅默许/口头批准，请在此明确确认并记录，否则视为待审批。
-- [ ] 决定 `cargo audit` / `cargo deny` 门禁：是否作为 CI 必需 job，以及策略（advisories/licenses/sources/bans）与工具版本；当前 `.github/workflows/ci.yml` 无该 job、仓库无 `deny.toml`。
-- [ ] 审批通过后：逐项记录许可证与安全审计结论，必要时更新 `NOTICE.md`/`LICENSES/`；未获批前不新增依赖。
+- [x] owner 已批准（2026-12-25）：最小网络栈 `reqwest`（rustls-tls，不用 OpenSSL）、`tokio-tungstenite`（rustls）、`thiserror`、`futures-util`，以及 `tokio` 扩展 features（net/io-util/process/signal）；原有 `serde`/`serde_json`/`sha2`/`async-trait`/`tokio` 一并确认。
+  - 许可/安全审计结论见 `docs/audit/dependencies.md`（`cargo audit` + `cargo deny check` 结果）。
+- [x] owner 已批准：`cargo audit` + `cargo deny` 作为 CI 必需 job（`security-supply-chain`，策略见根 `deny.toml`）。
+- [ ] 后续新增依赖仍需 owner 审批并更新 `docs/audit/dependencies.md` 与 `NOTICE.md`。
 
 ## 8. macOS 兼容矩阵与验收采样（真机）
 
