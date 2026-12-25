@@ -8,7 +8,7 @@
 
 - [x] P0 本地免费 ad-hoc 打包与 harness 已验证：`scripts/package-local.sh` 生成 `dist/local/Goldendive.app` + 嵌套 helper；辅助功能/录屏/麦克风/输入监控已在系统设置中开启；终端上下文启动 harness 点击 Check helper 返回 `ok:true, accessibility:true, screenRecording:true`（见 `docs/audit/p0-local-packaging.md`）。
 - [x] owner 已确认短期方案：继续当前 ad-hoc 打包 + 终端启动完成 P0 验证；后续打包改造为**主 App 单二进制 + `--helper` 模式**（免费统一 TCC 到主 App 一行；见 `docs/audit/p0-local-packaging.md`）。
-- [ ] P0 真机 Spike 1：P1–P4 与 P6 卸载/重装演练已完成（见下方记录）；仍需重启完成驱动扩展重新激活（当前 `activated waiting for user`），并在重启后补跑 T1–T8 中依赖真实 HID 的用例；P5 物理基线与 T8 手动撤销/卸载演练仍需要你本人在真机确认；事件 tap/relay 纯策略核心与探针已合入，active 5-tap consume/relay worker 与 cursor 收敛/看门狗接线仍待实现。
+- [ ] P0 真机 Spike 1：P1–P4 与 P6 卸载/重装演练已完成（见下方记录）；仍需重启完成驱动扩展重新激活（当前 `activated waiting for user`），并在重启后补跑 T1–T8 中依赖真实 HID 的用例；P5 物理基线与 T8 手动撤销/卸载演练仍需要你本人在真机确认；active 5-tap relay worker/cursor/看门狗/审计已合入（#81，dry-run/mock 验证通过），尚未由 goldendive app 启动接线，且 AX focused-element metadata 需 app/helper 提供（否则 SafetyGate fail-closed 拒绝 relay）。
 - [x] P1：管理员安装 Karabiner-DriverKit-VirtualHIDDevice v9.0.0：`package-local.sh` / `build_vhid.sh` / `sudo install_vhid.sh` 成功；包 SHA-256 与 Developer ID 校验通过，UUID 隔离 LaunchDaemons 已加载，bridge 监听 0600 socket，token 文件 0600。
 - [x] P2：系统设置 → 登录项与扩展 → 驱动程序扩展：`.Karabiner-VirtualHIDDevice-Manager` 扩展已启用；`systemextensionsctl list` 显示 `[activated enabled]`。
 - [x] P3：TCC 已授权：辅助功能、录屏与系统录音、输入监控、麦克风列表中 Goldendive/GoldendiveNative 均为勾选；harness 在 ZCode shell 上下文启动、点击 Check helper 返回 `accessibility:true, screenRecording:true`。`./scripts/vhid_status.sh` 显示 `RESULT: READY`；驱动日志显示 `driver_activated=1 driver_connected=1 virtual_hid_keyboard_ready=1 virtual_hid_pointing_ready=1`。
