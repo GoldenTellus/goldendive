@@ -78,8 +78,12 @@
 | #75 | `ab2c176` | `native/macos-input-relay`：event tap/relay 纯策略核心 + `macos-input-probe` T1–T8 可见性探针 + CI `native-input-relay` | 272 |
 | #76 | `bd4dba9` | `native/macos-helper` 剩余 C-01 ops（frame/screenshot/region/displays/query/hash/windows/act/click/drag/scroll/type/typetarget/key/pid/quit/mirror_status；118 Swift tests） | 272 |
 | #77 | `f5331bf` | P6 修复：驱动扩展 activation 20s 上限（reboot-needed 不挂死）+ 卸载清空 org.pqrs 空目录 | 272 |
+| #78 | `f1d8e69` | 审计文档：P4/P6 真机演练、TCC 单行统一、helper/relay 合并记录 | 272 |
+| #79 | `2b34204` | `gd-model` 真实 BYOK provider 传输/客户端（OpenAI-compatible/Qwen DashScope/Anthropic/Gemini 流式+非流式，egress/HTTPS/secret/retry/cancel 加固） | 349 |
+| #80 | `e34137d` | `gd-mcp` Streamable HTTP session/SSE GET/DELETE、chunked/keep-alive、Bearer/Origin/限流/health、CoreToolHandler+HelperBackend 路由 | 349 |
+| #81 | `7d2eeaa` | `native/macos-input-relay` active 5-tap relay worker（VHID sink、cursor 收敛/看门狗/force-lock/dev-id/SafetyGate 接口/0600 audit/control socket/dry-run CLI） | 349 |
 
-当前 `cargo test --workspace --all-targets`：**272 passed, 0 failed**（2026-12-25 本地复核；另有 native/macos-helper Swift **118 tests**、`native/macos-input-relay` C/CLI/mock-bridge 测试、VHID `scripts/tests/test_vhid.py` 与 `test_vhid_bridge.py` 本地通过）；CI 含 macOS-intel/Ubuntu/Windows、Swift helper + package-local smoke、native-vhid-bridge、native-input-relay 与 security-supply-chain job。CI 配置见 `.github/workflows/ci.yml`（三平台均跑 `cargo test --workspace --all-targets`；macOS 额外 fmt/clippy）。
+当前 `cargo test --workspace --all-targets`：**349 passed, 0 failed**（2026-12-25 本地复核；另有 native/macos-helper Swift **118 tests**、`native/macos-input-relay` C/CLI/mock-bridge/active worker 测试、VHID `scripts/tests/test_vhid.py` 与 `test_vhid_bridge.py` 本地通过）；CI 含 macOS-intel/Ubuntu/Windows、Swift helper + package-local smoke、native-vhid-bridge、native-input-relay 与 security-supply-chain job。CI 配置见 `.github/workflows/ci.yml`（三平台均跑 `cargo test --workspace --all-targets`；macOS 额外 fmt/clippy）。
 
 ## 尚未完成（1.0 仍需继续）
 
@@ -87,10 +91,10 @@
 - LineParser 已按 StarDive@4ac750f3 80 例 fixture 对拍，但仍非全部上游正则/边界（见 PR #40 偏差记录）；ActionResult 已移植并与 rust-anything 试点并行保留。
 - gd-core Engine 的完整 steps 执行（当前分派 op + until 条件），persistent desk/live queue；OpenSkydive step DSL → IR 适配器。
 - 协议四端契约测试（Rust core/协议 crate/macOS 原生客户端/未来 Windows/Linux client）与 schema Draft202012 校验待补。
-- gd-model 的真实 HTTP/SSE/WS provider 传输（TLS/连接/超时/重连/relay/chain/fallback）；gd-vision 真实视觉 provider。
+- gd-model：真实 BYOK HTTP/SSE provider 客户端已落（OpenAI-compatible/Qwen DashScope/Anthropic/Gemini 流式+非流式；egress/HTTPS/secret/超时/取消/重试/SSE 有界；82 tests）；残余：实时 WebSocket 协议（Qwen Direct/Seed/Gemini Live/OpenAI Realtime）、多模态内容、thinking/reasoning 全映射、fallback chain/relay、真实 key 冒烟（X-27）待 owner；gd-vision 真实视觉 provider 待实现。
 - gd-agent 真实模型 planner 接入（当前 Session loop 走 LineParser/IR/FakeProvider 契约）、thread/projection/merge/closing 完整流程。
 - gd-live 的真实 Qwen Direct/Seed Realtime/其它适配器、音频管线；gd-stt 的真实 VAD/ASR/TTS 模型推理与语音管线（当前 VAD/instant/注册表/traits/PCM 工具）。
-- gd-mcp：JSON-RPC、stdio/JSONL、Streamable HTTP 纯映射与 loopback HTTP server 已实现；SSE/GET stream、Mcp-Session-Id/DELETE session、keep-alive/chunked、TLS/非 loopback、真实工具 handler 与 HTTP 控制面（OS-27）仍待实现。
+- gd-mcp：JSON-RPC、stdio/JSONL、Streamable HTTP 映射/loopback server、Mcp-Session-Id 生命周期/DELETE、GET SSE（Last-Event-ID/keep-alive）、chunked/keep-alive、Bearer/Origin/限流/health/status、CoreToolHandler+HelperBackend 路由已落（55 tests）；残余：未接 live RuntimeBackend/helper socket transport（返回结构化 capability_unavailable）、TLS 明确拒绝、完整 A-05 控制面路由、POST SSE/compact/cancel notification、gd-cli mcp/serve 未接线。
 - gd-plugin 示例插件包/loader/catalog/PluginHost 已落；剪映/Excel 垂直插件与真实执行绑定待实现；gd-discovery 目录版本/guide 细化。
 - gd-ref 剩余 socket/`--socket`、`deadline_ms` 超时执行、协议事件流、ref/recorded 后端与真实上游参考适配器。
 - CLI 全量对等（A-06/SD-22）：当前 status/doctor/traces/help/version；serve/mcp/run/stop/queue/logs/models/update 仍待实现。
@@ -98,7 +102,7 @@
 - 依赖审批/许可审计与 `cargo audit`/`cargo deny` CI 门禁（详见 `docs/audit/user-actions.md`）。
 - gd-desktop 的 Tauri 实际窗口/原生插件（NSPanel/level/sharing/ignoresMouse/NSVisualEffectView/CGEventTap）；`apps/desktop` 正式应用。
 - native/macos-helper：C-01 ops 已全部实现（`ping/health/reset/shutdown/ax/query/element/act/pid/windows/window/quit/click/drag/scroll/type/typetarget/key/frame/hash/screenshot/fullscreen/region/displays/display_frame/mirror_status`；118 Swift tests+smoke；secure 字段拒绝/权限 fail-closed/capture 路径校验）；残余：`frame.stream` unsupported、`route:"skylight"` unsupported（背景走 public CGEventPostToPid）、AXSheet focus guard、helper socket transport/locking 未落，真正 socket 服务与打包统一由主 App `--helper` 承接。
-- P0 真机 Spike 1：P1–P4/P6 真机完成：P1 驱动/bridge 安装（#69）、P2 扩展启用、P3 TCC 四权限、P4 `tccutil reset All` 后重新授权并验证单二进制 LaunchServices 启动 helper `accessibility:true screenRecording:true`（系统设置四项仅余 Goldendive 单行）；P6 `uninstall --driver-only` + 重装完成（#77 修复 reboot-needed 激活挂死与空目录残留）；**重装后扩展显示 `[activated waiting for user]`，macOS 要求重启后 `driver_activated` 才能恢复 true**。T1–T8：`native/macos-input-relay` 纯策略核心 + `macos-input-probe`（#75）已合入并跑出部分真机矩阵（PostToPid/SkyLight 在 Annotated 可见；SLPS 不可见→`degraded.slps`；offline T1–T8 全 pass）；active 5-tap consume/relay worker、cursor 收敛/看门狗运行时接线、T8 卸载/撤销仍待实现，P5 物理基线（真实鼠标/IME/音量亮度/200Hz）需 owner 硬件验证。
+- P0 真机 Spike 1：P1–P4/P6 真机完成（见 #78 记录）；**2026-12-25 17:12 重启后验证通过**：扩展 `[activated enabled]`，`driver_activated=1 driver_connected=1 kbd_ready=1 pointing_ready=1`，bridge/helper TCC `accessibility:true screenRecording:true`；live matrix（`--execute --spawn-target --activate-target --allow-global --allow-skylight`）：T1 HID/Session/Annotated 可见、T2 前台/后台 PostToPid 键鼠可见、T3 SkyLight 键鼠/scroll 可见、T5 SystemDefined HID/Session/Annotated/PostToPid 可见、SLPS `degraded.slps`；VHID 注入实测：keyboard/tap 三处可见 `f41=0,f87=vhid_kbd_dev_id,f45=1`，pointing 三处可见（Annotated 观察 f51/f91/f92=125，需核对 shape 分类器对鼠标字段解释）。`native/macos-input-relay` probe（#75）+ active worker（#81）已合入；残余：active worker 尚未由 app 启动/注入 whitelist 与 hook，AX focused-element metadata 在无 helper 上下文 fail-closed，P5 物理基线/T8 手动演练需 owner。
 - 打包：单二进制主 App + `--helper` 模式已落（#74）；P4 已验证重授权后四项 TCC 仅 Goldendive 一行、LaunchServices 启动 helper true/true；发布签名/公证（Developer ID）待决定。
 - 真实验收 KPI（95%/P50/P95/反检测 E2E）、发布、基准。
 - 真实 BYOK/真机/权限类验证清单见 `docs/audit/user-actions.md`。

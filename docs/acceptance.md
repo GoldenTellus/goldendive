@@ -30,7 +30,7 @@
 - 四端契约测试：Rust core、协议 crate、macOS 原生客户端、未来 Windows/Linux client 对同一组 schema 例子结果一致（当前仅 `gd-protocol` 单 crate 的 schema 示例解/重编码测试；四端仍待补）。
 - 鉴权测试：owner HMAC 双向证明（含 session/token fallback）、MCP Bearer 常量时间、per-client token allowlist、loopback 拒绝外部地址、失败 401/403。
 - **egress 白名单测试（SD-45/X-26）**：MCP caller 仅用户配置或 allowed 列表；loopback 例外；CWD TOML 不可信；未授权即拒绝且不回退。
-- 统一 MCP 工具契约：16 工具参数/返回/错误；HTTP 与 stdio 一致（已实现 JSON-RPC dispatcher、JSONL stdio、Streamable HTTP 纯请求/响应映射；TCP listener/SSE/session 与真实工具 handler 待补）；`compact`；`act_together` 2–5 计划/命名 cursor。
+- 统一 MCP 工具契约：16 工具参数/返回/错误；HTTP 与 stdio 一致（已实现 JSON-RPC dispatcher、JSONL stdio、loopback Streamable HTTP + Mcp-Session-Id/DELETE、GET SSE/Last-Event-ID/keep-alive、chunked/keep-alive、Bearer/Origin/限流/health/status、CoreToolHandler+HelperBackend 路由与结构化错误；残余：live RuntimeBackend/helper socket transport、TLS/非 loopback 明确拒绝、完整 A-05 控制面、POST SSE/compact/cancel notification、gd-cli 接线）；`act_together` 2–5 计划/命名 cursor。
 - HTTP 控制面：`/health`、`/agent`（含 SSE Last-Event-ID 重放）、`/channel`、`/point`、`/voice`、`/providers`、`/browsers`、`/guides`、`/shutdown`；`/agent/task` 全链路（apps 1–8、409、503、工具限制、max_turns 1–40/默认 20、max_seconds 10–900/默认 300、approve、approval_seconds、挂起/审批/恢复、无记忆、状态/30 步）。
 - Relay/自定义 API（OS-42）：providers.list/set/test/use/remove、格式 auto、base URL 归一、test max_tokens=1、列模型、fallback 触发码、冷却 60s、key 0600/Keychain 脱敏。
 - CLI 子命令冒烟；URL scheme 路由；启动参数（实有 + goldendive 内部 e2e 参数）。
@@ -127,7 +127,7 @@
 - 协议 payload（Phase 0 部分）：35 事件强类型 payload 已落（`crates/gd-protocol/src/payload/*`）；`crates/gd-protocol/tests/payload.rs` 从 schema examples 解码/重编码全部 35 事件（含 `live.stop` 的 `Empty` example）；schema Draft202012 校验与四端测试待补。
 - 参考 sidecar（ADR-0007，Phase 0 部分）：已实现/已测 gd-ref.v1 握手/请求/应答/错误/畸形 JSON/非 UTF-8/EOF/坏版本/unknown/not_implemented，以及 `hello`/`ping`/`echo`/`safety.check`/`lines.parse`/`lines.feed`（按 StarDive@4ac750f3 语义与 80 例 fixture 对拍，含元素表/规范行重写/围栏/norm1000）/`stream.feed`/`grounding.parse`/`safety.rules`/`exec.*`(内存 fake)/`brain.turn`/`provider.stream`/`action.normalize`/`cancel`（ack stub）/`shutdown`；`socket`、`deadline_ms` 超时、协议事件流、ref/recorded 后端与真实上游参考适配器待后续；CI 不连上游。
 - gd-model 流式基元：增量 SSE 解析（chunked UTF-8、LF/CRLF/CR、注释、多行 data、id/retry、BOM、`[DONE]`、行/事件上限、flush 丢弃未完成事件）；HTTP/1.1 响应头解析与大小/数量上限、body framing（Content-Length/chunked/SSE/close-delimited）、增量 chunked 解码（hex+扩展/CRLF/分片/trailers/最终块/畸形与上限）；ProviderEvent 映射；单测见 `crates/gd-model/tests/{sse,sse_limits,http,http_framing,http_chunk,stream_pipeline}.rs`。
-- 网络传输（owner 2026-12-25 批准最小网络栈）：`gd-model::transport` 使用 reqwest（rustls-tls、json、stream）实现 POST JSON→SSE ProviderEvent 收集（超时/响应大小上限/状态分类/HTTP 头校验）与 tokio-tungstenite（rustls）`connect_websocket`；本地 TCP/WS 集成测试见 `crates/gd-model/tests/transport.rs`。许可/安全审计与 CI 门禁见 `docs/audit/dependencies.md`。
+- 网络传输（owner 2026-12-25 批准最小网络栈）：`gd-model::transport` 使用 reqwest（rustls-tls、json、stream）实现 POST JSON→SSE ProviderEvent 收集（超时/响应大小上限/状态分类/HTTP 头校验）与 tokio-tungstenite（rustls）`connect_websocket`；新增真实 BYOK 客户端（OpenAI-compatible/Qwen DashScope/Anthropic/Gemini 流式+非流式，egress 白名单/HTTPS/secret 脱敏/超时取消重试/有界 SSE，`crates/gd-model/tests/provider_*.rs`）；残余：实时 WebSocket provider、多模态、thinking 全映射、fallback chain/relay、真实 key 冒烟（X-27）。许可/安全审计与 CI 门禁见 `docs/audit/dependencies.md`。
 - rust-anything 试点：`action-result.js` 首试点已通过（diff 118/118、fuzz 910/910、gate passed、contract check passed，详见 `docs/audit/rust-anything-pilot.md`）；后续 `gate.py` 规则子集、`commands.py::parse_line`；开发产物在 tools/rust-anything，不进发布二进制。
 
 ## 3. "满血"核对流程（发布前）
