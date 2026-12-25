@@ -10,5 +10,8 @@
 # Virtual HID bridge default build output
 /native/vhid-bridge/.build/
 
+# Input relay / probe build output
+/native/macos-input-relay/.build/
+
 # Local ad-hoc packaging output
 /dist/
