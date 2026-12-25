@@ -1,16 +1,49 @@
-//! Voice input primitives: VAD, instant shortcuts, local model registry and STT/TTS traits.
+//! Voice input primitives: PCM/WAV, VAD/onset, wake/PTT gating, streaming ASR/TTS
+//! contracts and pipeline, instant shortcuts and local model management.
 #![forbid(unsafe_code)]
 
+pub mod asr;
+pub mod capture;
+pub mod gating;
 pub mod instant;
 pub mod models;
 pub mod pcm;
+pub mod pipeline;
+pub mod segment;
+pub mod tts;
 pub mod vad;
 
+pub use asr::{
+    AsrError, AsrUtterance, BatchSttAsr, FakeStreamingAsr, FakeUtteranceScript, StreamingAsr,
+    TranscriptEvent,
+};
+pub use capture::{
+    samples_per_frame, target_frame, AudioCapture, AudioFrame, CaptureError, VecCapture,
+    DEFAULT_FRAME_MS, MAX_FRAME_BYTES, MAX_SAMPLE_RATE_HZ,
+};
+pub use gating::{
+    effective_mode, EnergyWakeDetector, GateConfig, GateError, GateOutput, GatingMode, InputGate,
+    ScriptedWakeDetector, WakeDetector, WAKE_PRE_ROLL_MS, WAKE_WINDOW_MS,
+};
 pub use instant::{builtin_rules, match_instant, InstantMatcher, InstantRule};
-pub use models::{LocalModel, ModelKind, ModelRegistry};
+pub use models::{LocalModel, ModelError, ModelKind, ModelPermission, ModelRegistry, ModelState};
 pub use pcm::{
     bytes_to_samples, duration_ms, encode_wav, frames, normalize_peak, parse_wav_header, rms,
     samples_to_bytes, wav_header, WavInfo, TARGET_BITS, TARGET_CHANNELS, TARGET_RATE_HZ,
+};
+pub use pipeline::{
+    PipelineConfig, PipelineEvent, PipelineStage, VoicePipeline, DEFAULT_MAX_TRANSCRIPT_CHARS,
+    DEFAULT_SAMPLE_RATE_HZ,
+};
+pub use segment::{
+    SegmentConfig, SegmentEvent, VadSegmenter, DEFAULT_MAX_UTTERANCE_MS, DEFAULT_MIN_SPEECH_MS,
+    DEFAULT_PRE_ROLL_MS,
+};
+#[cfg(target_os = "macos")]
+pub use tts::AvSpeechBridge;
+pub use tts::{
+    FakeSpeechBridge, FakeTts, SystemSpeechBridge, SystemTts, TtsEngine, TtsError, TtsOutput,
+    TtsRequest, DEFAULT_TTS_RATE_HZ, MAX_TTS_CHARS,
 };
 pub use vad::{EnergyVad, VadConfig, VadEvent};
 

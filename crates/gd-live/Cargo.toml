@@ -7,4 +7,17 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+gd-agent = { path = "../gd-agent" }
+gd-core = { path = "../gd-core" }
+gd-model = { path = "../gd-model" }
+gd-stt = { path = "../gd-stt" }
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros"] }
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
+
+[dev-dependencies]
+gd-protocol = { path = "../gd-protocol" }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
+tokio-tungstenite = { workspace = true, features = ["handshake"] }
 serde_json.workspace = true
