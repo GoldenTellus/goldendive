@@ -7,11 +7,13 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+gd-config = { path = "../gd-config" }
 gd-core = { path = "../gd-core" }
 gd-model = { path = "../gd-model" }
 gd-protocol = { path = "../gd-protocol" }
+gd-safety = { path = "../gd-safety" }
 serde_json.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["macros", "rt"] }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
