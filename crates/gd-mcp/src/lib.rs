@@ -6,6 +6,7 @@ pub mod channel;
 pub mod client_tokens;
 pub mod clock;
 pub mod control_plane;
+pub mod core_tools;
 pub mod endpoint;
 mod endpoint_auth;
 mod endpoint_mcp;
@@ -67,6 +68,10 @@ pub use control_plane::{
     ControlPlane, PendingApproval, TaskStepRecord, TaskUpdate, AGENT_STOP_PATH,
     AGENT_TASK_APPROVE_PATH, AGENT_TASK_PATH, AGENT_TASK_STOP_PATH, GUIDES_PATH, PROVIDERS_PATH,
     SHUTDOWN_PATH, TASK_ALLOWED_TOOLS, TASK_STEP_RETENTION,
+};
+pub use core_tools::{
+    is_core_action_id, AppleScriptRunner, CommandOutput, CoreBackend, CoreToolsExecutor,
+    HandToUserState, RunnerError, RunnerRequest, SystemRunner,
 };
 pub use endpoint::{
     handle_http_action, handle_http_request_with, HttpAction, HttpState, HttpStream, HEALTH_PATH,

@@ -14,6 +14,7 @@ use gd_protocol::Mode;
 use gd_safety::{Approval, Caller, EgressPolicy, RiskDecider};
 use serde_json::{json, Value};
 
+use crate::core_tools::{is_core_action_id, CoreBackend, CoreToolsExecutor, SystemRunner};
 use crate::helper_backend::HelperCall;
 use crate::helper_executor::HelperExecutor;
 use crate::helper_socket::SocketHelperCall;
@@ -67,6 +68,7 @@ pub struct LiveRuntimeBackend {
     policy: RuntimePolicy,
     planner: Option<Arc<dyn TaskPlanner>>,
     status_probe: Option<StatusProbe>,
+    core_tools: Option<Arc<dyn CoreBackend>>,
     mode: Mutex<Mode>,
     tasks: Mutex<Vec<TaskRecord>>,
     task_seq: AtomicU64,
@@ -79,6 +81,7 @@ impl LiveRuntimeBackend {
             policy: RuntimePolicy::default(),
             planner: None,
             status_probe: None,
+            core_tools: None,
             mode: Mutex::new(Mode::DryRun),
             tasks: Mutex::new(Vec::new()),
             task_seq: AtomicU64::new(1),
@@ -90,15 +93,18 @@ impl LiveRuntimeBackend {
         let helper = Arc::new(HelperExecutor::new(call));
         let probe = helper.clone();
         let executor: Arc<dyn Executor> = helper;
-        Self::new(executor).with_status_probe(Arc::new(move || {
-            let health = probe.health().map_err(core_to_tool)?;
-            Ok(json!({
-                "source": "helper",
-                "readiness": "healthy",
-                "runtime": "live",
-                "helper": Value::Object(health),
+        let core_tools: Arc<dyn CoreBackend> = Arc::new(CoreToolsExecutor::new(SystemRunner));
+        Self::new(executor)
+            .with_core_tools(core_tools)
+            .with_status_probe(Arc::new(move || {
+                let health = probe.health().map_err(core_to_tool)?;
+                Ok(json!({
+                    "source": "helper",
+                    "readiness": "healthy",
+                    "runtime": "live",
+                    "helper": Value::Object(health),
+                }))
             }))
-        }))
     }
 
     /// Build a runtime connected to an explicit helper socket path.
@@ -157,6 +163,13 @@ impl LiveRuntimeBackend {
 
     pub fn with_status_probe(mut self, probe: StatusProbe) -> Self {
         self.status_probe = Some(probe);
+        self
+    }
+
+    /// Wire an injectable `core.*` action executor (real over the helper
+    /// transport via [`Self::from_helper_call`], or a fake backend in tests).
+    pub fn with_core_tools(mut self, core_tools: Arc<dyn CoreBackend>) -> Self {
+        self.core_tools = Some(core_tools);
         self
     }
 
@@ -386,9 +399,14 @@ impl RuntimeBackend for LiveRuntimeBackend {
 
     fn execute_action(
         &self,
-        _action: &gd_discovery::ActionSpec,
-        _input: &Value,
+        action: &gd_discovery::ActionSpec,
+        input: &Value,
     ) -> Result<Value, ToolError> {
+        if is_core_action_id(&action.id) {
+            if let Some(core_tools) = &self.core_tools {
+                return core_tools.execute(&action.id, input);
+            }
+        }
         Err(ToolError::new(
             "capability_unavailable",
             "execute_action is not wired to an action executor",
