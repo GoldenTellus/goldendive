@@ -39,6 +39,7 @@ if [[ -f "$VHID_MANIFEST_PLIST" && ! -L "$VHID_MANIFEST_PLIST" ]]; then
   EP_FILE="$(read_pref SDInstallEndpointFile)"
   TOKEN_FILE="$(read_pref SDInstallTokenFile)"
   BPLIST="$(read_pref SDInstallBridgePlist)"
+  BRIDGE_LABEL="$(read_pref SDInstallBridgeLabel)"
   KPLIST="$(read_pref SDInstallKarabinerPlist)"
   PKG_INSTALLED="$(read_pref SDInstallKarabinerPkgInstalled)"
   echo "  support_dir: $SUPPORT_DIR"
@@ -53,7 +54,7 @@ else
   if [[ -L "$VHID_MANIFEST_PLIST" ]]; then
     echo "  WARNING: manifest path is a symlink; refusing to trust it."
   fi
-  SUPPORT_DIR=""; LOG_DIR=""; EP_FILE=""; TOKEN_FILE=""; BPLIST=""; KPLIST=""; PKG_INSTALLED=""
+  SUPPORT_DIR=""; LOG_DIR=""; EP_FILE=""; TOKEN_FILE=""; BPLIST=""; BRIDGE_LABEL=""; KPLIST=""; PKG_INSTALLED=""
   note_missing "manifest"
 fi
 
@@ -66,7 +67,15 @@ if [[ -n "${BPLIST:-}" ]]; then
   fi
 fi
 
-BRIDGE_PIDS="$(pgrep -x "$VHID_BRIDGE_NAME" 2>/dev/null | tr '\n' ' ' || true)"
+# The installed bridge binary is UUID-named, so pgrep -x by product name cannot find it.
+# Prefer the manifest-recorded LaunchDaemon label; fall back to processes under support dir.
+BRIDGE_PIDS=""
+if [[ -n "${BRIDGE_LABEL:-}" ]] && launchctl print "system/${BRIDGE_LABEL}" >/dev/null 2>&1; then
+  BRIDGE_PIDS="$(launchctl print "system/${BRIDGE_LABEL}" 2>/dev/null | awk '/^[[:space:]]*pid = / {print $3; exit}')"
+fi
+if [[ -z "$BRIDGE_PIDS" && -n "${SUPPORT_DIR:-}" ]]; then
+  BRIDGE_PIDS="$(pgrep -f -- "${SUPPORT_DIR}/" 2>/dev/null | tr '\n' ' ' || true)"
+fi
 if [[ -n "$BRIDGE_PIDS" ]]; then
   echo "bridge process: running (pid ${BRIDGE_PIDS% })"
 else
@@ -76,7 +85,7 @@ fi
 
 if [[ -n "${EP_FILE:-}" ]]; then
   if is_valid_uuid_endpoint_file "$EP_FILE" && [[ -f "$EP_FILE" && ! -L "$EP_FILE" ]]; then
-    SOCK_PATH="$(tr -d '[:space:]' < "$EP_FILE" 2>/dev/null || true)"
+    SOCK_PATH="$(tr -d '\r\n' < "$EP_FILE" 2>/dev/null || true)"
     if is_valid_bridge_sock_path "$SOCK_PATH" && [[ -S "$SOCK_PATH" && ! -L "$SOCK_PATH" ]]; then
       echo "bridge socket: $SOCK_PATH ($(stat -f '%Sp %Su:%Sg' "$SOCK_PATH" 2>/dev/null || echo '?'))"
     else
