@@ -46,8 +46,15 @@ fn jianying_and_excel_packages_load_into_versioned_catalog() {
     assert!(csv_read.guide.contains(".csv"));
 
     let xlsx = catalog.guide("excel.xlsx.read").unwrap();
-    assert!(xlsx.guide.contains("NOT SUPPORTED"));
-    assert!(xlsx.guide.contains("plugin_unsupported"));
+    assert_eq!(xlsx.plugin.as_deref(), Some("excel"));
+    assert!(!xlsx.mutating);
+    assert!(xlsx.guide.contains(".xlsx"));
+    assert!(xlsx.guide.contains("never evaluated"));
+    assert!(!xlsx.guide.contains("NOT SUPPORTED"));
+    let xlsx_write = catalog.guide("excel.xlsx.write").unwrap();
+    assert!(xlsx_write.mutating);
+    assert!(xlsx_write.guide.contains("literal"));
+    assert!(xlsx_write.guide.contains("dry_run"));
 
     // Guide lookup returns the entry and current catalog version.
     let (entry, version) = catalog.guide_with_version("jianying.draft.create").unwrap();
@@ -63,7 +70,7 @@ fn jianying_and_excel_packages_load_into_versioned_catalog() {
         .iter()
         .any(|entry| entry.id == "jianying.transition.add"));
     assert!(catalog
-        .search("xlsx unsupported")
+        .search("xlsx workbook")
         .iter()
         .any(|entry| entry.id == "excel.xlsx.read"));
     assert!(catalog

@@ -1,6 +1,6 @@
 {
   "id": "excel",
-  "name": "Excel CSV/TSV Plugin",
+  "name": "Excel CSV/TSV/XLSX Plugin",
   "version": "0.1.0",
   "api_version": 1,
   "min_goldendive": "1.0.0",
@@ -22,14 +22,14 @@
     },
     {
       "id": "excel.xlsx.read",
-      "summary": "Read .xlsx (NOT SUPPORTED in this build; requires an approved ZIP/XML dependency)",
-      "guide": "NOT SUPPORTED. Reading .xlsx binary workbooks requires a ZIP/XML dependency (e.g. calamine or zip + quick-xml) that has not been approved. This action always returns structured error code plugin_unsupported and never reports fake success. Use excel.csv.read with .csv/.tsv instead; see plugins/excel/README.md for the dependency decision needed.",
+      "summary": "Read an .xlsx workbook from the designated project dir (no formula evaluation)",
+      "guide": "args: {\"path\":\"data/book.xlsx\",\"sheet\":\"Sheet1\",\"max_rows\":10000,\"max_cols\":256,\"max_cells\":100000}. Read-only. `path` is relative to the project dir with .xlsx extension; rejects traversal, absolute paths, symlinks, non-regular/oversize files (>16 MiB) and encrypted/ZIP-bomb/malformed containers (<=4096 ZIP entries, <=64 MiB declared uncompressed, <=32 MiB per entry). Reads all worksheets by default or one named `sheet`; returns `sheet_names` plus per-sheet `name`/`rows`/`row_count`/`column_count`/`cell_count`. Cells normalize to JSON: empty=>null, string, number, boolean, date=>ISO 8601 string, error=>Excel error text; strings are bounded to 32767 chars and rows/cols/cells are bounded (configurable up to 10000/256/100000 total). Formulas are never evaluated; only cached/literal values are returned.",
       "mutating": false
     },
     {
       "id": "excel.xlsx.write",
-      "summary": "Write .xlsx (NOT SUPPORTED in this build; requires an approved ZIP/XML dependency)",
-      "guide": "NOT SUPPORTED. Writing .xlsx binary workbooks requires a ZIP/XML dependency (e.g. rust_xlsxwriter or zip + quick-xml) that has not been approved. This action always returns structured error code plugin_unsupported and writes nothing. Use excel.csv.write with .csv/.tsv instead; see plugins/excel/README.md for the dependency decision needed.",
+      "summary": "Write a bounded .xlsx workbook in the designated project dir (literal strings, atomic)",
+      "guide": "args: {\"path\":\"out/report.xlsx\",\"sheets\":[{\"name\":\"Sheet1\",\"rows\":[[\"name\",\"score\"],[\"Ada\",10]]}],\"dry_run\":true,\"confirm\":false} or {\"path\":\"out/report.xlsx\",\"sheet_name\":\"Sheet1\",\"rows\":[[...]]}. Rows are arrays of strings/numbers/booleans/null; strings are written as literal text cells and are never treated as formulas or evaluated (leading '=', '+', '-', '@' stay literal). Sheet names follow Excel rules (1-31 chars, no []:*?/\\, no leading/trailing apostrophe, not History, unique case-insensitively). Mutating actions default to dry_run=true; real writes require dry_run=false and confirm=true and are atomic temp+rename within the project dir. Bounded to 16 MiB output, 64 MiB declared uncompressed ZIP, 10000 rows / 256 columns / 100000 cells / 32767 chars per cell / 32 MiB total text; symlinks, traversal and XML-invalid control characters are rejected.",
       "mutating": true
     }
   ],
