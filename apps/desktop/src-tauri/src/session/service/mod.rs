@@ -2,13 +2,15 @@
 //!
 //! Wraps the gd-mcp `ControlPlane` (`/agent/task` state machine + validation)
 //! and the desktop task runtime. Snapshots are mirrored into a bounded local
-//! store for `task_status` / `task_history`; nothing is persisted to disk and no
-//! raw instruction/typed text is stored.
+//! map for `task_status`, and persisted (when a TaskStore is attached) to the
+//! SQLite `tasks`/`history` tables for `task_history` across restarts; no raw
+//! instruction/typed text is stored.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use gd_agent::TaskStore;
 use gd_config::Config;
 use gd_core::Executor;
 use gd_mcp::{
@@ -25,17 +27,23 @@ use crate::session::planner::mode_from_str;
 use crate::session::redact::Redactor;
 use crate::session::runtime::DesktopTaskRuntime;
 use crate::session::stream::SessionEventSink;
-use crate::session::types::{SessionTaskView, StopTaskResult, SubmitTaskRequest};
+use crate::session::types::{
+    SessionHistoryEntry, SessionTaskView, StopTaskResult, SubmitTaskRequest,
+};
 
 mod convert;
+mod persist;
 mod query;
+mod snapshot;
 
-use query::prune_tasks;
+pub use persist::open_default_task_store;
 
 #[derive(Default)]
 pub(crate) struct ServiceState {
     pub(super) tasks: HashMap<String, SessionTaskView>,
     pub(super) order: VecDeque<String>,
+    pub(super) persisted: Vec<SessionHistoryEntry>,
+    pub(super) persisted_terminal: HashSet<String>,
 }
 
 pub struct SessionService {
@@ -43,6 +51,7 @@ pub struct SessionService {
     plane: ControlPlane,
     state: Mutex<ServiceState>,
     submit_lock: Mutex<()>,
+    pub(super) store: Option<Arc<TaskStore>>,
 }
 
 impl SessionService {
@@ -87,6 +96,7 @@ impl SessionService {
             plane,
             state: Mutex::new(ServiceState::default()),
             submit_lock: Mutex::new(()),
+            store: None,
         }
     }
 
@@ -254,33 +264,6 @@ impl SessionService {
             stopped,
             task: Some(stored),
         })
-    }
-
-    pub(super) fn store_snapshot(
-        &self,
-        snapshot: &Value,
-        mode_hint: Option<&str>,
-    ) -> Result<SessionTaskView, SessionError> {
-        let started_at = {
-            let state = self.lock_state()?;
-            snapshot
-                .get("task_id")
-                .and_then(Value::as_str)
-                .and_then(|id| state.tasks.get(id))
-                .map(|task| task.started_at_ms)
-                .unwrap_or_else(crate::session::util::now_ms)
-        };
-        let view = self
-            .task_from_snapshot(snapshot, mode_hint, started_at)
-            .ok_or_else(|| SessionError::internal("control plane returned no task_id"))?;
-        let mut state = self.lock_state()?;
-        let task_id = view.task_id.clone();
-        if !state.tasks.contains_key(&task_id) {
-            state.order.push_back(task_id.clone());
-        }
-        state.tasks.insert(task_id, view.clone());
-        prune_tasks(&mut state);
-        Ok(view)
     }
 }
 

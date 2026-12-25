@@ -217,7 +217,7 @@ pub struct SubmitTaskRequest {
 
 pub const SESSION_LIMITATIONS: [&str; 5] = [
     "In-process session service (no CLI spawning): one active /agent/task slot via gd-mcp ControlPlane; no persistent DeskQueue.",
-    "Task history is in-memory, bounded, redacted and cleared when the desktop process exits (no TaskStore DB).",
+    "Task history is bounded and redacted; the desktop environment persists task rows and terminal history entries in a SQLite TaskStore when available (in-memory otherwise).",
     "Dry-run is the default and never dispatches OS input; background dispatch goes through the helper socket; drive requires explicit consent plus an Allow confirmation.",
     "Deterministic line-DSL planner is always available; a configured provider + key enables a one-shot gd-agent ModelPlanner for prose, otherwise planner errors are 503 planner_unavailable.",
     "Approval/consent uses the real gd-safety SafetyGate path; the multi-turn gd-agent Session loop is not yet wired into the desktop.",

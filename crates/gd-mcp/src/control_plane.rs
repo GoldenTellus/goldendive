@@ -452,6 +452,13 @@ impl ControlPlane {
         self
     }
 
+    /// Seed the task id counter (1-based). Used to keep `task-N` ids globally
+    /// increasing when a persistent TaskStore already holds task rows.
+    pub fn with_task_seq(mut self, next: u64) -> Self {
+        self.next_task = Arc::new(AtomicU64::new(next.max(1)));
+        self
+    }
+
     pub fn with_providers(mut self, providers: Vec<Value>) -> Self {
         self.providers = providers;
         self

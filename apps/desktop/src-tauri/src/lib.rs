@@ -22,9 +22,12 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let helper_manager = Arc::new(helper::HelperManager::from_environment());
-    let session_service = Arc::new(session::SessionService::from_environment_with_auth(
-        helper_manager.shared_auth(),
-    ));
+    let mut session_service =
+        session::SessionService::from_environment_with_auth(helper_manager.shared_auth());
+    if let Some(store) = session::open_default_task_store() {
+        session_service = session_service.with_task_store(store);
+    }
+    let session_service = Arc::new(session_service);
     let provider_config = Arc::new(provider_config::ProviderConfigService::from_environment());
     tauri::Builder::default()
         .manage(panel_windows::PanelManager::default())

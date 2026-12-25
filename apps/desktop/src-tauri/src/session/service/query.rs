@@ -19,9 +19,10 @@ impl SessionService {
             .as_ref()
             .and_then(|value| self.current_task_from_snapshot(value));
         let history_count = self
-            .lock_state()
-            .map(|state| state.tasks.len())
+            .task_history()
+            .map(|view| view.entries.len())
             .unwrap_or(0);
+        let persisted = self.persisted_enabled();
         let active_task_id = current
             .as_ref()
             .filter(|task| task.status == TaskState::Running)
@@ -84,7 +85,10 @@ impl SessionService {
             live_probe: helper.live_probe,
             mode,
             default_mode: DEFAULT_MODE.to_string(),
-            modes: SESSION_MODES.iter().map(|mode| (*mode).to_string()).collect(),
+            modes: SESSION_MODES
+                .iter()
+                .map(|mode| (*mode).to_string())
+                .collect(),
             socket_path: helper.socket_path.clone(),
             helper_available: helper.available,
             helper,
@@ -97,13 +101,20 @@ impl SessionService {
                 waiting_approval: waiting,
                 history_count,
                 history_limit: HISTORY_LIMIT,
-                persisted: false,
-                detail: "single active /agent/task slot in gd-mcp ControlPlane; pending approvals suspend the slot; no persistent DeskQueue".into(),
+                persisted,
+                detail: if persisted {
+                    "single active /agent/task slot in gd-mcp ControlPlane; pending approvals suspend the slot; desktop task rows/history persisted in SQLite TaskStore".into()
+                } else {
+                    "single active /agent/task slot in gd-mcp ControlPlane; pending approvals suspend the slot; in-memory history (no TaskStore attached)".into()
+                },
             },
             approval,
             history_count,
             detail,
-            limitations: SESSION_LIMITATIONS.iter().map(|item| (*item).to_string()).collect(),
+            limitations: SESSION_LIMITATIONS
+                .iter()
+                .map(|item| (*item).to_string())
+                .collect(),
         }
     }
 
@@ -128,14 +139,17 @@ impl SessionService {
     }
 
     pub fn task_history(&self) -> Result<SessionHistoryView, SessionError> {
-        let state = self.lock_state()?;
-        let entries: Vec<_> = state
-            .order
-            .iter()
-            .rev()
-            .filter_map(|id| state.tasks.get(id))
-            .map(super::convert::history_entry_from_task)
-            .collect();
+        let entries: Vec<_> = {
+            let state = self.lock_state()?;
+            state
+                .order
+                .iter()
+                .rev()
+                .filter_map(|id| state.tasks.get(id))
+                .map(super::convert::history_entry_from_task)
+                .collect()
+        };
+        let entries = self.combined_history(entries)?;
         Ok(SessionHistoryView {
             count: entries.len(),
             limit: HISTORY_LIMIT,
