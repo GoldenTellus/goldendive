@@ -1,0 +1,270 @@
+import { describe, expect, it } from "vitest";
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { BackendSnapshot } from "./hooks/useBackend";
+import { createMockBackendData } from "./lib/bridge";
+import { defaultSettings, type DesktopSettings } from "./lib/settings";
+import {
+  acknowledgeConsent,
+  defaultOnboarding,
+  goToStep,
+  setPermissionsReviewed,
+  type OnboardingState,
+} from "./lib/onboarding";
+import { App } from "./App";
+import { HomeScreen } from "./screens/HomeScreen";
+import { TaskBoardScreen } from "./screens/TaskBoardScreen";
+import { HistoryScreen } from "./screens/HistoryScreen";
+import { SettingsScreen } from "./screens/SettingsScreen";
+import { OnboardingScreen } from "./screens/OnboardingScreen";
+import { PointOverlayScreen } from "./screens/PointOverlayScreen";
+import { AboutScreen } from "./screens/AboutScreen";
+import { SharingPanel } from "./components/home/SharingPanel";
+import { PermissionsPanel } from "./components/permissions/PermissionsPanel";
+
+function mockSnapshot(): BackendSnapshot {
+  const mock = createMockBackendData();
+  return {
+    loading: false,
+    source: "mock",
+    error: null,
+    status: mock.status,
+    version: mock.version,
+    helper: mock.helper,
+    relay: mock.relay,
+    permissions: mock.permissions,
+    specs: mock.specs,
+    refreshingPermissions: false,
+    refreshPermissions: async () => {},
+    refreshAll: async () => {},
+  };
+}
+
+function render(node: ReactNode): string {
+  return renderToStaticMarkup(node);
+}
+
+const noopNavigate = () => {};
+
+describe("shell screens render meaningful content (server-rendered smoke)", () => {
+  it("renders the App shell with navigation and blocked consent state", () => {
+    const html = render(<App />);
+    expect(html).toContain("goldendive");
+    expect(html).toContain("Home / HUD");
+    expect(html).toContain("Task board");
+    expect(html).toContain("Permissions &amp; onboarding");
+    expect(html).toContain("Web preview · mock");
+    expect(html).toContain("sessions &amp; frames blocked");
+    expect(html).toContain("Onboarding incomplete");
+  });
+
+  it("renders Home with status, HUD, confirmation, Esc matrix and sharing invariants", () => {
+    const html = render(
+      <HomeScreen
+        backend={mockSnapshot()}
+        onboarding={defaultOnboarding()}
+        settings={defaultSettings()}
+        onUpdateSettings={() => {}}
+        onNavigate={noopNavigate}
+        resumeNotice={false}
+      />,
+    );
+    expect(html).toContain("Session readiness");
+    expect(html).toContain("HUD command bar");
+    expect(html).toContain("70–160%");
+    expect(html).toContain("Fresh");
+    expect(html).toContain("Continue last");
+    expect(html).toContain("Allow once (no Return)");
+    expect(html).toContain("Cancel (default)");
+    expect(html).toContain("voice");
+    expect(html).toContain("Esc matrix");
+    expect(html).toContain("killAll");
+    expect(html).toContain("Overlay, sharingType &amp; model visibility");
+    expect(html).toContain("modelCanSeeDraw");
+    expect(html).toContain("zero frames");
+  });
+
+  it("renders Task board with 4-row cap, six clocks, split act columns and output card", () => {
+    const html = render(<TaskBoardScreen settings={defaultSettings()} onUpdateSettings={() => {}} />);
+    expect(html).toContain("Task board");
+    expect(html).toContain("+1 more (4-row cap)");
+    expect(html).toContain("Summarize invoice in Safari");
+    expect(html).toContain('data-clock="see"');
+    expect(html).toContain('data-clock="act-waiting"');
+    expect(html).toContain('data-clock="waiting"');
+    expect(html).toContain("totalMs = see + send + think + act + app + check");
+    expect(html).toContain("Output card");
+    expect(html).toContain("hover pauses");
+  });
+
+  it("renders History with groups, approved-only status and copy control", () => {
+    const html = render(<HistoryScreen />);
+    expect(html).toContain("History");
+    expect(html).toContain("Today");
+    expect(html).toContain("Yesterday");
+    expect(html).toContain("Earlier");
+    expect(html).toContain("Summarize invoice in Safari");
+    expect(html).toContain("Copy result");
+    expect(html).toContain("approved only");
+    expect(html).toContain("approved");
+  });
+
+  it("renders Settings sections and search field", () => {
+    const html = render(
+      <SettingsScreen
+        settings={defaultSettings()}
+        onChange={() => {}}
+        onboarding={defaultOnboarding()}
+        backend={mockSnapshot()}
+        onNavigate={noopNavigate}
+      />,
+    );
+    for (const title of [
+      "General",
+      "Safety &amp; Privacy",
+      "Voice",
+      "Shortcuts",
+      "Point overlay",
+      "Model &amp; Service",
+      "Permissions",
+      "About",
+    ]) {
+      expect(html).toContain(title);
+    }
+    expect(html).toContain("Search settings");
+    expect(html).toContain("UI confirmation countdown");
+    expect(html).toContain("manualOnly");
+  });
+
+  it("renders Point overlay with off-by-default, fade and .none invariants", () => {
+    const html = render(<PointOverlayScreen settings={defaultSettings()} onUpdateSettings={() => {}} />);
+    expect(html).toContain("Point overlay controls");
+    expect(html).toContain("off by default");
+    expect(html).toContain("screenSaver");
+    expect(html).toContain(".none");
+    expect(html).toContain("3s");
+    expect(html).toContain("10min");
+    expect(html).toContain("Place demo mark");
+  });
+
+  it("renders About/diagnostics with command boundary and explicit gaps", () => {
+    const html = render(<AboutScreen backend={mockSnapshot()} onboarding={defaultOnboarding()} onNavigate={noopNavigate} />);
+    expect(html).toContain("About goldendive");
+    expect(html).toContain("Tauri command surface");
+    expect(html).toContain("permission_status");
+    expect(html).toContain("not implemented");
+    expect(html).toContain("Remaining gaps");
+    expect(html).toContain("glisse");
+  });
+});
+
+describe("onboarding and permissions UI", () => {
+  it("renders 7-step onboarding with locked gates and consent step", () => {
+    let state: OnboardingState = defaultOnboarding();
+    const welcomeHtml = render(
+      <OnboardingScreen onboarding={state} onOnboardingChange={() => {}} backend={mockSnapshot()} resumeNotice={false} />,
+    );
+    expect(welcomeHtml).toContain("Step 1 of 7");
+    expect(welcomeHtml).toContain("First disclosure &amp; recipient consent");
+    expect(welcomeHtml).toContain("required gate");
+    expect(welcomeHtml).toContain("sessions &amp; frames blocked");
+    expect(welcomeHtml).toContain("Complete the required gate first");
+
+    state = goToStep(state, 1);
+    const consentHtml = render(
+      <OnboardingScreen onboarding={state} onOnboardingChange={() => {}} backend={mockSnapshot()} resumeNotice={false} />,
+    );
+    expect(consentHtml).toContain("Record consent for these recipients");
+    expect(consentHtml).toContain("dashscope.aliyuncs.com");
+    expect(consentHtml).toContain("ark.cn-beijing.volces.com");
+    expect(consentHtml).toContain("consent required to continue");
+    expect(consentHtml).toContain("disabled");
+  });
+
+  it("shows recorded consent and completion state", () => {
+    let state = defaultOnboarding();
+    state = goToStep(state, 1);
+    state = acknowledgeConsent(state, "2026-12-25T10:00:00.000Z");
+    const recordedHtml = render(
+      <OnboardingScreen onboarding={state} onOnboardingChange={() => {}} backend={mockSnapshot()} resumeNotice={false} />,
+    );
+    expect(recordedHtml).toContain("Consent recorded at 2026-12-25T10:00:00.000Z");
+    expect(recordedHtml).toContain("Revoke consent");
+
+    state = setPermissionsReviewed(state, true);
+    state = goToStep(state, 6);
+    state = { ...state, completedAt: "2026-12-25T10:10:00.000Z" };
+    const doneHtml = render(
+      <OnboardingScreen onboarding={state} onOnboardingChange={() => {}} backend={mockSnapshot()} resumeNotice={false} />,
+    );
+    expect(doneHtml).toContain("Onboarding complete at 2026-12-25T10:10:00.000Z");
+    expect(doneHtml).toContain("onboarding complete");
+  });
+
+  it("renders four TCC items in order and driver extension with mock honesty", () => {
+    const html = render(<PermissionsPanel backend={mockSnapshot()} />);
+    expect(html).toContain("mock / web preview");
+    expect(html).toContain("not probed");
+    expect(html).toContain("Accessibility");
+    expect(html).toContain("Screen Recording");
+    expect(html).toContain("Microphone");
+    expect(html).toContain("Input Monitoring");
+    expect(html).toContain("Karabiner driver extension");
+    expect(html).toContain("Owner step");
+    const order = ["permission-accessibility", "permission-screenRecording", "permission-microphone", "permission-inputMonitoring"].map(
+      (id) => html.indexOf(id),
+    );
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+});
+
+describe("sharing / model-visible UI state", () => {
+  function sharingHtml(settings: DesktopSettings): string {
+    const snapshot = mockSnapshot();
+    return render(
+      <SharingPanel
+        settings={settings}
+        onChange={() => {}}
+        backendSpecs={snapshot.specs}
+        specsSource="mock test"
+      />,
+    );
+  }
+
+  it("keeps draw hidden and .none by default", () => {
+    const html = sharingHtml(defaultSettings());
+    expect(html).toContain("draw hidden");
+    expect(html).toContain(".none");
+    expect(html).not.toContain("draw visible to model");
+  });
+
+  it("shows .readOnly only for screen capture + non-private + opt-in toggle", () => {
+    const visible = sharingHtml({
+      ...defaultSettings(),
+      captureMode: "screen",
+      modelVisibleToggle: true,
+      privateWindow: false,
+    });
+    expect(visible).toContain("draw visible to model");
+    expect(visible).toContain(".readOnly");
+    expect(visible).toContain("model-visible opt-in");
+
+    const privateHtml = sharingHtml({
+      ...defaultSettings(),
+      captureMode: "screen",
+      modelVisibleToggle: true,
+      privateWindow: true,
+    });
+    expect(privateHtml).toContain("draw hidden");
+    expect(privateHtml).not.toContain("draw visible to model");
+
+    const windowCapture = sharingHtml({
+      ...defaultSettings(),
+      captureMode: "window",
+      modelVisibleToggle: true,
+      privateWindow: false,
+    });
+    expect(windowCapture).toContain("draw hidden");
+  });
+});

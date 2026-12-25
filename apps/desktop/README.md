@@ -1,0 +1,271 @@
+# goldendive desktop shell (`apps/desktop`)
+
+Formal macOS desktop app shell for **goldendive 1.0**, promoted from
+`spikes/tauri-glisse-poc` into the real app. It is a runnable Tauri 2 + React 19 +
+TypeScript + Vite + Glisse 1.0.2 project with a typed Rust bridge, dark Glisse UI,
+the onboarding/consent and permission flows, and behavior demos/tests for the
+ADR-0001 UI invariants.
+
+> This shell is honest about boundaries: native macOS panels, the helper/MCP backend,
+> real task/history stores and voice/keychain wiring are **not** implemented yet.
+> Every stubbed or demo surface is labeled in the UI and in the tables below.
+
+## Provenance
+
+- Source: `spikes/tauri-glisse-poc` on `main` (`5738c6c`), the approved Tauri 2 +
+  React 19 + TS + Vite + Glisse 1.0.2 PoC.
+- Retained from the PoC: Tauri config/build skeleton (`src-tauri/`), `index.html`,
+  `tsconfig.json`, `vite.config.ts`, dependency versions and starter icon set.
+- Starter icons under `src-tauri/icons/` are inherited Tauri PoC placeholders and
+  **must be replaced with original goldendive assets** before release (scope N-06).
+- No Skypro / OpenSkydive / StarDive brand assets or source files are copied here.
+- Glisse is MIT; Tauri/React/Vite/TypeScript licenses apply as usual. No new npm
+  packages were added beyond the PoC dependency set.
+
+## Requirements
+
+- Node.js 20+ (tested with Node 24), npm 10+.
+- Rust 1.85+ (tested with 1.101); Xcode Command Line Tools on macOS (linker +
+  ApplicationServices/CoreGraphics/AVFoundation frameworks for the permission probe).
+- Target: macOS 14+ Apple Silicon for the native app. The frontend and `src-tauri`
+  compile on other platforms; macOS-only probes return explicit `unsupported` states.
+
+`src-tauri` is its own Cargo workspace with its own `Cargo.lock`; it depends on the
+pure `crates/gd-desktop` state crate by path (read-only use of `spec_for`).
+
+## Commands
+
+Run from `apps/desktop`:
+
+```sh
+npm ci                 # or: npm install (uses package-lock.json)
+npm run dev            # Vite web preview (mock bridge; no Tauri runtime)
+npm test               # Vitest: pure state machines + SSR component smoke tests
+npm run build          # tsc + vite build -> dist/
+npx tauri dev          # Tauri dev window (GUI; manual)
+npx tauri build --debug --no-bundle
+npx tauri build --debug --bundles app
+```
+
+Rust backend tests (from `apps/desktop/src-tauri`):
+
+```sh
+cargo check
+cargo test
+cargo clippy --all-targets -- -D warnings
+```
+
+### Verified in this change
+
+- `npx vitest run`: **14 test files, 99 tests passed** (13 pure-state suites with 87
+  tests + 1 shell suite with 12 server-rendered tests). No new test dependency was
+  added: Vitest + React DOM server rendering under Node (`@testing-library`/jsdom
+  were not in the PoC).
+- `npm run build`: `tsc` + Vite succeeded (85 modules, `dist/index.html`,
+  `dist/assets/*.css`, `dist/assets/*.js`). Vite reports a >500 kB chunk warning
+  for the single app chunk (informational; not a failure).
+- `cargo check` / `cargo test`: **10 Rust tests passed** (stub honesty, panel specs
+  from `gd-desktop`, permission DTO/owner steps, driver classification, macOS
+  read-only preflight shape). `cargo clippy --all-targets -- -D warnings`: clean.
+- `npx tauri build --debug --no-bundle`: succeeded; debug binary built at
+  `src-tauri/target/debug/goldendive-desktop` (gitignored).
+- No GUI window was launched automatically during verification (avoids blocking);
+  no TCC prompts, driver installs, `tccutil` calls or system changes were executed.
+
+## What is implemented
+
+### Navigation shell
+
+Sidebar navigation with seven screens (`src/lib/screens.ts`):
+
+| Screen | Contents |
+|---|---|
+| Home / HUD | Session readiness, three questions, consent gate, HUD controls, confirmation card, Esc matrix, overlay/sharingType/private/model-visible controls |
+| Task board | 4-row task board with +N overflow, 6s completion / 20s removal simulation, task details with six clocks + act split, output card timeout demo |
+| History | Approved-only demo history, search (title/result/app only), Today/Yesterday/Earlier groups, Up/Down selection, 2s copy feedback, sanitized failed steps |
+| Settings | Searchable sections: General, Safety & Privacy, Voice, Shortcuts, Point overlay, Model & Service, Permissions, About; persisted locally |
+| Permissions & onboarding | 7-step onboarding flow with required gates; Permissions tab with 4 TCC items + Karabiner driver extension status and owner steps |
+| Point overlay | Point overlay controls (default off, pointer context, ring 2–30s, 3s mark fade demo) and explicit panel invariants |
+| About & diagnostics | Version/runtime, backend source boundary, diagnostics refresh, Tauri command surface, remaining gaps |
+
+Dark Glisse styling (`data-theme="dark"`, `--lg-*` variables, Glisse components:
+`Glass`, `Button`, `Switch`, `Slider`, `SegmentedControl`, `Select`, `Checkbox`,
+`Input`/`SearchField`, `Progress`). No Tailwind/shadcn/other UI kit; no handwritten
+`backdrop-filter`.
+
+### Behavior invariants (ADR-0001 / acceptance §2.7) implemented as testable modules + UI demos
+
+- **Explicit panel/overlay state model** (`src/lib/panels.ts`, Rust `panel_specs.rs`
+  backed by `gd_desktop::spec_for`): all 10 window kinds with level, nonactivating,
+  click-through, key policy and sharing. Overlay phases (`hidden/passive/confirmPill/
+  drawing/pointing`); only the confirm pill becomes key/takes clicks.
+- **Model-visible rule**: model can see the draw layer only when
+  `captureMode === "screen" && !privateWindow && toggle`; draw sharing switches
+  between `.none` and `.readOnly`, and a change flags “window list resend” per ADR.
+  Private windows never include the draw layer. HUD/output sharing is labeled
+  **PoC-pending** and kept conservative `.readOnly`; other overlays are explicit `.none`.
+- **Confirmation** (`src/lib/confirm.ts` + `ConfirmCard`): UI default 3s, range 1–10s,
+  API default 60s, `/agent/task` approval_seconds 5–900 (default 300), timeout=deny
+  and rejection counted, hover pause (disabled by `manualOnly`, request-window
+  expiry non-pausable), click/keyboard approval only, injected and too-early
+  approvals ignored, voice confirmation unavailable hint, Return/Esc default cancel
+  (Allow once has no Return shortcut), VoiceOver countdown announcement.
+- **Esc matrix** (`src/lib/esc.ts` + `EscMatrixPanel`): single user Esc stops speech
+  and clears ink without swallowing normal Esc or stopping listening/task; a second
+  Esc within 1s triggers killAll (task/approval/capture stopped, label → paused,
+  live voice → listeningPaused); confirm Esc = deny; text input/dialog owns Esc;
+  injected Esc ignored; HUD order stop listening → stop run → close.
+- **HUD** (`src/lib/hud.ts` + `HudPanel`): idle/running/queued/finished/failed
+  independent of listening; fresh/steer/continueLast; scale 70–160% in 10% steps with
+  ⌘= / ⌘+ / ⌘− / ⌘0 / ⌘N; drag threshold ≥3pt; key only on click; outside click
+  closes only idle; floating nonactivating spec.
+- **Six clocks** (`src/lib/clocks.ts` + `TaskBoardPanel`): see/send/think/act/app/check
+  on every task row; totalMs sums the six primary clocks; `act-waiting` and `waiting`
+  are shown as separate split columns and are not double-counted. Display locations
+  are documented in the module and shown on the Task board screen.
+- **Task board** (`src/lib/taskBoard.ts` + `TaskBoardPanel`): max 4 visible rows,
+  6s without steps → completed, 20s → removed, overflow `+N`; details panel for the
+  selected task; simulated clock controls for demonstration.
+- **Output card** (`src/lib/outputCard.ts` + `OutputCardPanel`): default 20s (2–60s),
+  hover pauses and leaving resets from full, held/pinned never fade, persistent
+  reasons (sign-in/allow/transcript/key/queued) never fade.
+- **History** (`src/lib/history.ts` + `HistoryScreen`): search only title/result/app,
+  approved-only recording, failed steps reduced to the action vocabulary, no raw
+  commands/inputs, Today/Yesterday/Earlier groups, Up/Down selection, 2s copy feedback.
+- **Point overlay** (`src/lib/point.ts` + `PointOverlayScreen`): default off / user
+  request only, screenSaver nonactivating click-through `.none` spec, 3s mark fade,
+  ring 2–30s default 6s, 10-minute batch, pointer context skips own ignore-mouse
+  windows.
+- **Voice settings** (`src/lib/voice.ts`): five keys + Off (Left Control default),
+  pause 1–4s in 0.5s steps (default 2s), STABLE_MS 600 kept separate, noise floor
+  ~10s, PTT retired in realtime/Skydive modes.
+- **Onboarding 7 steps** (`src/lib/onboarding*.ts`, `src/screens/OnboardingScreen.tsx`):
+  welcome → first disclosure/recipient consent → BYOK model → local model →
+  permissions (4 + driver extension) → voice → shortcuts. Consent and permissions
+  are required gates and cannot be skipped; every page change is saved to
+  `localStorage`; restart restores progress but never implies consent; legacy/stale
+  stored consent is invalidated; consent covers the current recipient set (union of
+  planner/live/STT/decider/key providers, loopback/local excluded) and any recipient
+  change forces re-consent; before consent the UI reports zero session / zero frames.
+- **Permissions** (`src/components/permissions/PermissionsPanel.tsx`): four TCC items
+  in ADR order **Accessibility → Screen Recording → Microphone → Input Monitoring**
+  plus Karabiner driver extension, with probe state/method/detail and explicit owner
+  steps. Refresh calls the Tauri `permission_status` command.
+- **Settings persistence** (`src/lib/settings.ts`): confirmation seconds/manualOnly,
+  capture mode/private/model-visible, output card timeout, voice settings, point
+  settings; clamped and sanitized on load.
+
+## Real vs mock / stub boundaries
+
+| Surface | Status | Notes |
+|---|---|---|
+| App/version/build/TAURI version | **Real** | Compile-time metadata from Rust |
+| `permission_status` on macOS | **Real (read-only)** | `AXIsProcessTrusted()`, `CGPreflightScreenCaptureAccess()`, `CGPreflightListenEventAccess()`, `AVCaptureDevice.authorizationStatus(.audio)` via ObjC runtime; Karabiner file-path detection. No prompt/request APIs. |
+| `permission_status` on non-macOS | **Unsupported** | Compiles, returns explicit `unsupported` / `probed: false`; no fake booleans |
+| `permission_status` in web preview | **Mock** | All items `unknown`, `probed: false`, `simulated: true`; UI says so |
+| `panel_specs` | **Real spec, no live probe** | Serialized from `gd_desktop::spec_for`; `liveProbe: false`; `source` says spec |
+| `backend_status` session/helper/relay summary | **Stub (in-memory)** | `simulated: true`; helper `notConnected`, relay `unconfigured`, session `inactive` |
+| `helper_health`, `relay_state` | **Stub (in-memory)** | `simulated: true`; never reports `ok`/`configured` |
+| `backend_status` / `app_version` in web preview | **Mock fallback** | Bridge falls back and reports `source: "mock"` + error badge |
+| Session / frame capture | **UI gate only** | Blocked until consent; backend session not connected; no frames are captured |
+| Task board, history, output card, confirmation timer, HUD/overlay/point demos | **Local demo state** | Simulated clock/timers; labeled DEMO; no native windows/DB/OS input |
+| Onboarding/consent/settings storage | **Real local persistence** | `localStorage` keys `goldendive.onboarding.v1` / `goldendive.settings.v1`; Rust/SafetyGate will be authoritative once wired |
+| Tauri commands | **6 registered** | `backend_status`, `app_version`, `helper_health`, `relay_state`, `permission_status`, `panel_specs` |
+
+No network requests, telemetry, Keychain access, passwords/keys or upstream brand
+assets are included in this shell.
+
+## Permissions notes (owner steps)
+
+The app **never** triggers system permission prompts, installs/removes drivers, or
+runs `tccutil`. The Permissions screen shows read-only preflight results on macOS and
+lists owner steps:
+
+1. **Accessibility** — System Settings → Privacy & Security → Accessibility → enable
+   goldendive (`AXIsProcessTrusted()`).
+2. **Screen Recording** — System Settings → Privacy & Security → Screen & System
+   Audio Recording → enable goldendive; quit and reopen after granting
+   (`CGPreflightScreenCaptureAccess()`).
+3. **Microphone** — System Settings → Privacy & Security → Microphone → enable
+   goldendive (`AVCaptureDevice.authorizationStatus(.audio)`; no prompt).
+4. **Input Monitoring** — System Settings → Privacy & Security → Input Monitoring →
+   enable goldendive (`CGPreflightListenEventAccess()`). Explicit fourth TCC item,
+   separate from Accessibility.
+5. **Karabiner driver extension (optional)** — install Karabiner-DriverKit-
+   VirtualHIDDevice v9 + goldendive bridge via `scripts/install_vhid.sh`, then
+   approve the extension in System Settings → General → Login Items & Extensions →
+   Driver Extensions. The shell only detects standard daemon/manager paths; it does
+   not verify approval, install, remove, deactivate or delete any standalone
+   Karabiner installation.
+
+Notes:
+
+- Bundle id is `com.goldendive.app` (matching the existing P0 packaging harness).
+- Ad-hoc/local builds can change the TCC responsible process; expect to re-grant
+  after rebuilds. The shell does not run destructive `tccutil` resets; owners may
+  use documented `tccutil reset` commands manually only as an explicit recovery step.
+- In web preview (`npm run dev` outside Tauri), preflight is not available and is
+  clearly labeled mock; permission state is not claimed.
+
+## Testing map
+
+- `src/lib/*.test.ts`: confirm, esc, panels, hud, clocks, taskBoard, outputCard,
+  onboarding, history, point, voice, settings, bridge (pure logic, deterministic,
+  no OS changes).
+- `src/shell.test.tsx`: server-rendered smoke tests for the App shell, every screen,
+  onboarding gates/consent UI, permissions ordering/mock honesty, and sharing /
+  model-visible states.
+- `src-tauri` unit tests: stub honesty, version metadata, panel spec conversion and
+  invariants, permission DTOs/owner steps, driver path classification, macOS probe
+  shape/order (read-only preflight; safe in CI).
+
+## Known gaps / next wiring steps
+
+1. **Native macOS panels** (`native/macos-panel` + Tauri window commands/events):
+   NSPanel nonactivating, `screenSaver` level, click-through hit rects, multi-Space
+   and multi-display coordinates, `sharingType` runtime probes, NSVisualEffectView.
+   This shell only creates the normal Dashboard window. `app.security.csp` is still
+   `null` from the PoC; add a strict CSP with the native asset pass.
+2. **Backend wiring**: connect `gd-mcp`/helper socket, real session lifecycle,
+   confirm request/reply pipeline (Rust remains authoritative for timeout/countdown),
+   relay/provider status, helper health, TaskStore/history persistence, ClockReport
+   stream and event subscriptions (`state://`, `confirm://`, etc.).
+3. **Security wiring**: Keychain/BYOK key entry, egress allowlist enforcement,
+   SecurityGate verdicts surfaced in UI, real high-risk confirmation decisions.
+4. **Voice**: global voice key/hotkey, microphone capture/STT/TTS/waveform/barge-in,
+   pause semantics; local model download/install/cancel.
+5. **Point/overlay/draw**: real per-display Point panels, canvas ink, draw elements,
+   overlay windows, mark/ring rendering and forward flow.
+6. **UI completeness**: remaining Settings panels (Skills, Memory, Connected Agents,
+   Service details, Browsers, History/Traces, Support), en/zh-Hans/zh-Hant i18n,
+   light theme, shortcut recording/conflict detection, VoiceOver/keyboard/reduced-
+   motion/contrast audit, screenshot/behavior regression, Tester self-check panel,
+   offline diagnostics export.
+7. **Packaging/CI**: replace placeholder icons with original assets, signing/notar-
+   ization, bundle metadata/entitlements, and add the `apps/desktop` job to CI
+   (npm test/build + src-tauri cargo test/check). Re-audit npm dependencies (the PoC
+   noted 3 audit findings) and record license/provenance updates.
+
+## Repo docs to update (not edited by this change)
+
+These live outside `apps/desktop` and were intentionally left untouched (including
+`docs/audit/*`):
+
+- `docs/adr/0001-windows-ui.md`: record that `apps/desktop` is now the real shell;
+  update the PoC status section with the shell scope and the remaining native-panel /
+  sharingType / performance / glass experiments.
+- `docs/adr/0006-rust-workspace.md`: replace “`apps/desktop` 空壳（计划；尚未创建）”
+  with the real shell; note `src-tauri` is a standalone Cargo workspace with a path
+  dependency on `gd-desktop`.
+- `docs/acceptance.md` §2.7/§2.9 and `docs/feature-inventory.md` H-01..H-04 /
+  SD-49 / OS-32: record implemented shell invariants + tests vs pending native /
+  backend wiring; add the app test commands.
+- `docs/scope.md` I-01 / H-02: note `apps/desktop` exists and what remains.
+- `AGENTS.md` §4 Frontend: add `cd apps/desktop && npm test && npm run build` and
+  `cd apps/desktop/src-tauri && cargo test`.
+- `.github/workflows/ci.yml`: add a desktop job (npm test/build + src-tauri
+  cargo test/check; macOS runner for preflight tests).
+- `NOTICE.md` / dependency audit: confirm Glisse 1.0.2 MIT and Tauri/React/Vite
+  dependency license/audit notes; record the PoC’s 3 npm audit findings and their
+  resolution before release. `docs/audit/*` reports should be updated by the owner
+  or a follow-up task, not this one.

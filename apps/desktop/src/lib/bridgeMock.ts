@@ -1,0 +1,145 @@
+// Explicit mock bridge data used when the Tauri backend is unavailable (web preview/tests).
+
+import {
+  PANEL_SPECS,
+  WINDOW_KINDS,
+  sharingProbeInfo,
+} from "./panels";
+import {
+  MOCK_DETAIL,
+  OWNER_STEPS,
+  REQUIRED_PERMISSION_ORDER,
+  TAURI_COMMANDS,
+  type AppVersionInfo,
+  type BackendStatus,
+  type DesktopBridge,
+  type HelperHealth,
+  type PanelSpecDto,
+  type PermissionId,
+  type PermissionItem,
+  type PermissionStatus,
+  type RelayState,
+} from "./bridgeTypes";
+
+export function createMockBackendData(): {
+  status: BackendStatus;
+  version: AppVersionInfo;
+  helper: HelperHealth;
+  relay: RelayState;
+  permissions: PermissionStatus;
+  specs: PanelSpecDto[];
+} {
+  const helper: HelperHealth = {
+    state: "notConnected",
+    simulated: true,
+    detail: `${MOCK_DETAIL} Helper health is not connected.`,
+  };
+  const relay: RelayState = {
+    state: "unconfigured",
+    simulated: true,
+    detail: `${MOCK_DETAIL} Relay state is unconfigured.`,
+  };
+  const status: BackendStatus = {
+    appName: "goldendive",
+    version: "1.0.0",
+    buildProfile: "mock-preview",
+    platform: "web",
+    arch: "n/a",
+    simulated: true,
+    backendWiring: MOCK_DETAIL,
+    session: {
+      state: "inactive",
+      simulated: true,
+      detail: "No live session. The UI blocks session/frame capture until explicit onboarding consent.",
+    },
+    helper,
+    relay,
+    commands: [...TAURI_COMMANDS],
+  };
+  const permissions: PermissionStatus = {
+    platform: "web",
+    probed: false,
+    checkedAtMs: null,
+    simulated: true,
+    items: REQUIRED_PERMISSION_ORDER.map((id) => mockPermissionItem(id)),
+    driverExtension: {
+      state: "unknown",
+      detectedPaths: [],
+      probed: false,
+      detail: "Web preview mock: driver extension state is not probed.",
+      approvalNote: OWNER_STEPS.driverExtension,
+    },
+    note: "Web preview mock: OS permission preflight runs only in the Tauri macOS shell.",
+  };
+  return {
+    status,
+    version: {
+      name: "goldendive",
+      version: "1.0.0",
+      tauriVersion: "mock (web preview; Tauri runtime unavailable)",
+      buildProfile: "mock-preview",
+    },
+    helper,
+    relay,
+    permissions,
+    specs: mockPanelSpecs(),
+  };
+}
+
+function mockPermissionItem(id: PermissionId): PermissionItem {
+  const meta: Record<PermissionId, { label: string; method: string }> = {
+    accessibility: { label: "Accessibility", method: "AXIsProcessTrusted()" },
+    screenRecording: { label: "Screen Recording", method: "CGPreflightScreenCaptureAccess()" },
+    microphone: { label: "Microphone", method: "AVCaptureDevice.authorizationStatus(.audio)" },
+    inputMonitoring: { label: "Input Monitoring", method: "CGPreflightListenEventAccess()" },
+  };
+  return {
+    id,
+    label: meta[id].label,
+    state: "unknown",
+    probed: false,
+    method: `${meta[id].method} — unavailable in web preview`,
+    detail: "Not probed: run the Tauri shell on macOS for read-only OS preflight.",
+    ownerStep: OWNER_STEPS[id],
+  };
+}
+
+export function mockPanelSpecs(): PanelSpecDto[] {
+  return WINDOW_KINDS.map((kind) => {
+    const spec = PANEL_SPECS[kind];
+    const probe = sharingProbeInfo(kind);
+    return {
+      kind,
+      level: spec.level,
+      nonactivating: spec.nonactivating,
+      clickThrough: spec.clickThrough,
+      keyPolicy: spec.keyPolicy,
+      sharing: spec.sharing,
+      source: "frontend mirror (mock fallback)",
+      liveProbe: false,
+      note: `${probe.note} Backend unavailable; mirrored from gd-desktop spec.`,
+    };
+  });
+}
+
+export const mockBridge: DesktopBridge = {
+  kind: "mock",
+  async getStatus() {
+    return { data: createMockBackendData().status, source: "mock" };
+  },
+  async getVersion() {
+    return { data: createMockBackendData().version, source: "mock" };
+  },
+  async getHelperHealth() {
+    return { data: createMockBackendData().helper, source: "mock" };
+  },
+  async getRelayState() {
+    return { data: createMockBackendData().relay, source: "mock" };
+  },
+  async getPermissionStatus() {
+    return { data: createMockBackendData().permissions, source: "mock" };
+  },
+  async getPanelSpecs() {
+    return { data: mockPanelSpecs(), source: "mock" };
+  },
+};
