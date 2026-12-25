@@ -7,4 +7,5 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+reqwest = { workspace = true, features = ["blocking"] }
 serde_json.workspace = true
