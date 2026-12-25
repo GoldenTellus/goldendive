@@ -41,6 +41,7 @@ int kHandleKarabinerFrameLocked(uint8_t msgType, const uint8_t *body, uint32_t b
 void kResetStateLocked(void);
 void kInvalidateStreamLocked(void);
 void kHandleBridgeRequest(const SDBridgeRequest *req, SDBridgeReply *rep);
+void kBuildBridgeReply(SDBridgeReply *rep, uint8_t ok);
 int kStartThread(pthread_t *out);
 
 #endif // GOLDENDIVE_KARABINER_H

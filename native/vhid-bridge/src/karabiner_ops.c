@@ -70,6 +70,12 @@ static void fillReplyLocked(SDBridgeReply *rep, uint8_t ok) {
     rep->reports_failed   = gK.reports_failed;
 }
 
+void kBuildBridgeReply(SDBridgeReply *rep, uint8_t ok) {
+    pthread_mutex_lock(&gK.lock);
+    fillReplyLocked(rep, ok);
+    pthread_mutex_unlock(&gK.lock);
+}
+
 void kHandleBridgeRequest(const SDBridgeRequest *req, SDBridgeReply *rep) {
     pthread_mutex_lock(&gK.lock);
     if (req->magic != SD_BRIDGE_MAGIC) {

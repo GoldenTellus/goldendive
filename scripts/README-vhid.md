@@ -5,7 +5,8 @@ Ported and adapted from **Skypro v0.0.6** (`155208f`), MIT License,
 `scripts/install_vhid.sh`, `scripts/uninstall_vhid.sh`, and the bridge build
 stanza in `build.sh`. Upstream was read only and not modified. Modifications:
 goldendive names/paths/manifest, split libs, package cache, `--once` status
-helper, and stricter handling that never touches Skypro/SkyDriver artifacts.
+helper, per-install bridge auth token + audit, and stricter handling that never
+touches Skypro/SkyDriver artifacts.
 
 All system-modifying scripts require `sudo` and are **not** run by builds/tests.
 This repository task never installed the driver or started LaunchDaemons.
@@ -15,7 +16,7 @@ This repository task never installed the driver or started LaunchDaemons.
 | File | Purpose |
 |---|---|
 | `scripts/build_vhid.sh` | Compile `GoldendiveHIDBridge` (arm64 macOS 14+) and ad-hoc sign. Stages into `dist/local/Goldendive.app/Contents/MacOS/` when the app exists, otherwise `dist/local/GoldendiveHIDBridge`. No Tauri/Rust required. |
-| `scripts/install_vhid.sh` | Root installer: verify/stage Karabiner v9 package, activate extension (unless `--skip-activate`), install UUID-randomized Karabiner + bridge LaunchDaemons, write 8-key manifest. |
+| `scripts/install_vhid.sh` | Root installer: verify/stage Karabiner v9 package, activate extension (unless `--skip-activate`), install UUID-randomized Karabiner + bridge LaunchDaemons, generate per-install 0600 bridge auth token, write manifest (`SDInstallTokenFile` included). |
 | `scripts/uninstall_vhid.sh` | Root uninstaller: stop/remove only goldendive UUID artifacts; deactivate/remove/forget Karabiner only when goldendive installed it; clean per-user residue with dropped privileges. |
 | `scripts/vhid_status.sh` | Non-root, read-only readiness check (manifest, LaunchDaemons, processes, endpoint/socket, extension list, logs). Never runs sudo or modifies anything. |
 | `scripts/lib/vhid_common.sh` | Pinned constants, manifest reader, atomic root plist writer, UUID/path validators, bridge candidate lookup. |
@@ -104,6 +105,7 @@ sudo ./scripts/uninstall_vhid.sh [--skip-deactivate] [--driver-only]
 - Pinned Karabiner v9 SHA-256 + Developer ID Installer team check; HTTPS-only
   download (`--proto =https --proto-redir =https`); root-only 0700/0600 staging
   and cache; verify before `installer` or cleanup.
+- Bridge request-level auth: installer generates a fresh 64-hex token into a 0600 file owned by the console GUI uid (or root when no console user); the bridge refuses to start without `--auth-token-file` and rejects any connection that does not send `SD_BRIDGE_OP_AUTH` first; auth failures and every op are audit-logged.
 - UUID paths validated against strict regexes before any `rm`/`unlink`;
   symlinked paths/files rejected; root plists written atomically via `mktemp` +
   `chown root:wheel` + `chmod 644` + `mv`, refusing symlink destinations.
@@ -130,6 +132,8 @@ python3 scripts/tests/test_vhid_bridge.py
   goldendive-specific: `/Library/Preferences/com.goldendive.app.plist`.
 - Per-user app residue uses `com.goldendive.app` preference `GDLogDirUUID`;
   the future app must use that key for uninstall cleanup to find its logs.
-- Bridge request-level token/HMAC auth + audit (C-08) and app-side client are
-  not part of this port.
+- App-side bridge client (reading `SDInstallTokenFile` from the manifest and
+  sending `SD_BRIDGE_OP_AUTH`) is not part of this port yet.
+- Manifest keys remain `SDInstall*` for compatibility with upstream scripts;
+  token file is recorded as `SDInstallTokenFile`.
 - Real driver/extension/TCC/T1–T8 execution remains owner-manual.

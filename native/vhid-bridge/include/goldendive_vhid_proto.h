@@ -93,11 +93,15 @@ _Static_assert(sizeof(SDKarabinerKeyboardInput) == 67, "Karabiner keyboard_input
 #define SD_BRIDGE_MAGIC 0x53445648u // 'SDVH' (kept for wire compatibility)
 
 enum {
+    SD_BRIDGE_OP_AUTH     = 5, // first frame per connection: raw[0..31] = auth token
     SD_BRIDGE_OP_STATUS   = 1,
     SD_BRIDGE_OP_POINTING = 2,
     SD_BRIDGE_OP_KEYBOARD = 3,
     SD_BRIDGE_OP_RESET    = 4,
 };
+
+#define SD_BRIDGE_AUTH_TOKEN_BYTES 32u
+// AUTH carries the 32-byte token in payload.raw[0..31]; the rest must be zero.
 
 typedef struct __attribute__((packed)) {
     uint32_t magic;    // SD_BRIDGE_MAGIC

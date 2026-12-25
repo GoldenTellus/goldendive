@@ -37,12 +37,14 @@ if [[ -f "$VHID_MANIFEST_PLIST" && ! -L "$VHID_MANIFEST_PLIST" ]]; then
   SUPPORT_DIR="$(read_pref SDInstallSupportDir)"
   LOG_DIR="$(read_pref SDInstallLogDir)"
   EP_FILE="$(read_pref SDInstallEndpointFile)"
+  TOKEN_FILE="$(read_pref SDInstallTokenFile)"
   BPLIST="$(read_pref SDInstallBridgePlist)"
   KPLIST="$(read_pref SDInstallKarabinerPlist)"
   PKG_INSTALLED="$(read_pref SDInstallKarabinerPkgInstalled)"
   echo "  support_dir: $SUPPORT_DIR"
   echo "  log_dir: $LOG_DIR"
   echo "  endpoint: $EP_FILE"
+  echo "  token_file: ${TOKEN_FILE:-not recorded}"
   echo "  bridge_plist: $BPLIST"
   echo "  karabiner_plist: $KPLIST"
   echo "  karabiner_pkg_installed: ${PKG_INSTALLED:-unknown}"
@@ -51,7 +53,7 @@ else
   if [[ -L "$VHID_MANIFEST_PLIST" ]]; then
     echo "  WARNING: manifest path is a symlink; refusing to trust it."
   fi
-  SUPPORT_DIR=""; LOG_DIR=""; EP_FILE=""; BPLIST=""; KPLIST=""; PKG_INSTALLED=""
+  SUPPORT_DIR=""; LOG_DIR=""; EP_FILE=""; TOKEN_FILE=""; BPLIST=""; KPLIST=""; PKG_INSTALLED=""
   note_missing "manifest"
 fi
 
@@ -87,6 +89,24 @@ if [[ -n "${EP_FILE:-}" ]]; then
   fi
 else
   note_missing "endpoint_file"
+fi
+
+if [[ -n "${TOKEN_FILE:-}" ]]; then
+  TOKEN_DIR="$(dirname "$TOKEN_FILE")"
+  if is_valid_uuid_endpoint_file "$TOKEN_FILE" && [[ "$TOKEN_DIR" == "${SUPPORT_DIR:-}" && -f "$TOKEN_FILE" && ! -L "$TOKEN_FILE" ]]; then
+    TOKEN_MODE="$(stat -f '%Sp' "$TOKEN_FILE" 2>/dev/null || echo '?')"
+    if [[ "$TOKEN_MODE" == "-rw-------" ]]; then
+      echo "auth token file: present (0600, $(stat -f '%Su:%Sg' "$TOKEN_FILE" 2>/dev/null || echo '?'))"
+    else
+      echo "auth token file: WEAK PERMISSIONS ($TOKEN_MODE; expected 0600)"
+      note_missing "auth_token_permissions"
+    fi
+  else
+    echo "auth token file: MISSING or invalid ($TOKEN_FILE)"
+    note_missing "auth_token_file"
+  fi
+else
+  note_missing "auth_token_file"
 fi
 
 if [[ -n "${SUPPORT_DIR:-}" ]]; then

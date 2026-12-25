@@ -18,6 +18,8 @@
 void initClients(ClientSlot *clients) {
     for (int i = 0; i < MAX_CLIENTS; i++) {
         clients[i].fd = -1;
+        clients[i].peerUid = (uid_t)-1;
+        clients[i].authenticated = 0;
         clients[i].rxLen = 0;
         clients[i].partialSinceMs = 0;
     }
@@ -26,6 +28,8 @@ void initClients(ClientSlot *clients) {
 void dropClient(ClientSlot *c) {
     if (c->fd >= 0) close(c->fd);
     c->fd = -1;
+    c->peerUid = (uid_t)-1;
+    c->authenticated = 0;
     c->rxLen = 0;
     c->partialSinceMs = 0;
 }
@@ -56,6 +60,8 @@ void acceptClient(int listenFd, ClientSlot *clients) {
     for (int i = 0; i < MAX_CLIENTS; i++) {
         if (clients[i].fd < 0) {
             clients[i].fd = cfd;
+            clients[i].peerUid = peerUid;
+            clients[i].authenticated = 0;
             clients[i].rxLen = 0;
             clients[i].partialSinceMs = 0;
             return;
@@ -83,7 +89,38 @@ int serviceClient(ClientSlot *c, uint64_t nowMs) {
             c->rxLen = 0;
             c->partialSinceMs = 0;
             SDBridgeReply rep;
+            if (req.magic != SD_BRIDGE_MAGIC) {
+                blog("audit: reject uid=%u op=%u bad_magic", (unsigned)c->peerUid, (unsigned)req.op);
+                kBuildBridgeReply(&rep, 0);
+                if (writeAll(c->fd, &rep, sizeof(rep)) != 0) return 1;
+                continue;
+            }
+            if (req.op == SD_BRIDGE_OP_AUTH) {
+                int ok = bridgeVerifyAuthToken(req.payload.raw, SD_BRIDGE_AUTH_TOKEN_BYTES) &&
+                         bridgeAuthPayloadTailEmpty(req.payload.raw);
+                if (!ok) {
+                    blog("audit: auth failed uid=%u", (unsigned)c->peerUid);
+                    kBuildBridgeReply(&rep, 0);
+                    (void)writeAll(c->fd, &rep, sizeof(rep));
+                    return 1;
+                }
+                c->authenticated = 1;
+                blog("audit: auth ok uid=%u", (unsigned)c->peerUid);
+                kBuildBridgeReply(&rep, 1);
+                if (writeAll(c->fd, &rep, sizeof(rep)) != 0) return 1;
+                continue;
+            }
+            if (!c->authenticated) {
+                blog("audit: reject uid=%u op=%u unauthenticated",
+                     (unsigned)c->peerUid, (unsigned)req.op);
+                kBuildBridgeReply(&rep, 0);
+                (void)writeAll(c->fd, &rep, sizeof(rep));
+                return 1;
+            }
             kHandleBridgeRequest(&req, &rep);
+            blog("audit: op=%u uid=%u ok=%u failed=%llu",
+                 (unsigned)req.op, (unsigned)c->peerUid, (unsigned)rep.ok,
+                 (unsigned long long)rep.reports_failed);
             if (writeAll(c->fd, &rep, sizeof(rep)) != 0) return 1;
         }
     }

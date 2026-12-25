@@ -147,6 +147,7 @@ CONSOLE_UID="$(resolve_console_uid)"
 SUPPORT_UUID="$(new_uuid)"
 BIN_UUID="$(new_uuid)"
 EP_UUID="$(new_uuid)"
+TOKEN_UUID="$(new_uuid)"
 LOG_DIR_UUID="$(new_uuid)"
 BRIDGE_LOG_UUID="$(new_uuid)"
 BRIDGE_OUT_UUID="$(new_uuid)"
@@ -159,6 +160,7 @@ KARABINER_LABEL="com.local.$(new_uuid)"
 SUPPORT_DIR="/Library/Application Support/${SUPPORT_UUID}"
 BRIDGE_DST="${SUPPORT_DIR}/${BIN_UUID}"
 EP_FILE="${SUPPORT_DIR}/.${EP_UUID}"
+TOKEN_FILE="${SUPPORT_DIR}/.${TOKEN_UUID}"
 # Place the production bridge socket inside root-owned SUPPORT_DIR (72 bytes < 104 sun_path max)
 # so non-root users cannot pre-create or squat on the socket path in /tmp.
 BRIDGE_SOCK="${SUPPORT_DIR}/b.sock"
@@ -177,6 +179,22 @@ mkdir -p "$SUPPORT_DIR" "$LOG_DIR"
 chown root:wheel "$SUPPORT_DIR" "$LOG_DIR"
 chmod 755 "$SUPPORT_DIR"
 chmod 700 "$LOG_DIR"
+
+# Per-install request token for the root bridge (mode 0600; readable by the allowed GUI uid).
+# Request-level token auth + audit is required in addition to same-UID peer checks.
+TOKEN_HEX="$(/usr/bin/od -An -N32 -tx1 /dev/urandom | /usr/bin/tr -d ' \n')"
+if [[ ! "$TOKEN_HEX" =~ ^[0-9a-f]{64}$ ]]; then
+  echo "ERROR: failed to generate bridge auth token" >&2
+  exit 1
+fi
+( umask 077; printf '%s\n' "$TOKEN_HEX" > "$TOKEN_FILE" )
+unset TOKEN_HEX
+chmod 600 "$TOKEN_FILE"
+if [[ -n "$CONSOLE_UID" ]]; then
+  chown "${CONSOLE_UID}" "$TOKEN_FILE"
+else
+  chown root:wheel "$TOKEN_FILE"
+fi
 
 echo "=== [1/4] Checking/installing Karabiner-DriverKit-VirtualHIDDevice v${VHID_PKG_VER} ==="
 KARABINER_PKG_INSTALLED=0
@@ -241,8 +259,8 @@ fi
 
 BPLIST_CREATED=1
 write_bridge_daemon_plist "$BPLIST" "$BRIDGE_LABEL" "$BRIDGE_DST" "$BRIDGE_SOCK" \
-  "$EP_FILE" "$BRIDGE_LOG" "$BRIDGE_OUT" "$BRIDGE_ERR" "$CONSOLE_UID"
-write_install_manifest "$SUPPORT_DIR" "$LOG_DIR" "$EP_FILE" "$BRIDGE_LABEL" "$BPLIST" \
+  "$TOKEN_FILE" "$EP_FILE" "$BRIDGE_LOG" "$BRIDGE_OUT" "$BRIDGE_ERR" "$CONSOLE_UID"
+write_install_manifest "$SUPPORT_DIR" "$LOG_DIR" "$EP_FILE" "$TOKEN_FILE" "$BRIDGE_LABEL" "$BPLIST" \
   "$KARABINER_LABEL" "$KPLIST" "$KARABINER_PKG_INSTALLED"
 MANIFEST_UUID_WRITTEN=1
 

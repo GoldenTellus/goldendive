@@ -169,6 +169,11 @@ def test_cli_safety():
     uninstall = SCRIPTS / "uninstall_vhid.sh"
     build = SCRIPTS / "build_vhid.sh"
     status = SCRIPTS / "vhid_status.sh"
+    install_text = install.read_text()
+    launchd_text = (SCRIPTS / "lib" / "vhid_launchd.sh").read_text()
+    for needle in ("TOKEN_FILE", "od -An -N32 -tx1 /dev/urandom", "chmod 600"):
+        check(needle in install_text, f"installer missing bridge auth token step: {needle}")
+    check("--auth-token-file" in launchd_text, "bridge plist missing --auth-token-file")
     for path, needle in ((install, "Usage:"), (uninstall, "Usage:"), (status, "Usage:")):
         res = run(["bash", str(path), "--help"])
         check(res.returncode == 0 and needle in res.stdout + res.stderr,

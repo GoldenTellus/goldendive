@@ -79,6 +79,15 @@ GoldendiveHIDBridge [--karabiner-sock PATH] [--bridge-sock PATH]
 - Every accepted connection is verified with `getpeereid()`; any uid other than
   the allowed uid is logged and closed. A stalled partial frame is evicted
   after 1.5s.
+- Request-level auth: each connection must send a 76-byte `SD_BRIDGE_OP_AUTH`
+  frame carrying the 32-byte per-install token (loaded from a root/allowed-uid
+  owned 0600 non-symlink file via `--auth-token-file`; installer writes 64 hex
+  chars and passes it to the LaunchDaemon) before any status/keyboard/pointing/
+  reset op. Wrong token, non-zero tail bytes, or unauthenticated ops are
+  rejected, logged, and the connection is closed. Token verification is
+  constant-time; token contents are never logged.
+- Audit log (`audit: auth ok/failed`, `audit: op=... ok=...`, rejected
+  unauthenticated/bad-magic requests) is appended to the bridge log.
 - Endpoint file content is untrusted: stale-socket cleanup accepts only the
   exact `/tmp/.<uuidv4>.sock` format and refuses symlinks/foreign-owned sockets.
 - Log files are opened with `O_NOFOLLOW` and `0600`.
@@ -87,18 +96,20 @@ GoldendiveHIDBridge [--karabiner-sock PATH] [--bridge-sock PATH]
 
 ### Known gaps (tracked by scope C-08)
 
-- This port preserves Skypro's same-UID `getpeereid()` gate. Request-level
-  token/HMAC authentication and audit logging for the root bridge are a
-  follow-up requirement in scope C-08 and are **not implemented yet**.
-- The goldendive app-side client (event taps, 256-slot queue, f42 tunnel,
-  request auth) is not part of this bridge port.
+- Request-level token auth + audit are implemented on the bridge; the
+  goldendive app-side client (event taps, 256-slot queue, f42 tunnel, reading
+  the token from `SDInstallTokenFile` and sending `SD_BRIDGE_OP_AUTH` first) is
+  not part of this bridge port yet.
+- The token is readable by the console GUI uid (0600) so the app can use it;
+  same-uid processes could read it. This is layered with `getpeereid()` and is
+  intended as defense-in-depth until app-side client identity checks land.
 - Real-driver verification (P1–P6, T1–T8) requires the owner on a real desktop;
   see `scripts/README-vhid.md`.
 
 ## Non-root tests
 
 ```sh
-python3 scripts/tests/test_vhid_bridge.py   # compiles arm64 bridge, checks args/--once and 76/32 IPC in a temp dir
+python3 scripts/tests/test_vhid_bridge.py   # compiles arm64 bridge, checks args/token fail-closed/--once and authenticated 76/32 IPC in a temp dir
 ```
 
 No driver installation, LaunchDaemon bootstrapping, or sudo is used by the test.

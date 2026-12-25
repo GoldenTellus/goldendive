@@ -36,8 +36,8 @@ EOF
 
 write_bridge_daemon_plist() {
   local plist="$1" label="$2" bridge_dst="$3" bridge_sock="$4"
-  local ep_file="$5" bridge_log="$6" out_log="$7" err_log="$8"
-  local allow_uid="${9:-}"
+  local token_file="$5" ep_file="$6" bridge_log="$7" out_log="$8"
+  local err_log="$9" allow_uid="${10:-}"
   local allow_uid_xml=""
   if [[ -n "$allow_uid" ]]; then
     allow_uid_xml="        <string>--allow-uid</string>
@@ -58,6 +58,8 @@ write_bridge_daemon_plist() {
         <string>${bridge_sock}</string>
         <string>--endpoint-file</string>
         <string>${ep_file}</string>
+        <string>--auth-token-file</string>
+        <string>${token_file}</string>
         <string>--log</string>
         <string>${bridge_log}</string>
 ${allow_uid_xml}    </array>
@@ -90,9 +92,9 @@ EOF
 
 # Writes the 8-key UUID manifest atomically (immune to partial reads and cfprefsd caching).
 write_install_manifest() {
-  local support_dir="$1" log_dir="$2" ep_file="$3"
-  local bridge_label="$4" bplist="$5" karabiner_label="$6" kplist="$7"
-  local pkg_installed="$8"
+  local support_dir="$1" log_dir="$2" ep_file="$3" token_file="$4"
+  local bridge_label="$5" bplist="$6" karabiner_label="$7" kplist="$8"
+  local pkg_installed="$9"
   local pkg_xml="<false/>"
   if is_truthy "$pkg_installed"; then
     pkg_xml="<true/>"
@@ -108,6 +110,8 @@ write_install_manifest() {
     <string>${log_dir}</string>
     <key>SDInstallEndpointFile</key>
     <string>${ep_file}</string>
+    <key>SDInstallTokenFile</key>
+    <string>${token_file}</string>
     <key>SDInstallBridgeLabel</key>
     <string>${bridge_label}</string>
     <key>SDInstallBridgePlist</key>

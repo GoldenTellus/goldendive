@@ -16,6 +16,8 @@ enum { MAX_CLIENTS = 16 };
 
 typedef struct {
     int      fd;
+    uid_t    peerUid;
+    int      authenticated;
     uint8_t  rxBuf[sizeof(SDBridgeRequest)];
     size_t   rxLen;
     uint64_t partialSinceMs;

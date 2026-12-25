@@ -24,7 +24,7 @@ static void handleSignal(int sig) {
 static void printUsage(const char *argv0) {
     fprintf(stderr,
             "Usage: %s [--karabiner-sock PATH] [--bridge-sock PATH] [--endpoint-file PATH] "
-            "[--log PATH] [--allow-uid UID] [--once]\n",
+            "[--auth-token-file PATH] [--log PATH] [--allow-uid UID] [--once]\n",
             argv0);
 }
 
@@ -33,6 +33,7 @@ int main(int argc, char **argv) {
     const char *endpointFilePath = NULL;
     const char *logPathArg = NULL;
     const char *karabinerSockPath = NULL;
+    const char *authTokenFilePath = NULL;
     int allowUidSet = 0;
     uid_t allowUid = 0;
     int once = 0;
@@ -44,6 +45,8 @@ int main(int argc, char **argv) {
             bridgeSockArg = argv[++i];
         } else if (strcmp(argv[i], "--endpoint-file") == 0 && i + 1 < argc) {
             endpointFilePath = argv[++i];
+        } else if (strcmp(argv[i], "--auth-token-file") == 0 && i + 1 < argc) {
+            authTokenFilePath = argv[++i];
         } else if (strcmp(argv[i], "--log") == 0 && i + 1 < argc) {
             logPathArg = argv[++i];
         } else if (strcmp(argv[i], "--allow-uid") == 0) {
@@ -80,6 +83,7 @@ int main(int argc, char **argv) {
     kSetSockPath(karabinerSockPath);
     initAllowedIdentity(allowUidSet, allowUid);
     initLogPath(logPathArg);
+    if (initAuthToken(authTokenFilePath) != 0) return 1;
 
     signal(SIGPIPE, SIG_IGN);
     signal(SIGINT, handleSignal);
