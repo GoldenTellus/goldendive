@@ -54,7 +54,7 @@ fn serve_once(
 async fn post_sse_streams_events_and_sends_headers_body() {
     let body = "data: hel\n\ndata: lo\n\ndata: [DONE]\n\n";
     let (url, server) = serve_once("200 OK", "text/event-stream", body);
-    let client = HttpProviderClient::new(Duration::from_secs(5)).unwrap();
+    let client = HttpProviderClient::for_local_tests(Duration::from_secs(5)).unwrap();
     let events = client
         .post_sse(
             &url,
@@ -81,7 +81,7 @@ async fn post_sse_streams_events_and_sends_headers_body() {
 #[tokio::test]
 async fn classifies_status_and_rejects_bad_url_or_oversized_body() {
     let (url, server) = serve_once("429 Too Many Requests", "application/json", "{}");
-    let client = HttpProviderClient::new(Duration::from_secs(5)).unwrap();
+    let client = HttpProviderClient::for_local_tests(Duration::from_secs(5)).unwrap();
     let err = client.post_sse(&url, &[], &json!({})).await.unwrap_err();
     assert!(matches!(err, TransportError::HttpStatus { status: 429 }));
     assert_eq!(err.failure_kind(), FailureKind::Busy);
@@ -95,7 +95,7 @@ async fn classifies_status_and_rejects_bad_url_or_oversized_body() {
 
     let body = "data: too-long-payload-here\n\n";
     let (url, server) = serve_once("200 OK", "text/event-stream", body);
-    let tiny = HttpProviderClient::new(Duration::from_secs(5))
+    let tiny = HttpProviderClient::for_local_tests(Duration::from_secs(5))
         .unwrap()
         .with_max_bytes(8);
     let err = tiny.post_sse(&url, &[], &json!({})).await.unwrap_err();
