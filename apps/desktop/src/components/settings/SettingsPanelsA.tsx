@@ -16,6 +16,7 @@ import {
   type VoiceKey,
 } from "../../lib/voice";
 import { UI_CONFIRM_DEFAULT_SECONDS, UI_CONFIRM_MAX_SECONDS, UI_CONFIRM_MIN_SECONDS } from "../../lib/confirm";
+import { VoiceRuntimePanel } from "../voice/VoiceRuntimePanel";
 
 const SHORTCUT_ROWS: Array<[string, string]> = [
   ["Esc (single)", "Stop speech + clear ink (does not stop listening/task)"],
@@ -166,9 +167,11 @@ export function VoicePanel({ settings, onChange }: SettingsPanelProps) {
           <div className="gd-field-content">{pttAvailableForMode("nonRealtime") ? "optional" : "retired"}; realtime: {pttAvailableForMode("realtime") ? "optional" : "retired"}</div>
         </div>
       </div>
+      <VoiceRuntimePanel />
       <Notice tone="info">
-        Voice capture, STT, TTS, hotkey recording and waveform are not wired in this shell; settings persist locally for
-        later backend wiring. Stopping listening never stops a running task.
+        Voice key/pause settings persist locally. Live capture, cloud STT and helper TTS runtime status/controls are in
+        the Voice runtime card above; hotkey capture, waveform rendering and local STT models are not wired in this
+        shell. Stopping listening never stops a running task.
       </Notice>
     </div>
   );

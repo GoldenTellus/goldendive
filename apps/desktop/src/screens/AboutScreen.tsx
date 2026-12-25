@@ -42,6 +42,13 @@ const COMMAND_NOTES: Record<(typeof TAURI_COMMANDS)[number], string> = {
   helper_status: "helper lifecycle status: owned/external/auth_required/degraded/error, socket path, pid, preflight/TCC note, tokenInMemory boolean only (raw token never returned)",
   provider_config_get: "read config.json from the StatePaths config dir, validate via gd-config, report provider env key presence as booleans only",
   provider_config_save: "validate provider input via gd-config (name/base_url/model/api_key_env only; unknown fields rejected, raw secrets rejected), atomic 0600 write + reload",
+  voice_status: "current desktop voice status (state/active/muted/helperAvailable/helperCode/engineReady/mode/pendingTurns); read-only helper probe when idle, never auto-starts",
+  voice_start: "start helper capture + cloud STT + VoiceRunner/bridge + helper AVSpeech TTS; 400 invalid_args (incl. wake), 503 provider_not_configured/stt_key_missing/helper_unavailable; idempotent while running",
+  voice_poll: "poll bounded capture/transcript/TTS events while running; empty when idle; PCM and tool arguments are never serialized",
+  voice_stop: "gracefully stop capture/TTS/playback (idempotent); does not stop a session task",
+  voice_cancel: "cancel capture/utterance/TTS/playback immediately (idempotent); does not stop a session task",
+  voice_ptt: "push-to-talk press/release; idle/stopped is a no-op with empty events",
+  voice_speak: "speak bounded text via helper AVSpeech TTS; 409 voice_not_started when no session exists, 400 empty/too-long text",
 };
 
 export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProps) {
