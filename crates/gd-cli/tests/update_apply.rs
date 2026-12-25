@@ -14,9 +14,11 @@ use gd_cli::update::tar::extract_tar;
 use gd_cli::update::{RingVerifier, SignatureVerifier};
 use serde_json::{json, Value};
 use support::update as u;
+#[cfg(unix)]
+use support::update::mode;
 use support::update::{
-    apply_cli, dl, fast_http, mode, range_server, rollback_cli, seed_install, seed_state,
-    update_cli, write_manifest,
+    apply_cli, dl, fast_http, range_server, rollback_cli, seed_install, seed_state, update_cli,
+    write_manifest,
 };
 use support::TempDir;
 
