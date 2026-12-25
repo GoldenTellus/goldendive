@@ -42,6 +42,7 @@ fn files_list_relative_desktop_documents_and_absolute() {
     assert!(listed["resolved_path"]
         .as_str()
         .unwrap()
+        .replace('\\', "/")
         .ends_with("Desktop/notes"));
 
     // Relative path falls back to ~/Documents when not under ~/Desktop.
@@ -56,6 +57,7 @@ fn files_list_relative_desktop_documents_and_absolute() {
     assert!(docs["resolved_path"]
         .as_str()
         .unwrap()
+        .replace('\\', "/")
         .ends_with("Documents/docs"));
 
     // Explicit Desktop/Documents prefixes are resolved relative to home.
