@@ -10,6 +10,7 @@ import {
   RelayState,
   createBridge,
   createMockBackendData,
+  isTauriRuntime,
 } from "../lib/bridge";
 
 export interface BackendSnapshot {
@@ -31,7 +32,7 @@ function initialSnapshot() {
   const mock = createMockBackendData();
   return {
     loading: true,
-    source: mock.status.simulated ? ("mock" as BridgeSource) : ("tauri" as BridgeSource),
+    source: (isTauriRuntime() ? "tauri" : "mock") as BridgeSource,
     error: null as string | null,
     status: mock.status,
     version: mock.version,

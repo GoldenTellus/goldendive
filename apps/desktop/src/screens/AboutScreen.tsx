@@ -3,7 +3,12 @@ import type { BackendSnapshot } from "../hooks/useBackend";
 import type { OnboardingState } from "../lib/onboarding";
 import { evaluateConsent, onboardingProgress, sessionGate } from "../lib/onboarding";
 import type { ScreenId } from "../lib/screens";
-import { REQUIRED_PERMISSION_ORDER, TAURI_COMMANDS } from "../lib/bridge";
+import {
+  REQUIRED_PERMISSION_ORDER,
+  TAURI_COMMANDS,
+  helperPillTone,
+  relayPillTone,
+} from "../lib/bridge";
 import { Card, Notice, Row, StatusPill } from "../components/ui";
 import { RefreshIcon } from "../components/icons";
 
@@ -14,10 +19,10 @@ export interface AboutScreenProps {
 }
 
 const COMMAND_NOTES: Record<(typeof TAURI_COMMANDS)[number], string> = {
-  backend_status: "stub / in-memory (version, platform, session/helper/relay summary; simulated=true)",
+  backend_status: "real compile metadata + concurrent read-only helper/relay socket probes (structured unavailable on missing/refused/timeout/malformed); session remains stub; simulated=false",
   app_version: "real package version + compile profile; Tauri version string",
-  helper_health: "stub / in-memory (state=notConnected; helper supervisor not wired)",
-  relay_state: "stub / in-memory (state=unconfigured; relay not wired)",
+  helper_health: "read-only Unix-socket JSONL health probe (~/.local/state/goldendive/native.sock, GOLDENDIVE_HELPER_SOCKET, or socketPath arg; GOLDENDIVE_HELPER_TOKEN auth); never starts the helper",
+  relay_state: "read-only control-socket status probe ($TMPDIR/goldendive-input-relay-<uid>.sock, GOLDENDIVE_INPUT_RELAY_SOCK, or socketPath arg); parses safety/counters/bridge/taps; unavailable if worker not running; never arms relay",
   permission_status: "real read-only macOS preflight (AXIsProcessTrusted, CGPreflight*, AVCaptureDevice status) + Karabiner path detection; unsupported/mock elsewhere",
   panel_specs: "real gd-desktop::spec_for mirror (specification only, liveProbe=false)",
 };
@@ -32,8 +37,8 @@ export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProp
   const sourceLabel =
     backend.source === "mock"
       ? "Web preview mock (Tauri backend unavailable)"
-      : backend.status.simulated
-        ? "Tauri backend · in-memory stub for status/helper/relay"
+      : backend.status.liveProbe
+        ? "Tauri backend · live helper/relay probes"
         : "Tauri backend";
 
   return (
@@ -69,13 +74,62 @@ export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProp
             {backend.loading ? <StatusPill tone="neutral">refreshing…</StatusPill> : null}
           </Row>
           <Row label="Helper health" hint={backend.helper.detail}>
-            <StatusPill tone={backend.helper.state === "ok" ? "ok" : "warn"}>{backend.helper.state}</StatusPill>
-            {backend.helper.simulated ? <StatusPill tone="neutral">stub / mock</StatusPill> : null}
+            <StatusPill tone={helperPillTone(backend.helper.state)}>{backend.helper.state}</StatusPill>
+            {backend.helper.code !== "ok" && backend.helper.code !== "mock" ? (
+              <StatusPill tone="neutral">{backend.helper.code}</StatusPill>
+            ) : null}
+            {backend.helper.simulated ? (
+              <StatusPill tone="neutral">stub / mock</StatusPill>
+            ) : backend.helper.liveProbe ? (
+              <StatusPill tone="info">live probe</StatusPill>
+            ) : null}
           </Row>
           <Row label="Relay state" hint={backend.relay.detail}>
-            <StatusPill tone={backend.relay.state === "configured" ? "ok" : "warn"}>{backend.relay.state}</StatusPill>
-            {backend.relay.simulated ? <StatusPill tone="neutral">stub / mock</StatusPill> : null}
+            <StatusPill tone={relayPillTone(backend.relay.state)}>{backend.relay.state}</StatusPill>
+            {backend.relay.code !== "ok" && backend.relay.code !== "mock" ? (
+              <StatusPill tone="neutral">{backend.relay.code}</StatusPill>
+            ) : null}
+            {backend.relay.simulated ? (
+              <StatusPill tone="neutral">stub / mock</StatusPill>
+            ) : backend.relay.liveProbe ? (
+              <StatusPill tone="info">live probe</StatusPill>
+            ) : null}
           </Row>
+          {backend.relay.available && backend.relay.safety ? (
+            <Row
+              label="Relay safety / bridge / taps"
+              hint={backend.relay.bridge?.detail || "Parsed from the relay control-socket status reply."}
+            >
+              <StatusPill tone={backend.relay.safety.enabled ? "ok" : "warn"}>
+                safety {backend.relay.safety.enabled ? "enabled" : "disabled"}
+              </StatusPill>
+              <StatusPill tone={backend.relay.safety.failClosed ? "ok" : "warn"}>
+                failClosed={String(backend.relay.safety.failClosed)}
+              </StatusPill>
+              <StatusPill tone={backend.relay.safety.highRisk ? "warn" : "neutral"}>
+                highRisk={String(backend.relay.safety.highRisk)}
+              </StatusPill>
+              <StatusPill tone={backend.relay.safety.requireConfirmation ? "info" : "neutral"}>
+                requireConfirmation={String(backend.relay.safety.requireConfirmation)}
+              </StatusPill>
+              {backend.relay.bridge ? (
+                <StatusPill tone={backend.relay.bridge.ready ? "ok" : "warn"}>
+                  bridge {backend.relay.bridge.kind} ready={String(backend.relay.bridge.ready)}
+                </StatusPill>
+              ) : null}
+              {backend.relay.taps ? (
+                <StatusPill tone={backend.relay.taps.complete ? "ok" : "warn"}>
+                  taps complete={String(backend.relay.taps.complete)} prereqs={String(backend.relay.taps.prereqsReady)}
+                </StatusPill>
+              ) : null}
+              {backend.relay.counters ? (
+                <StatusPill tone="neutral">
+                  counters events={backend.relay.counters.events} relayed={backend.relay.counters.relayed} safetyDenials=
+                  {backend.relay.counters.safetyDenials}
+                </StatusPill>
+              ) : null}
+            </Row>
+          ) : null}
           <Row label="Session state" hint={backend.status.session.detail}>
             <StatusPill tone="warn">{backend.status.session.state}</StatusPill>
             {backend.status.session.simulated ? <StatusPill tone="neutral">stub / mock</StatusPill> : null}
@@ -195,7 +249,7 @@ export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProp
         <div className="gd-stack">
           <ul className="gd-list">
             <li className="gd-list-item">Native macOS panels/windows: NSPanel nonactivating, screenSaver level, click-through hit rects, multi-Space/multi-display, sharingType runtime probe, NSVisualEffectView — not created by this shell.</li>
-            <li className="gd-list-item">Backend wiring: gd-mcp/helper socket, relay/provider calls, Keychain key storage, local model install/download, TaskStore/history persistence and ClockReport stream — stubbed or demo data.</li>
+            <li className="gd-list-item">Backend wiring: helper health and relay status are read-only socket probes; session lifecycle, helper start/stop (TCC-identity-safe spawn), relay arm/disarm from the UI, gd-mcp/provider calls, Keychain key storage, local model install/download, TaskStore/history persistence and ClockReport stream are not wired yet.</li>
             <li className="gd-list-item">Voice: hotkeys/voice key, microphone capture, STT/TTS, waveforms, barge-in and pause semantics — settings only.</li>
             <li className="gd-list-item">UI completeness: 14 Settings panels (subset present), en/zh-Hans/zh-Hant i18n, light theme, shortcut recording, screenshot/behavior regression, VoiceOver/reduced-motion/increased-contrast audit.</li>
             <li className="gd-list-item">Native tester self-check panel and offline diagnostics export/bundle — not wired.</li>

@@ -1,10 +1,13 @@
 //! goldendive desktop shell host (Tauri 2).
-//! Commands are intentionally typed and honest: status/helper/relay are in-memory stubs,
-//! while permission preflight is a real read-only macOS probe and panel specs come from gd-desktop.
+//! Commands are intentionally typed and honest: helper/relay status are read-only
+//! Unix-socket probes (live-or-unavailable, no helper start/relay arm), permission
+//! preflight is a real read-only macOS probe, and panel specs come from gd-desktop.
+//! The session lifecycle remains a documented stub.
 
 pub mod panel_specs;
 pub mod permissions;
-pub mod stub;
+pub mod probe;
+pub mod status;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -20,10 +23,10 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            stub::backend_status,
-            stub::app_version,
-            stub::helper_health,
-            stub::relay_state,
+            status::backend_status,
+            status::app_version,
+            status::helper_health,
+            status::relay_state,
             permissions::permission_status,
             panel_specs::panel_specs,
         ])

@@ -3,6 +3,7 @@ import type { BackendSnapshot } from "../../hooks/useBackend";
 import type { OnboardingState } from "../../lib/onboarding";
 import { evaluateConsent, onboardingProgress, sessionGate } from "../../lib/onboarding";
 import type { ScreenId } from "../../lib/screens";
+import { helperPillTone, relayPillTone } from "../../lib/bridge";
 import { Card, FieldValue, Notice, Row, StatusPill } from "../ui";
 
 export interface StatusSummaryProps {
@@ -20,8 +21,8 @@ export function StatusSummary({ backend, onboarding, resumeNotice, onNavigate }:
   const isMock = backend.source === "mock";
   const backendLabel = isMock
     ? "Web preview mock (Tauri backend unavailable)"
-    : backend.status.simulated
-      ? "Tauri backend · in-memory stub (not wired)"
+    : backend.status.liveProbe
+      ? "Tauri backend · live helper/relay probes"
       : "Tauri backend";
   const consentTone = consent.valid ? "ok" : "bad";
 
@@ -107,17 +108,52 @@ export function StatusSummary({ backend, onboarding, resumeNotice, onNavigate }:
           label="Helper health"
           hint={backend.helper.detail}
         >
-          <StatusPill tone={backend.helper.state === "ok" ? "ok" : backend.helper.state === "degraded" ? "warn" : "warn"}>
-            {backend.helper.state}
-          </StatusPill>
-          {backend.helper.simulated ? <StatusPill tone="neutral">stub / mock</StatusPill> : null}
+          <StatusPill tone={helperPillTone(backend.helper.state)}>{backend.helper.state}</StatusPill>
+          {backend.helper.code !== "ok" && backend.helper.code !== "mock" ? (
+            <StatusPill tone="neutral">{backend.helper.code}</StatusPill>
+          ) : null}
+          {backend.helper.simulated ? (
+            <StatusPill tone="neutral">stub / mock</StatusPill>
+          ) : backend.helper.liveProbe ? (
+            <StatusPill tone="info">live probe</StatusPill>
+          ) : null}
         </Row>
         <Row label="Relay state" hint={backend.relay.detail}>
-          <StatusPill tone={backend.relay.state === "configured" ? "ok" : backend.relay.state === "error" ? "bad" : "warn"}>
-            {backend.relay.state}
-          </StatusPill>
-          {backend.relay.simulated ? <StatusPill tone="neutral">stub / mock</StatusPill> : null}
+          <StatusPill tone={relayPillTone(backend.relay.state)}>{backend.relay.state}</StatusPill>
+          {backend.relay.code !== "ok" && backend.relay.code !== "mock" ? (
+            <StatusPill tone="neutral">{backend.relay.code}</StatusPill>
+          ) : null}
+          {backend.relay.simulated ? (
+            <StatusPill tone="neutral">stub / mock</StatusPill>
+          ) : backend.relay.liveProbe ? (
+            <StatusPill tone="info">live probe</StatusPill>
+          ) : null}
         </Row>
+        {backend.relay.available && backend.relay.safety ? (
+          <div className="gd-button-row" aria-label="Relay live probe details">
+            <StatusPill tone={backend.relay.safety.highRisk ? "warn" : "neutral"}>
+              relay highRisk={String(backend.relay.safety.highRisk)}
+            </StatusPill>
+            <StatusPill tone={backend.relay.safety.requireConfirmation ? "info" : "neutral"}>
+              requireConfirmation={String(backend.relay.safety.requireConfirmation)}
+            </StatusPill>
+            {backend.relay.bridge ? (
+              <StatusPill tone={backend.relay.bridge.ready ? "ok" : "warn"}>
+                bridge {backend.relay.bridge.kind} ready={String(backend.relay.bridge.ready)}
+              </StatusPill>
+            ) : null}
+            {backend.relay.taps ? (
+              <StatusPill tone={backend.relay.taps.complete ? "ok" : "warn"}>
+                taps complete={String(backend.relay.taps.complete)}
+              </StatusPill>
+            ) : null}
+            {backend.relay.counters ? (
+              <StatusPill tone="neutral">
+                counters relayed={backend.relay.counters.relayed}/{backend.relay.counters.events}
+              </StatusPill>
+            ) : null}
+          </div>
+        ) : null}
         <Row label="Backend session" hint={backend.status.session.detail}>
           <StatusPill tone="warn">{backend.status.session.state}</StatusPill>
           {backend.status.session.simulated ? <StatusPill tone="neutral">stub / mock</StatusPill> : null}

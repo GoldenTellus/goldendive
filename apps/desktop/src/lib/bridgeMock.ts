@@ -1,4 +1,5 @@
-// Explicit mock bridge data used when the Tauri backend is unavailable (web preview/tests).
+// Explicit mock bridge data for the web preview and tests only. Tauri IPC
+// failures are reported as structured unavailable data by bridge.ts.
 
 import {
   PANEL_SPECS,
@@ -31,13 +32,21 @@ export function createMockBackendData(): {
 } {
   const helper: HelperHealth = {
     state: "notConnected",
+    available: false,
+    code: "mock",
     simulated: true,
+    liveProbe: false,
     detail: `${MOCK_DETAIL} Helper health is not connected.`,
+    socketPath: "",
   };
   const relay: RelayState = {
     state: "unconfigured",
+    available: false,
+    code: "mock",
     simulated: true,
+    liveProbe: false,
     detail: `${MOCK_DETAIL} Relay state is unconfigured.`,
+    socketPath: "",
   };
   const status: BackendStatus = {
     appName: "goldendive",
@@ -46,6 +55,7 @@ export function createMockBackendData(): {
     platform: "web",
     arch: "n/a",
     simulated: true,
+    liveProbe: false,
     backendWiring: MOCK_DETAIL,
     session: {
       state: "inactive",
