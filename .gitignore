@@ -6,3 +6,6 @@
 # Swift Package Manager build artifacts (native macOS helper)
 /native/macos-helper/.build/
 /native/macos-helper/.swiftpm/
+
+# Local ad-hoc packaging output
+/dist/
