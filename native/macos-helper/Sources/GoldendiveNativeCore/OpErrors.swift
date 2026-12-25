@@ -41,7 +41,7 @@ public enum HelperOpError: Error, Equatable {
              .timeout(let message), .busy(let message):
             return message
         case .ambiguous(let query, let count):
-            return "multiple running applications match '\(HelperText.sanitize(query, limit: 80))' (\(count))"
+            return "multiple applications match '\(HelperText.sanitize(query, limit: 80))' (\(count))"
         }
     }
 

@@ -1,7 +1,7 @@
 //! `gd-core` [`Executor`] backed by the native helper JSONL protocol (C-01/C-05).
 //!
 //! Maps Action IR steps onto helper ops (`frame`/`hash`/`ax`/`click`/`drag`/
-//! `scroll`/`type`/`key`/`act`/`quit`/`reset`) where semantically available and
+//! `scroll`/`type`/`key`/`act`/`quit`/`open`/`reset`) where semantically available and
 //! returns a structured `unsupported_op` error otherwise. MCP-forbidden helper
 //! ops ([`MCP_DENIED_HELPER_OPS`]) are refused before any transport call.
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -167,6 +167,9 @@ impl HelperExecutor {
     }
 
     async fn dispatch_step(&self, plan: &ActionPlan, step: &Step) -> CoreResult<Receipt> {
+        if step.op == "app.open" {
+            return self.dispatch_open(plan, step);
+        }
         let app = self.app_for(plan, step)?;
         self.note_app(&app);
         match step.op.as_str() {
@@ -238,6 +241,16 @@ impl HelperExecutor {
                 format!("op '{other}' is not available through the helper transport"),
             )),
         }
+    }
+
+    fn dispatch_open(&self, plan: &ActionPlan, step: &Step) -> CoreResult<Receipt> {
+        let target = open_target_arg(&step.args).ok_or_else(|| {
+            CoreError::new("invalid_args", "app.open requires a non-empty string text")
+        })?;
+        let mut args = Map::new();
+        args.insert("target".into(), Value::String(target.to_string()));
+        let payload = self.request("open", args)?;
+        Ok(receipt_from_payload(plan, step, "open", &payload))
     }
 
     fn click_args(
@@ -549,6 +562,14 @@ fn point_from_args(args: &Value) -> Option<(f32, f32)> {
     None
 }
 
+fn open_target_arg(args: &Value) -> Option<&str> {
+    args.get("text")
+        .and_then(Value::as_str)
+        .or_else(|| args.get("target").and_then(Value::as_str))
+        .map(str::trim)
+        .filter(|target| !target.is_empty())
+}
+
 fn text_arg(args: &Value) -> Option<&str> {
     args.get("text")
         .and_then(Value::as_str)
@@ -857,5 +878,96 @@ mod tests {
                 .unwrap()
         });
         assert_eq!(outcome, WaitOutcome::TimedOut);
+    }
+
+    #[test]
+    fn maps_open_step_to_helper_op_and_maps_receipt() {
+        let seen: Arc<Mutex<Vec<HelperRequest>>> = Arc::new(Mutex::new(Vec::new()));
+        let recorder = seen.clone();
+        let executor = HelperExecutor::new(move |request: HelperRequest| {
+            recorder.lock().unwrap().push(request.clone());
+            let payload = match request.op.as_str() {
+                "open" => {
+                    let target = request.args.get("target").and_then(Value::as_str);
+                    if target.is_some_and(|target| target.starts_with("http")) {
+                        json!({
+                            "opened": true,
+                            "kind": "url",
+                            "target": target.unwrap_or_default(),
+                            "verified": true
+                        })
+                    } else {
+                        json!({"opened": true, "kind": "app", "pid": 123})
+                    }
+                }
+                _ => json!({}),
+            };
+            Ok(reply(request.id, payload))
+        });
+        // app.open must not require an app context when the plan has none.
+        let plan = ActionPlan::new(
+            "p1",
+            Mode::Background,
+            vec![
+                Step::new("s1", "app.open").with_args(json!({"text": "https://example.org"})),
+                Step::new("s2", "app.open").with_args(json!({"text": "Safari"})),
+            ],
+        );
+        block_on(async {
+            let web = executor.dispatch(&plan, &plan.steps[0]).await.unwrap();
+            assert_eq!(web.effect, gd_core::ActionEffect::Confirmed);
+            let app = executor.dispatch(&plan, &plan.steps[1]).await.unwrap();
+            assert_eq!(app.effect, gd_core::ActionEffect::Unverifiable);
+        });
+        let requests = seen.lock().unwrap().clone();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].op, "open");
+        assert_eq!(requests[0].args["target"], "https://example.org");
+        assert_eq!(requests[1].op, "open");
+        assert_eq!(requests[1].args["target"], "Safari");
+    }
+
+    #[test]
+    fn open_step_validates_target_and_propagates_scheme_refusal() {
+        let unused = HelperExecutor::new(|_request: HelperRequest| {
+            Err(PlatformError::Io("unexpected helper call".into()))
+        });
+        let plan = ActionPlan::new(
+            "p1",
+            Mode::Background,
+            vec![
+                Step::new("s1", "app.open").with_args(json!({"text": "   "})),
+                Step::new("s2", "app.open").with_args(json!({})),
+            ],
+        );
+        for step in &plan.steps {
+            let error = block_on(unused.dispatch(&plan, step)).unwrap_err();
+            assert_eq!(error.code, "invalid_args");
+        }
+
+        let refused = HelperExecutor::new(|request: HelperRequest| {
+            Ok(HelperReply {
+                id: request.id,
+                ok: false,
+                code: Some("denied".into()),
+                error: Some(
+                    "denied: open_scheme_refused: use an HTTP or HTTPS link or a mailto draft"
+                        .into(),
+                ),
+                payload: Map::new(),
+            })
+        });
+        let plan = ActionPlan::new(
+            "p2",
+            Mode::Background,
+            vec![Step::new("s1", "app.open").with_args(json!({"text": "file:///tmp/x"}))],
+        );
+        let error = block_on(refused.dispatch(&plan, &plan.steps[0])).unwrap_err();
+        assert_eq!(error.code, "helper_denied");
+        assert!(
+            error.message.contains("open_scheme_refused"),
+            "{}",
+            error.message
+        );
     }
 }
