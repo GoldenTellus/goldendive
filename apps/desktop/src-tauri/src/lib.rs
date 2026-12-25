@@ -14,6 +14,7 @@ pub mod probe;
 pub mod provider_config;
 pub mod session;
 pub mod status;
+pub mod voice;
 
 use std::sync::Arc;
 
@@ -28,10 +29,14 @@ pub fn run() {
         session_service = session_service.with_task_store(store);
     }
     let session_service = Arc::new(session_service);
+    let voice_service = Arc::new(voice::VoiceService::from_environment_with_auth(
+        helper_manager.shared_auth(),
+    ));
     let provider_config = Arc::new(provider_config::ProviderConfigService::from_environment());
     tauri::Builder::default()
         .manage(panel_windows::PanelManager::default())
         .manage(session_service)
+        .manage(voice_service)
         .manage(helper_manager)
         .manage(provider_config)
         .setup(|app| {
@@ -75,6 +80,13 @@ pub fn run() {
             helper::commands::helper_status,
             provider_config::commands::provider_config_get,
             provider_config::commands::provider_config_save,
+            voice::commands::voice_status,
+            voice::commands::voice_start,
+            voice::commands::voice_poll,
+            voice::commands::voice_stop,
+            voice::commands::voice_cancel,
+            voice::commands::voice_ptt,
+            voice::commands::voice_speak,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

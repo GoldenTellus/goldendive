@@ -26,10 +26,13 @@ gd-agent = { path = "../../../crates/gd-agent" }
 gd-config = { path = "../../../crates/gd-config" }
 gd-core = { path = "../../../crates/gd-core" }
 gd-desktop = { path = "../../../crates/gd-desktop" }
+gd-live = { path = "../../../crates/gd-live" }
+gd-macos-client = { path = "../../../crates/gd-macos-client" }
 gd-mcp = { path = "../../../crates/gd-mcp" }
 gd-model = { path = "../../../crates/gd-model" }
 gd-platform = { path = "../../../crates/gd-platform" }
 gd-protocol = { path = "../../../crates/gd-protocol" }
 gd-safety = { path = "../../../crates/gd-safety" }
+gd-stt = { path = "../../../crates/gd-stt" }
 
 [workspace]
