@@ -12,7 +12,9 @@ gd-core = { path = "../gd-core" }
 gd-model = { path = "../gd-model" }
 gd-protocol = { path = "../gd-protocol" }
 gd-safety = { path = "../gd-safety" }
+rusqlite.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]

@@ -1,6 +1,7 @@
-# 依赖许可与安全审计（2026-12-25）
+# 依赖许可与安全审计（2026-12-25，2026-12-26 更新）
 
 > owner 于 2026-12-25 批准最小网络栈依赖及 `cargo audit` + `cargo deny` CI 门禁；新增依赖需重新审批。
+> owner 于 2026-12-26 明确批准新增 `rusqlite`（`bundled` feature；MIT / 内置 SQLite 为 public domain）用于 TaskStore SQLite 三表（`tasks`/`notes`/`history`）及后续 fastbrain 四表（F-05）。
 
 ## 直接依赖
 
@@ -16,13 +17,17 @@
 | `futures-util` | 0.3 | MIT OR Apache-2.0 | Stream/异步组合 |
 | `calamine` | 0.41.0 | MIT | Excel `.xlsx` 读取（owner 于 2026-12-26 批准；需 MSRV 1.89） |
 | `rust_xlsxwriter` | 0.107.0（default-features=false） | MIT OR Apache-2.0 | Excel `.xlsx` 写入（owner 批准） |
+| `rusqlite` | 0.44.0（default-features=false, features: bundled） | MIT（内置 SQLite 为 public domain） | TaskStore SQLite 三表；后续 fastbrain 四表（owner 于 2026-12-26 批准；MSRV 1.89） |
+| `libsqlite3-sys`（传递） | 0.41.0（bundled） | MIT | 内置 SQLite C 源码与 FFI（SQLite 为 public domain） |
 
-所有 Rust 依赖均来自 crates.io；无 git 依赖。`Cargo.lock` 当前解析 **208** 个 crate（含 calamine/rust_xlsxwriter 传递依赖）；workspace `rust-version` 为 **1.89**（calamine 0.41/zip 9 要求）。
+所有 Rust 依赖均来自 crates.io；无 git 依赖。`Cargo.lock` 当前解析 **214** 个 crate（含 calamine/rust_xlsxwriter 与 rusqlite/libsqlite3-sys 传递依赖）；workspace `rust-version` 为 **1.89**（calamine 0.41/zip 9/rusqlite 0.44 要求）。
+
+`rusqlite` 0.44.0 的传递新增为 `fallible-iterator` 0.3.0、`fallible-streaming-iterator` 0.1.9、`pkg-config` 0.3.34、`vcpkg` 0.2.15（均 MIT/Apache-2.0）。关闭 rusqlite default features 以避免 wasm-only 的 `ffi-sqlite-wasm-rs`/`sqlite-wasm-rs`，仅启用 `bundled`，由 `libsqlite3-sys` 的 `cc` 构建脚本编译内置 SQLite amalgamation（public domain），不链接系统 SQLite 或 OpenSSL。
 
 ## 审计结果（本地执行）
 
-- `cargo audit`：扫描 Cargo.lock 208 个依赖，**0 vulnerabilities**（RustSec advisory DB 1691 条）。
-- `cargo deny check`（含 calamine 0.41/rust_xlsxwriter 0.107 后）：`advisories ok, bans ok, licenses ok, sources ok`。
+- `cargo audit`：扫描 Cargo.lock 214 个依赖，**0 vulnerabilities**（RustSec advisory DB 1691 条；exit 0）。
+- `cargo deny check`（含 calamine 0.41/rust_xlsxwriter 0.107 与 rusqlite 0.44.0/libsqlite3-sys 0.41.0 后）：`advisories ok, bans ok, licenses ok, sources ok`。`deny.toml` 无需改动：MIT/Apache-2.0 已在白名单；内置 SQLite 源码为 public domain，不是独立 crates.io 包许可元数据。
 - 旧版 calamine 0.35/rust_xlsxwriter 0.95 因 RUSTSEC-2026-0628 / RUSTSEC-2026-0548 被拒绝，故使用最新版本；新传递依赖许可（zip/quick-xml MIT、flate2/zopfli/zlib-rs、cfb/uuid/byteorder/memchr/constant_time_eq 等）均在 deny 白名单/组合许可内。
   - 策略见根 `deny.toml`：
     - advisories：yanked = deny，无 ignore；

@@ -17,7 +17,7 @@ goldendive 是非商用项目，合并并衍生自以下上游项目。所有上
 - **来源隔离**：按 crate/文件记录 provenance；新代码原创；来自上游的文件保留原版权头与来源记录。
 - **不搬运资产**：三个上游的品牌图标、头像、截图、演示素材、支付图标、营销文案等不在本项目的许可范围（见 OpenSkydive NOTICE 的品牌/支付图标例外）。goldendive 使用原创品牌与资产。
 - **第三方组件**：Skypro 内置 Karabiner-DriverKit-VirtualHIDDevice v9.0.0（保持原始 pkg 字节与 SHA-256/Team ID 校验）；OpenSkydive `VoiceGlowKit` 为 MIT；`rust-anything` 为 MIT；TypeScript/React/Glisse/Tauri 等依赖各自许可。
-- **Rust crates.io 依赖**：`serde`/`serde_json`/`sha2`/`async-trait`/`reqwest`/`tokio-tungstenite`/`thiserror`/`futures-util`/`tokio` 及传递依赖的许可与安全审计见 [docs/audit/dependencies.md](docs/audit/dependencies.md)（MIT/Apache-2.0/BSD/ISC/Unicode/Zlib/MPL-2.0/CDLA 等；`cargo audit`/`cargo deny` CI 门禁）。
+- **Rust crates.io 依赖**：`serde`/`serde_json`/`sha2`/`async-trait`/`reqwest`/`tokio-tungstenite`/`thiserror`/`futures-util`/`tokio`/`rusqlite`（`bundled` 内置 SQLite，SQLite 为 public domain；`libsqlite3-sys` 为 MIT）及传递依赖的许可与安全审计见 [docs/audit/dependencies.md](docs/audit/dependencies.md)（MIT/Apache-2.0/BSD/ISC/Unicode/Zlib/MPL-2.0/CDLA 等；`cargo audit`/`cargo deny` CI 门禁）。
 - **许可边界跟踪**：Feature inventory 与 PR 模板要求每个同步 PR 标注来源仓库、commit、原作者、License 与目标文件。
 
 ## goldendive 自身
