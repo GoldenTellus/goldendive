@@ -25,6 +25,7 @@ pub struct CoreToolHandler {
     pub(crate) caller_loopback: bool,
     pub(crate) backend: Option<Arc<dyn RuntimeBackend>>,
     pub(crate) plugins: Option<Arc<PluginRuntime>>,
+    pub(crate) browsers: Option<Arc<crate::browser::BrowserController>>,
     pub(crate) mode: Mutex<Mode>,
     pub(crate) readonly: AtomicBool,
 }
@@ -43,6 +44,7 @@ impl CoreToolHandler {
             caller_loopback: false,
             backend: None,
             plugins: None,
+            browsers: None,
             mode: Mutex::new(Mode::DryRun),
             readonly: AtomicBool::new(false),
         }
@@ -93,6 +95,17 @@ impl CoreToolHandler {
     pub fn with_plugin_runtime(mut self, runtime: Arc<PluginRuntime>) -> Self {
         self.catalog.register_plugins(runtime.registry());
         self.plugins = Some(runtime);
+        self
+    }
+
+    /// Wire `browser.*` catalog actions to a browser controller (CDP policy,
+    /// lease and loopback discovery). When absent those actions stay
+    /// discoverable but execution returns `capability_unavailable`.
+    pub fn with_browser_controller(
+        mut self,
+        controller: Arc<crate::browser::BrowserController>,
+    ) -> Self {
+        self.browsers = Some(controller);
         self
     }
 

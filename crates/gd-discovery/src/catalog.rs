@@ -269,6 +269,38 @@ pub fn default_catalog() -> ActionCatalog {
             false,
             2,
         ),
+        spec_versioned(
+            "browser.list_tabs",
+            "browser",
+            "List open browser page tabs via loopback CDP",
+            "input: browser (chrome|chromium|edge|brave|arc|safari); optional endpoint (loopback host:port), owner, target, app. Requires mcpBrowserControl grant; disabled browsers or unavailable CDP return a native fallback decision.",
+            false,
+            2,
+        ),
+        spec_versioned(
+            "browser.click_text",
+            "browser",
+            "Click a visible element by its text or aria-label in a leased tab",
+            "input: browser; text (<=256 chars); endpoint (loopback host:port); optional owner, target, app. Requires mcpBrowserControl grant; leases one tab (30s TTL) and refuses password fields.",
+            true,
+            2,
+        ),
+        spec_versioned(
+            "browser.type",
+            "browser",
+            "Type text into the focused field of a leased tab",
+            "input: browser; text (<=4096 chars); endpoint (loopback host:port); optional owner, target, app. Requires mcpBrowserControl grant; refuses password fields and returns only length.",
+            true,
+            2,
+        ),
+        spec_versioned(
+            "browser.navigate",
+            "browser",
+            "Navigate a leased tab to an http/https URL",
+            "input: browser; url (http/https only, no credentials); endpoint (loopback host:port); optional owner, target, app. Requires mcpBrowserControl grant; file:// and chrome:// are refused.",
+            true,
+            2,
+        ),
     ])
 }
 

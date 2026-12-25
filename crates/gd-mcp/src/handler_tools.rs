@@ -126,6 +126,16 @@ impl CoreToolHandler {
             let result = runtime.execute(&action.id, &input).map_err(plugin_error)?;
             return Ok(backend_result("execute_action", result));
         }
+        if crate::browser::is_browser_action(&action.id) {
+            let controller = self.browsers.as_ref().ok_or_else(|| {
+                ToolError::new(
+                    "capability_unavailable",
+                    "browser control is not wired to this handler",
+                )
+            })?;
+            let value = crate::browser::execute_browser_action(controller, &action.id, &input)?;
+            return Ok(backend_result("execute_action", value));
+        }
         let backend = self.backend("execute_action")?;
         let result = backend.execute_action(action, &input)?;
         Ok(backend_result("execute_action", result))

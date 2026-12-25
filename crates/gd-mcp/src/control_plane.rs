@@ -429,6 +429,7 @@ pub struct ControlPlane {
     next_task: Arc<AtomicU64>,
     providers: Vec<Value>,
     guides: Vec<Value>,
+    browser_policy: Option<crate::browser::BrowserPolicy>,
     shutdown: Option<Arc<AtomicBool>>,
     channel: ChannelHub,
 }
@@ -441,6 +442,7 @@ impl Default for ControlPlane {
             next_task: Arc::new(AtomicU64::new(1)),
             providers: Vec::new(),
             guides: Vec::new(),
+            browser_policy: None,
             shutdown: None,
             channel: ChannelHub::default(),
         }
@@ -482,6 +484,16 @@ impl ControlPlane {
 
     pub fn channel_hub(&self) -> &ChannelHub {
         &self.channel
+    }
+
+    /// Wire read/App-write browser policy routes (`/browsers`).
+    pub fn with_browsers(mut self, policy: crate::browser::BrowserPolicy) -> Self {
+        self.browser_policy = Some(policy);
+        self
+    }
+
+    pub fn browser_policy(&self) -> Option<&crate::browser::BrowserPolicy> {
+        self.browser_policy.as_ref()
     }
 
     /// Wire `POST /shutdown` to the server's graceful-shutdown flag.
@@ -953,6 +965,12 @@ pub fn handle_control_request(
         SHUTDOWN_PATH => handle_shutdown(plane, method),
         PROVIDERS_PATH => handle_read_list(method, plane.providers_json()),
         GUIDES_PATH => handle_read_list(method, plane.guides_json()),
+        crate::browser::BROWSERS_PATH => crate::browser::handle_browsers_request(
+            plane.browser_policy.as_ref(),
+            method,
+            headers,
+            body,
+        ),
         _ => not_implemented(path),
     }
 }

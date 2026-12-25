@@ -61,7 +61,10 @@ pub fn build_handler(options: &McpOptions) -> Result<CoreToolHandler, CliError> 
     let catalog = probe.catalog().clone();
     let mut handler = CoreToolHandler::from_config(catalog, &cfg)
         .with_mode(options.mode)
-        .with_readonly(options.readonly);
+        .with_readonly(options.readonly)
+        .with_browser_controller(std::sync::Arc::new(gd_mcp::BrowserController::new(
+            gd_mcp::BrowserPolicy::for_state_paths(&paths),
+        )));
     if !options.helper_disabled {
         let socket = options
             .helper_socket

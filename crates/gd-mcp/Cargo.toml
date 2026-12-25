@@ -10,12 +10,16 @@ rust-version.workspace = true
 gd-config = { path = "../gd-config" }
 gd-core = { path = "../gd-core" }
 gd-discovery = { path = "../gd-discovery" }
+gd-model = { path = "../gd-model" }
 gd-plugin = { path = "../gd-plugin" }
 gd-platform = { path = "../gd-platform" }
 gd-protocol = { path = "../gd-protocol" }
 gd-safety = { path = "../gd-safety" }
 async-trait = "0.1"
+futures-util.workspace = true
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["rt", "macros"] }
+tokio-tungstenite.workspace = true

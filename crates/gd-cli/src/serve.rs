@@ -153,6 +153,7 @@ impl ServeInfo {
                 "channel_attach": "/channel/attach",
                 "channel_tools": "/channel/tools",
                 "channel_call": "/channel/call",
+                "browsers": "/browsers",
             },
         })
     }
@@ -186,7 +187,7 @@ impl ServeInfo {
                 self.config_path, self.config_loaded, self.provider_count
             ),
             format!("helper: {helper}"),
-            "routes: POST/GET/DELETE /mcp, GET /health, GET /status, /agent/task[/approve|/stop], POST /shutdown, /providers, /guides, /channel/attach[|tools|call]".into(),
+            "routes: POST/GET/DELETE /mcp, GET /health, GET /status, /agent/task[/approve|/stop], POST /shutdown, /providers, /guides, /channel/attach[|tools|call], /browsers".into(),
         ]
         .join("\n")
     }
@@ -354,9 +355,12 @@ pub fn start(mut options: ServeOptions) -> Result<ServeHandle, CliError> {
         "none"
     };
     let shutdown = Arc::new(AtomicBool::new(false));
+    let browser_policy = gd_mcp::BrowserPolicy::for_state_paths(&paths);
+    let browser_controller = Arc::new(gd_mcp::BrowserController::new(browser_policy.clone()));
     let mut plane = ControlPlane::default()
         .with_config(&cfg)
         .with_catalog(&catalog)
+        .with_browsers(browser_policy)
         .with_shutdown_flag(shutdown.clone());
     if let Some(runtime) = runtime.clone() {
         plane = plane.with_runtime(runtime);
@@ -420,7 +424,8 @@ pub fn start(mut options: ServeOptions) -> Result<ServeHandle, CliError> {
         .spawn(move || {
             let mut handler = CoreToolHandler::from_config(handler_catalog, &handler_config)
                 .with_mode(handler_mode)
-                .with_readonly(handler_readonly);
+                .with_readonly(handler_readonly)
+                .with_browser_controller(browser_controller);
             if let Some(backend) = handler_backend {
                 handler = handler.with_backend(backend);
             }
