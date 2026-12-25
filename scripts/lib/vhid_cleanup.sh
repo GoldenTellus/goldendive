@@ -35,7 +35,7 @@ cleanup_previous_install() {
 
   if is_valid_uuid_endpoint_file "$old_ep" && [[ -f "$old_ep" && ! -L "$old_ep" ]]; then
     local old_sock
-    old_sock="$(tr -d '[:space:]' < "$old_ep" 2>/dev/null || true)"
+    old_sock="$(tr -d '\r\n' < "$old_ep" 2>/dev/null || true)"
     if is_valid_bridge_sock_path "$old_sock" && [[ -S "$old_sock" && ! -L "$old_sock" ]]; then
       rm -f -- "$old_sock" 2>/dev/null || true
     fi
