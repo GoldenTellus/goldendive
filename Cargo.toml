@@ -34,6 +34,8 @@ rust-version = "1.89"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+# Ed25519 update manifest signature verification (already transitive via rustls; Apache-2.0 AND ISC).
+ring = "0.17.14"
 tokio = { version = "1", features = ["sync", "time", "net", "io-util", "process", "signal"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }

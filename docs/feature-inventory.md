@@ -41,7 +41,7 @@
 | SKY-11 | 32 项 E2E（4 注入路径、4 SourceState、f42、Unicode/Emoji、200Hz 突发、孤儿按下、SystemDefined、Session 隧道、看门狗）+ `make test` 全套 + `test-ui` + pointer-check | **Core（工程）** | I-02/I-03 | 实机跑；编号重复/缺号按断言清单验收 |
 | SKY-12 | Karabiner DriverKit v9.0.0 安装/卸载/供应链：固定 SHA-256（`854caad5...fcc24`）+ Team ID `G43BCU2T37`、离线包、root staging、UUID 路径、LaunchDaemon、manifest 8 键、失败回滚、复用 org.pqrs、`--skip-activate/--reinstall-driver`、本地 pkg、`--driver-only/--skip-deactivate`、旧静态路径清理、降权清残留、`pkgutil --forget`、保留独立安装 | **Core**（反检测组件前置） | C-08 | 安装/卸载脚本测试 + 校验测试 |
 | SKY-13 | 权限体验：菜单栏三态（0/2、1/2、2/2 = SR+AX）、双开关、拖拽 TCC 小窗、60fps 弹簧跟随、15Hz 窗矩形/10Hz TCC 轮询、仅系统设置/自身前台显示、关闭自动消失、上下翻转/夹边、pending 4 tick 探针 + `--check-tcc` 子进程、授权后重启 | **Core**（新 UI 重做行为） | H-02/C-08 | UI 行为/截图测试 |
-| SKY-14 | 应用更新器：自有签名源、自动检查（延迟 2.5s/可关）、Ed25519/清单签名、SHA-256、代码签名/公证、6 线程 Range/重定向白名单、原子 staging/回滚、停服务/helper/bridge、UI pill/卡片/取消/重试/访达/网页回退、版本规范化 | **Core**（新写适配） | I-05 | 回环服务器/失败用例测试 |
+| SKY-14 | 应用更新器：自有签名源、自动检查（延迟 2.5s/可关）、Ed25519/清单签名、SHA-256、代码签名/公证、6 线程 Range/重定向白名单、原子 staging/回滚、停服务/helper/bridge、UI pill/卡片/取消/重试/访达/网页回退、版本规范化；引擎/CLI apply+rollback 与回环服务器/失败用例测试已落（2026-12-26，`acceptance.md` §2.8；残余签名/公证/更新源/真实停启 hook/自动检查 UI） | **Core**（新写适配） | I-05 | 回环服务器/失败用例测试（`crates/gd-cli/tests/update_apply.rs`） |
 | SKY-15 | 双语 zh/en、语言缓存/通知 | **Core** | H-04 | 扩展为 en/zh-Hans/zh-Hant |
 | SKY-16 | 日志/诊断脱敏、末 64KB 复制、每用户 UUID 日志目录 0700/0600 + O_NOFOLLOW | **Core** | I-06 | 脱敏测试 |
 | SKY-17 | 性能预算：200Hz 物理事件零拦截、pointer-check median/p95 与 vhid-off 差值（≥100 样本/模式）、E/P 核分工、按需防休眠 | **Core（验收）** | I-03 | 不以 README 的 `<100ns` 作验收 |
@@ -191,7 +191,7 @@
 | X-12 | 插件机制：ActionCatalog + Plugin SDK + manifest + 安全文件 loader + 至少 1 个示例插件包（Excel 或最小示例）；Excel/剪映插件包为 Plugin | **Core** | G-03/F-07/N-07 | 插件加载/执行测试；ADR-0004（loader/catalog/sample-minimal/PluginHost 已落，Excel/剪映插件包待补） |
 | X-13 | 三语 en/zh-Hans/zh-Hant + 无障碍门槛（VoiceOver/键盘/减少动态/对比度≥4.5:1） | **Core** | H-04 | 无障碍测试 |
 | X-14 | 默认无遥测、日志脱敏、本地诊断包 | **Core** | I-06 | 隐私测试 |
-| X-15 | 自有签名更新源 + Ed25519/清单 + 原子替换/回滚 + 自动检查 UI | **Core** | I-05 | 更新测试 |
+| X-15 | 自有签名更新源 + Ed25519/清单 + 原子替换/回滚 + 自动检查 UI；清单/签名/下载/staging/原子替换/回滚引擎与测试已落（2026-12-26，残余更新源托管/签名密钥/自动检查 UI） | **Core** | I-05 | 更新测试（`crates/gd-cli/tests/update_apply.rs`） |
 | X-16 | Windows/Linux 源码、Rust core、协议测试、CI 编译保留 | **Core（工程）** | 2/N-01 | CI 检查 |
 | X-17 | 7 条冲突裁决落地（scope §2.1） | **Core** | 2.1 | scope 对照审查 |
 | X-18 | 明确不做清单的替代/归属完整（N-01..N-15） | **Core** | N-01..N-15 | 每项有 owner |
