@@ -10,9 +10,9 @@ use std::time::Duration;
 use gd_config::{Config, ProviderConfig};
 use gd_discovery::default_catalog;
 use gd_mcp::control_plane::{
-    handle_control_request, is_task_tool_allowed, parse_approve_request, parse_task_request,
-    AgentTaskRequest, AgentTaskRuntime, AgentTaskStatus, ApproveMode, ControlError, ControlPlane,
-    PendingApproval, TaskStepRecord, TaskUpdate, TASK_ALLOWED_TOOLS,
+    handle_control_request, is_task_tool_allowed, parse_approve_request, parse_stop_request,
+    parse_task_request, AgentTaskRequest, AgentTaskRuntime, AgentTaskStatus, ApproveMode,
+    ControlError, ControlPlane, PendingApproval, TaskStepRecord, TaskUpdate, TASK_ALLOWED_TOOLS,
 };
 use gd_mcp::http::MAX_HTTP_BODY_BYTES;
 use gd_mcp::{HttpPolicy, McpHttpServer, McpServer, ToolError, ToolHandler, ToolResult};
@@ -473,7 +473,6 @@ fn control_plane_error_methods_and_unsupported_routes() {
         ("POST", "/point/move"),
         ("POST", "/voice/stream?fallback=1"),
         ("GET", "/browsers"),
-        ("POST", "/shutdown"),
         ("GET", "/providers/remove"),
         ("GET", "/guides/extra"),
     ] {
@@ -483,6 +482,19 @@ fn control_plane_error_methods_and_unsupported_routes() {
     }
     let (_, body) = send(&plane, "POST", "/voice/stream?fallback=1", None);
     assert_eq!(body["error"]["route"], "/voice/stream");
+
+    // /shutdown requires a wired server flag; without one it reports 503 honestly.
+    let (status, body) = send(&plane, "POST", "/shutdown", None);
+    assert_eq!(status, 503);
+    assert_eq!(body["error"]["code"], "shutdown_unavailable");
+    let (status, _) = send(&plane, "GET", "/shutdown", None);
+    assert_eq!(status, 405);
+    let flag = Arc::new(AtomicBool::new(false));
+    let plane = ControlPlane::default().with_shutdown_flag(flag.clone());
+    let (status, body) = send(&plane, "POST", "/shutdown", None);
+    assert_eq!(status, 200);
+    assert_eq!(body["shutdown"], true);
+    assert!(flag.load(Ordering::Relaxed));
 
     for (method, path, allow) in [
         ("PUT", "/agent/task", "GET, POST"),
@@ -669,6 +681,55 @@ fn control_plane_http_auth_origin_and_flow() {
         "ok"
     );
     running.stop();
+}
+
+#[test]
+fn task_stop_route_stops_active_task_and_validates_body() {
+    assert_eq!(parse_stop_request(&json_headers(), b"").unwrap(), None);
+    assert_eq!(parse_stop_request(&json_headers(), b"{}").unwrap(), None);
+    assert_eq!(
+        parse_stop_request(&json_headers(), br#"{"task_id":"task-1"}"#).unwrap(),
+        Some("task-1".to_string())
+    );
+    for body in [
+        &br#"{"task_id":""}"#[..],
+        &br#"{"task_id":1}"#[..],
+        &br#"{"task_id":"a","extra":1}"#[..],
+        &br#"{"task_id":"bad\nid"}"#[..],
+    ] {
+        let error = parse_stop_request(&json_headers(), body).unwrap_err();
+        assert_eq!(error.status, 400, "{:?}", String::from_utf8_lossy(body));
+    }
+
+    let runtime = Arc::new(FakeRuntime::new(true, vec![Ok(running_update())], vec![]));
+    let plane = ControlPlane::new(runtime);
+    let (status, body) = send(&plane, "POST", "/agent/task", Some(valid_body()));
+    assert_eq!(status, 200);
+    assert_eq!(body["status"], "running");
+
+    let (status, body) = send(
+        &plane,
+        "POST",
+        "/agent/task/stop",
+        Some(json!({"task_id": "other"})),
+    );
+    assert_eq!(status, 409);
+    assert_eq!(body["error"]["code"], "task_mismatch");
+
+    let (status, body) = send(&plane, "POST", "/agent/stop", None);
+    assert_eq!(status, 200);
+    assert_eq!(body["stopped"], true);
+    assert_eq!(body["status"], "stopped");
+    assert_eq!(body["task_id"], "task-1");
+
+    let (status, body) = send(&plane, "POST", "/agent/task/stop", Some(json!({})));
+    assert_eq!(status, 200);
+    assert_eq!(body["stopped"], false);
+    assert_eq!(body["status"], "stopped");
+
+    let (status, body) = send(&plane, "GET", "/agent/task/stop", None);
+    assert_eq!(status, 405);
+    assert!(body.is_null());
 }
 
 trait PlaneTestExt {

@@ -282,10 +282,14 @@ name = "gd-cli"
 version = "0.1.0"
 dependencies = [
  "gd-config",
+ "gd-core",
+ "gd-mcp",
  "gd-platform",
  "gd-protocol",
  "gd-trace",
+ "reqwest",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]

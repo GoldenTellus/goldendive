@@ -2,7 +2,7 @@
 //! `/agent/task/approve`, read-only `/providers` + `/guides` and explicit 501
 //! responses for routes that are not implemented in this build.
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use gd_config::Config;
@@ -13,8 +13,11 @@ use crate::http::{content_type_ok, empty, json_response, HttpResponse, MAX_HTTP_
 
 pub const AGENT_TASK_PATH: &str = "/agent/task";
 pub const AGENT_TASK_APPROVE_PATH: &str = "/agent/task/approve";
+pub const AGENT_TASK_STOP_PATH: &str = "/agent/task/stop";
+pub const AGENT_STOP_PATH: &str = "/agent/stop";
 pub const PROVIDERS_PATH: &str = "/providers";
 pub const GUIDES_PATH: &str = "/guides";
+pub const SHUTDOWN_PATH: &str = "/shutdown";
 
 pub const TASK_APPS_MIN: usize = 1;
 pub const TASK_APPS_MAX: usize = 8;
@@ -262,6 +265,11 @@ pub trait AgentTaskRuntime: Send + Sync {
         approval_id: &str,
         approved: bool,
     ) -> Result<TaskUpdate, ControlError>;
+
+    /// Stop an active task; the default reports a stopped terminal update.
+    fn stop(&self, _task_id: &str) -> Result<TaskUpdate, ControlError> {
+        Ok(TaskUpdate::new(AgentTaskStatus::Stopped))
+    }
 }
 
 impl ControlError {
@@ -418,6 +426,7 @@ pub struct ControlPlane {
     next_task: Arc<AtomicU64>,
     providers: Vec<Value>,
     guides: Vec<Value>,
+    shutdown: Option<Arc<AtomicBool>>,
 }
 
 impl Default for ControlPlane {
@@ -428,6 +437,7 @@ impl Default for ControlPlane {
             next_task: Arc::new(AtomicU64::new(1)),
             providers: Vec::new(),
             guides: Vec::new(),
+            shutdown: None,
         }
     }
 }
@@ -449,6 +459,12 @@ impl ControlPlane {
 
     pub fn with_guides(mut self, guides: Vec<Value>) -> Self {
         self.guides = guides;
+        self
+    }
+
+    /// Wire `POST /shutdown` to the server's graceful-shutdown flag.
+    pub fn with_shutdown_flag(mut self, flag: Arc<AtomicBool>) -> Self {
+        self.shutdown = Some(flag);
         self
     }
 
@@ -550,6 +566,57 @@ impl ControlPlane {
             state.active = None;
             state.last = Some(active_id);
         }
+        Ok(snapshot)
+    }
+
+    fn stop_task(&self, requested_task_id: Option<&str>) -> Result<Value, ControlError> {
+        let mut state = self
+            .tasks
+            .lock()
+            .map_err(|_| ControlError::internal("task state lock is poisoned"))?;
+        let Some(active_id) = state.active.clone() else {
+            let snapshot = state.status_json();
+            let status = snapshot
+                .get("status")
+                .and_then(Value::as_str)
+                .unwrap_or("idle")
+                .to_string();
+            let task_id = snapshot.get("task_id").cloned().unwrap_or(Value::Null);
+            return Ok(json!({
+                "stopped": false,
+                "status": status,
+                "task_id": task_id,
+            }));
+        };
+        if let Some(requested) = requested_task_id {
+            if requested != active_id {
+                return Err(ControlError::conflict(
+                    "task_mismatch",
+                    "task_id does not match the active task",
+                ));
+            }
+        }
+        let runtime = self
+            .runtime
+            .as_ref()
+            .ok_or_else(|| ControlError::unavailable("agent task planner is unavailable"))?;
+        let mut update = runtime
+            .stop(&active_id)
+            .map_err(ControlError::from_runtime)?;
+        if update.status == AgentTaskStatus::Running {
+            update = TaskUpdate::new(AgentTaskStatus::Stopped);
+        }
+        let snapshot = {
+            let task = state.records.get_mut(&active_id).ok_or_else(|| {
+                ControlError::conflict("no_active_task", "there is no active agent task")
+            })?;
+            task.apply(update);
+            let mut snapshot = task.snapshot();
+            snapshot["stopped"] = json!(true);
+            snapshot
+        };
+        state.active = None;
+        state.last = Some(active_id);
         Ok(snapshot)
     }
 
@@ -806,6 +873,39 @@ pub fn parse_approve_request(body: &Value) -> Result<ApproveRequest, ControlErro
     })
 }
 
+/// Parse and validate a `POST /agent/task/stop` body (empty body means stop active).
+pub fn parse_stop_request(
+    headers: &[(String, String)],
+    body: &[u8],
+) -> Result<Option<String>, ControlError> {
+    if body.is_empty() || body.iter().all(|b| b.is_ascii_whitespace()) {
+        return Ok(None);
+    }
+    let value = parse_json_object(headers, body)?;
+    let object = value
+        .as_object()
+        .ok_or_else(|| ControlError::invalid("body must be a JSON object"))?;
+    for key in object.keys() {
+        if key != "task_id" {
+            return Err(ControlError::invalid(format!("{key}: unknown field")));
+        }
+    }
+    match object.get("task_id") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(task_id)) => {
+            let task_id = task_id.trim();
+            if task_id.is_empty() || task_id.chars().any(char::is_control) {
+                return Err(ControlError::invalid("task_id: must be a non-empty string"));
+            }
+            if task_id.chars().count() > 256 {
+                return Err(ControlError::invalid("task_id: is too long"));
+            }
+            Ok(Some(task_id.to_string()))
+        }
+        Some(_) => Err(ControlError::invalid("task_id: expected a string")),
+    }
+}
+
 /// Handle one control-plane request (origin/auth/rate limiting are done by the caller).
 pub fn handle_control_request(
     plane: &ControlPlane,
@@ -818,6 +918,8 @@ pub fn handle_control_request(
     match path {
         AGENT_TASK_PATH => handle_agent_task(plane, method, headers, body),
         AGENT_TASK_APPROVE_PATH => handle_agent_approve(plane, method, headers, body),
+        AGENT_TASK_STOP_PATH | AGENT_STOP_PATH => handle_agent_stop(plane, method, headers, body),
+        SHUTDOWN_PATH => handle_shutdown(plane, method),
         PROVIDERS_PATH => handle_read_list(method, plane.providers_json()),
         GUIDES_PATH => handle_read_list(method, plane.guides_json()),
         _ => not_implemented(path),
@@ -860,6 +962,40 @@ fn handle_agent_approve(
     match parsed.and_then(|request| plane.approve_task(request)) {
         Ok(snapshot) => ok_json(snapshot),
         Err(error) => error.to_response(),
+    }
+}
+
+fn handle_agent_stop(
+    plane: &ControlPlane,
+    method: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+) -> HttpResponse {
+    if method != "POST" {
+        return method_not_allowed("POST");
+    }
+    let parsed = parse_stop_request(headers, body);
+    match parsed.and_then(|task_id| plane.stop_task(task_id.as_deref())) {
+        Ok(snapshot) => ok_json(snapshot),
+        Err(error) => error.to_response(),
+    }
+}
+
+fn handle_shutdown(plane: &ControlPlane, method: &str) -> HttpResponse {
+    if method != "POST" {
+        return method_not_allowed("POST");
+    }
+    match &plane.shutdown {
+        Some(flag) => {
+            flag.store(true, Ordering::Relaxed);
+            ok_json(json!({"shutdown": true}))
+        }
+        None => ControlError::new(
+            503,
+            "shutdown_unavailable",
+            "shutdown is not wired to this control plane",
+        )
+        .to_response(),
     }
 }
 
