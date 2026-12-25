@@ -16,12 +16,14 @@ import { seedDemoHistory } from "../lib/demoData";
 import type { SessionPanelState } from "../lib/session";
 import { useSession } from "../hooks/useSession";
 import { HistoryLive } from "../components/history/HistoryLive";
+import { useI18n } from "../hooks/useI18n";
+import type { MessageKey } from "../lib/i18n";
 
-const GROUP_TITLES = [
-  ["today", "Today"],
-  ["yesterday", "Yesterday"],
-  ["earlier", "Earlier"],
-] as const;
+const GROUP_TITLES: Array<["today" | "yesterday" | "earlier", MessageKey]> = [
+  ["today", "history.group.today"],
+  ["yesterday", "history.group.yesterday"],
+  ["earlier", "history.group.earlier"],
+];
 
 function formatTime(ms: number): string {
   const date = new Date(ms);
@@ -36,6 +38,7 @@ export function HistoryScreen({ session: override }: { session?: SessionPanelSta
 }
 
 function HistoryDemo() {
+  const { t } = useI18n();
   const [nowMs] = useState(() => Date.now());
   const [entries] = useState<HistoryEntry[]>(() => seedDemoHistory(nowMs));
   const [query, setQuery] = useState("");
@@ -69,7 +72,7 @@ function HistoryDemo() {
     setCopyError(null);
     try {
       if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
-        setCopyError("Clipboard API is unavailable; nothing was copied.");
+        setCopyError(t("history.clipboardUnavailable"));
         return;
       }
       await navigator.clipboard.writeText(entry.result);
@@ -82,7 +85,7 @@ function HistoryDemo() {
         setCopiedAt(null);
       }, HISTORY_COPY_FEEDBACK_MS);
     } catch {
-      setCopyError("Clipboard copy failed; nothing was copied.");
+      setCopyError(t("history.clipboardFailed"));
     }
   }
 
@@ -92,20 +95,17 @@ function HistoryDemo() {
     <div className="gd-grid">
       <div className="gd-grid-wide">
         <Card
-          title="History"
-          subtitle="Approved items only · search title/result/app · grouped Today / Yesterday / Earlier · up/down navigation"
-          badge={<StatusPill tone="info">demo data</StatusPill>}
+          title={t("history.title")}
+          subtitle={t("history.subtitle")}
+          badge={<StatusPill tone="info">{t("history.demoBadge")}</StatusPill>}
           testId="history-screen"
         >
-          <DemoBanner>
-            Web preview demo history (approved-only); real session history appears when Tauri session data is present. No
-            persisted TaskStore/history DB is wired.
-          </DemoBanner>
+          <DemoBanner>{t("history.demoBanner")}</DemoBanner>
           <div className="gd-toolbar-row" style={{ marginTop: 12 }}>
             <div style={{ flex: "1 1 280px", maxWidth: 440 }}>
               <SearchField
-                aria-label="Search history"
-                placeholder="Search title, result or app"
+                aria-label={t("history.searchAria")}
+                placeholder={t("history.searchPlaceholder")}
                 value={query}
                 onValueChange={(value) => {
                   setQuery(value);
@@ -114,28 +114,28 @@ function HistoryDemo() {
               />
             </div>
             <StatusPill tone="neutral">
-              {filtered.length} approved {filtered.length === 1 ? "entry" : "entries"}
+              {filtered.length} {t("history.approved")} {filtered.length === 1 ? "entry" : "entries"}
             </StatusPill>
           </div>
           <div className="gd-hint" style={{ marginBottom: 12 }}>
-            Search covers title, result and app name only; steps, raw commands, typed input and record IDs are not
-            indexed. Failed steps are reduced to the action vocabulary.
+            {t("history.demoHint")}
           </div>
 
           <div
             className="gd-history-layout"
             tabIndex={0}
             onKeyDown={handleKeyDown}
-            aria-label="History results — use Up and Down arrows to change selection"
+            aria-label={t("history.resultsAria")}
             data-testid="history-layout"
           >
             <div className="gd-history-list">
               {flat.length === 0 ? (
-                <EmptyState>No approved results match this search.</EmptyState>
+                <EmptyState>{t("history.noMatch")}</EmptyState>
               ) : (
-                GROUP_TITLES.map(([key, label]) => {
+                GROUP_TITLES.map(([key, labelKey]) => {
                   const group = groups[key];
                   if (group.length === 0) return null;
+                  const label = t(labelKey);
                   return (
                     <section key={key} aria-label={`${label} entries`}>
                       <div className="gd-history-group-title">{label}</div>
@@ -152,7 +152,7 @@ function HistoryDemo() {
                             >
                               <div className="gd-task-row-top">
                                 <div className="gd-history-title">{entry.title}</div>
-                                <StatusPill tone="ok">approved</StatusPill>
+                                <StatusPill tone="ok">{t("history.approved")}</StatusPill>
                               </div>
                               <div className="gd-history-meta">
                                 {entry.app} · {formatTime(entry.atMs)} · {failedStepSummary(entry.steps)}
@@ -174,17 +174,18 @@ function HistoryDemo() {
                     <div>
                       <div className="gd-task-title">{selected.title}</div>
                       <div className="gd-task-meta">
-                        {selected.app} · {formatTime(selected.atMs)} · index {safeIndex + 1} of {flat.length}
+                        {selected.app} · {formatTime(selected.atMs)} ·{" "}
+                        {t("history.index", { index: safeIndex + 1, total: flat.length })}
                       </div>
                     </div>
-                    <StatusPill tone="ok">approved only</StatusPill>
+                    <StatusPill tone="ok">{t("history.approvedOnly")}</StatusPill>
                   </div>
                   <div className="gd-field-value" style={{ marginTop: 10 }}>
-                    <div className="gd-field-label">Result</div>
+                    <div className="gd-field-label">{t("history.result")}</div>
                     <div className="gd-field-content">{selected.result}</div>
                   </div>
                   <div style={{ marginTop: 10 }}>
-                    <div className="gd-field-label">Steps (failed steps show action word only)</div>
+                    <div className="gd-field-label">{t("history.steps")}</div>
                     <ul className="gd-list" style={{ marginTop: 5 }}>
                       {selected.steps.map((step, index) => (
                         <li key={`${selected.id}-step-${index}`} className="gd-list-item">
@@ -192,7 +193,8 @@ function HistoryDemo() {
                             step.label
                           ) : (
                             <>
-                              <StatusPill tone="warn">failed</StatusPill> <span className="gd-mono">{step.action}</span>
+                              <StatusPill tone="warn">{t("history.failed")}</StatusPill>{" "}
+                              <span className="gd-mono">{step.action}</span>
                             </>
                           )}
                         </li>
@@ -201,11 +203,11 @@ function HistoryDemo() {
                   </div>
                   <div className="gd-button-row" style={{ marginTop: 12 }}>
                     <Button size="sm" variant="filled" onClick={() => void copyResult(selected)}>
-                      Copy result
+                      {t("history.copy")}
                     </Button>
                     <span aria-live="polite" data-testid="copy-feedback">
                       {copyFeedback && copiedId === selected.id ? (
-                        <StatusPill tone="ok">Copied (2s feedback)</StatusPill>
+                        <StatusPill tone="ok">{t("history.copied")}</StatusPill>
                       ) : null}
                     </span>
                   </div>
@@ -213,13 +215,12 @@ function HistoryDemo() {
                     <Notice tone="bad">{copyError}</Notice>
                   ) : (
                     <div className="gd-hint" style={{ marginTop: 8 }}>
-                      Copy shows feedback for {HISTORY_COPY_FEEDBACK_MS / 1000}s. Only approved items are recorded; raw
-                      commands/inputs are never stored; older records remain readable.
+                      {t("history.copyHint", { seconds: HISTORY_COPY_FEEDBACK_MS / 1000 })}
                     </div>
                   )}
                 </>
               ) : (
-                <EmptyState>Select an approved history entry to inspect its result and sanitized steps.</EmptyState>
+                <EmptyState>{t("history.selectEmpty")}</EmptyState>
               )}
             </div>
           </div>

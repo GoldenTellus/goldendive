@@ -16,6 +16,8 @@ import {
 } from "../../lib/voiceRuntime";
 import { Row } from "../ui";
 import { RefreshIcon } from "../icons";
+import { useI18n } from "../../hooks/useI18n";
+import type { MessageKey } from "../../lib/i18n";
 
 export interface VoiceControlsViewProps {
   state: VoiceState;
@@ -29,9 +31,9 @@ export interface VoiceControlsViewProps {
   onRefresh: () => void;
 }
 
-const MODE_LABELS: Record<VoiceMode, string> = {
-  continuous: "Continuous (VAD pause, default)",
-  ptt: "Push-to-talk (press/hold while running)",
+const MODE_KEYS: Record<VoiceMode, MessageKey> = {
+  continuous: "voice.mode.continuous",
+  ptt: "voice.mode.ptt",
 };
 
 export function VoiceControlsView({
@@ -45,6 +47,7 @@ export function VoiceControlsView({
   onClearEvents,
   onRefresh,
 }: VoiceControlsViewProps) {
+  const { t } = useI18n();
   const { status, busy, events, pttPressed } = state;
   const preview = controls.preview;
   const [mode, setMode] = useState<VoiceMode>("continuous");
@@ -85,24 +88,24 @@ export function VoiceControlsView({
       ) : null}
 
       <div className="gd-session-form">
-        <Row label="Gating mode" hint="continuous (VAD pause) or ptt; wake is not available (400 invalid_args).">
+        <Row label={t("voice.gating")} hint="continuous (VAD pause) or ptt; wake is not available (400 invalid_args).">
           <Select
-            aria-label="Voice gating mode"
+            aria-label={t("voice.gatingAria")}
             value={mode}
             disabled={!controls.canEditStart}
-            items={VOICE_MODES.map((value) => ({ value, label: MODE_LABELS[value] }))}
+            items={VOICE_MODES.map((value) => ({ value, label: t(MODE_KEYS[value]) }))}
             onValueChange={(value) => {
               if (value === "continuous" || value === "ptt") setMode(value);
             }}
           />
         </Row>
         <Row
-          label="STT language hint"
+          label={t("voice.sttLanguage")}
           hint={`Optional language code such as en or zh-CN (max ${VOICE_MAX_LANGUAGE_CHARS}).`}
         >
           <input
             className="gd-session-input"
-            aria-label="STT language hint"
+            aria-label={t("voice.sttLanguage")}
             value={language}
             maxLength={VOICE_MAX_LANGUAGE_CHARS}
             disabled={!controls.canEditStart}
@@ -110,10 +113,10 @@ export function VoiceControlsView({
             onChange={(event) => setLanguage(event.target.value)}
           />
         </Row>
-        <Row label="TTS voice id" hint={`Optional helper AVSpeech voice id (max ${VOICE_MAX_TTS_VOICE_CHARS}).`}>
+        <Row label={t("voice.ttsVoice")} hint={`Optional helper AVSpeech voice id (max ${VOICE_MAX_TTS_VOICE_CHARS}).`}>
           <input
             className="gd-session-input"
-            aria-label="TTS voice id"
+            aria-label={t("voice.ttsVoice")}
             value={ttsVoice}
             maxLength={VOICE_MAX_TTS_VOICE_CHARS}
             disabled={!controls.canEditStart}
@@ -129,7 +132,7 @@ export function VoiceControlsView({
             disabled={!controls.canStart}
             onClick={handleStart}
           >
-            Start voice
+            {t("voice.start")}
           </Button>
           <Button
             variant="glass"
@@ -138,7 +141,7 @@ export function VoiceControlsView({
             disabled={!controls.canStop}
             onClick={() => void onStop()}
           >
-            Stop
+            {t("voice.stop")}
           </Button>
           <Button
             variant="glass"
@@ -148,15 +151,15 @@ export function VoiceControlsView({
             disabled={!controls.canCancel}
             onClick={() => void onCancel()}
           >
-            Cancel
+            {t("voice.cancel")}
           </Button>
           <Button
             variant="glass"
             data-testid="voice-ptt"
-            aria-label="Push-to-talk (hold to talk)"
+            aria-label={t("voice.pttAria")}
             aria-pressed={pttPressed}
             disabled={!controls.canPtt}
-            title={status.mode === "ptt" ? "Hold to talk" : "Start in PTT mode to use push-to-talk"}
+            title={status.mode === "ptt" ? t("voice.hold") : "Start in PTT mode to use push-to-talk"}
             onPointerDown={(event) => {
               event.preventDefault();
               pressPtt();
@@ -178,7 +181,7 @@ export function VoiceControlsView({
             }}
             onBlur={() => releasePtt()}
           >
-            {pttPressed ? "Release to talk" : "Hold to talk"}
+            {pttPressed ? t("voice.release") : t("voice.hold")}
           </Button>
           <Button
             variant="glass"
@@ -186,7 +189,7 @@ export function VoiceControlsView({
             disabled={events.length === 0}
             onClick={onClearEvents}
           >
-            Clear events
+            {t("voice.clearEvents")}
           </Button>
           <Button
             variant="glass"
@@ -194,24 +197,24 @@ export function VoiceControlsView({
             icon={<RefreshIcon />}
             onClick={onRefresh}
           >
-            Refresh status
+            {t("common.refreshStatus")}
           </Button>
         </div>
       </div>
 
       <div className="gd-session-form">
         <Row
-          label="Speak text (helper AVSpeech TTS)"
+          label={t("voice.speakLabel")}
           hint={`1–${VOICE_MAX_SPEAK_CHARS} chars; requires a started voice session (409 voice_not_started otherwise).`}
         >
           <input
             className="gd-session-input"
-            aria-label="Text to speak"
+            aria-label={t("voice.speakAria")}
             data-testid="voice-speak-input"
             value={speakText}
             maxLength={VOICE_MAX_SPEAK_CHARS}
             disabled={preview || busy !== "idle"}
-            placeholder="Type text to speak…"
+            placeholder={t("voice.speakPlaceholder")}
             style={{ maxWidth: "none", flex: "1 1 260px" }}
             onChange={(event) => setSpeakText(event.target.value)}
             onKeyDown={(event) => {
@@ -228,16 +231,14 @@ export function VoiceControlsView({
             disabled={!controls.canSpeak || busy !== "idle" || speakInvalid}
             onClick={handleSpeak}
           >
-            Speak
+            {t("voice.speakButton")}
           </Button>
           <span className="gd-hint" data-testid="voice-speak-count">
             {speakChars}/{VOICE_MAX_SPEAK_CHARS}
           </span>
         </Row>
         {!preview && !controls.canSpeak ? (
-          <div className="gd-hint">
-            Speak is enabled after voice_start creates the engine (voice_not_started is a 409).
-          </div>
+          <div className="gd-hint">{t("voice.speakDisabled")}</div>
         ) : null}
       </div>
     </>

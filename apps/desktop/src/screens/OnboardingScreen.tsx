@@ -21,6 +21,8 @@ import { ByokStep, LocalModelStep } from "../components/onboarding/ModelSteps";
 import { PermissionsStep } from "../components/onboarding/PermissionsStep";
 import { VoiceStep } from "../components/onboarding/VoiceStep";
 import { ShortcutsStep } from "../components/onboarding/ShortcutsStep";
+import { useI18n } from "../hooks/useI18n";
+import type { MessageKey } from "../lib/i18n";
 
 export interface OnboardingScreenProps {
   onboarding: OnboardingState;
@@ -32,6 +34,8 @@ export interface OnboardingScreenProps {
 type View = "flow" | "permissions";
 
 export function OnboardingScreen({ onboarding, onOnboardingChange, backend, resumeNotice }: OnboardingScreenProps) {
+  const { t } = useI18n();
+  const stepTitle = (id: string) => t(`onboarding.step.${id}` as MessageKey);
   const [view, setView] = useState<View>("flow");
   const index = currentStepIndex(onboarding);
   const progress = onboardingProgress(onboarding);
@@ -53,60 +57,50 @@ export function OnboardingScreen({ onboarding, onOnboardingChange, backend, resu
     <div className="gd-grid">
       <div className="gd-grid-wide">
         <Card
-          title="Permissions & onboarding"
-          subtitle="7-step onboarding flow with required gates and macOS permission status"
+          title={t("onboarding.title")}
+          subtitle={t("onboarding.subtitle")}
           badge={
             <div className="gd-card-right">
-              {completed ? <StatusPill tone="ok">onboarding complete</StatusPill> : <StatusPill tone="warn">onboarding incomplete</StatusPill>}
+              {completed ? <StatusPill tone="ok">{t("app.onboardingComplete")}</StatusPill> : <StatusPill tone="warn">{t("app.onboardingIncomplete")}</StatusPill>}
               <StatusPill tone={consent.valid ? "ok" : "bad"}>
-                {consent.valid ? "consent recorded" : "consent required"}
+                {consent.valid ? t("app.consentRecorded") : t("app.consentRequired")}
               </StatusPill>
             </div>
           }
           testId="onboarding-screen"
         >
           <SegmentedControl
-            aria-label="Permissions and onboarding view"
+            aria-label={t("onboarding.viewAria")}
             value={view}
             onValueChange={(value) => setView(value as View)}
             items={[
-              { value: "flow", label: "Onboarding (7 steps)" },
-              { value: "permissions", label: "Permission status (4 + driver)" },
+              { value: "flow", label: t("onboarding.viewFlow") },
+              { value: "permissions", label: t("onboarding.viewPermissions") },
             ]}
           />
 
           {view === "permissions" ? (
             <div className="gd-stack" style={{ marginTop: 14 }}>
-              <DemoBanner>
-                Read-only macOS preflight is real in the Tauri macOS build; all other permission grants, helpers and
-                driver installs are owner steps only. This shell never triggers prompts or changes TCC.
-              </DemoBanner>
+              <DemoBanner>{t("onboarding.demoPermissions")}</DemoBanner>
               <PermissionsPanel backend={backend} />
             </div>
           ) : (
             <div className="gd-stack" style={{ marginTop: 14 }}>
-              <DemoBanner>
-                Onboarding progress and consent are saved to localStorage on every step. Restarting restores progress but
-                never implies consent. Backend session creation and frame capture are not wired here; before consent the
-                UI gate reports zero session / zero frames.
-              </DemoBanner>
+              <DemoBanner>{t("onboarding.demoFlow")}</DemoBanner>
 
               {resumeNotice && !completed ? (
                 <Notice tone="info">
-                  Resumed saved onboarding progress ({progress.seenCount}/{progress.totalSteps} steps). Gates are
-                  re-evaluated on every launch and any stale consent is rejected.
+                  {t("onboarding.resumed", { seen: progress.seenCount, total: progress.totalSteps })}
                 </Notice>
               ) : null}
               {onboarding.legacyConsentInvalidated ? (
-                <Notice tone="warn">
-                  Old stored consent was not honored (legacy format). The disclosure step requires fresh explicit consent.
-                </Notice>
+                <Notice tone="warn">{t("onboarding.legacy")}</Notice>
               ) : null}
               {!consent.valid && consent.reason === "recipientsChanged" ? (
                 <Notice tone="warn">
-                  Recipients changed since consent was recorded. Re-consent is required before continuing.{" "}
+                  {t("onboarding.recipientsChanged")}{" "}
                   <Button size="sm" variant="glass" onClick={() => goToStepIndex(1)}>
-                    Review disclosure
+                    {t("onboarding.reviewDisclosure")}
                   </Button>
                 </Notice>
               ) : null}
@@ -114,26 +108,37 @@ export function OnboardingScreen({ onboarding, onOnboardingChange, backend, resu
               <div className="gd-field-value">
                 <div className="gd-task-row-top">
                   <div>
-                    <div className="gd-field-label">Step {index + 1} of {ONBOARDING_STEPS.length}</div>
+                    <div className="gd-field-label">
+                      {t("onboarding.stepOf", { index: index + 1, total: ONBOARDING_STEPS.length })}
+                    </div>
                     <div className="gd-field-content">
-                      <strong>{ONBOARDING_STEPS[index].title}</strong>
-                      {ONBOARDING_STEPS[index].gate ? " · required gate" : " · optional page"}
+                      <strong>{stepTitle(ONBOARDING_STEPS[index].id)}</strong>
+                      {ONBOARDING_STEPS[index].gate
+                        ? ` · ${t("onboarding.requiredGate")}`
+                        : ` · ${t("onboarding.optionalPage")}`}
                     </div>
                   </div>
                   <StatusPill tone={consent.valid ? "ok" : "bad"}>
-                    {consent.valid ? `${consent.recipients.length} external recipient(s)` : "sessions & frames blocked"}
+                    {consent.valid
+                      ? t("onboarding.recipientsCount", { count: consent.recipients.length })
+                      : t("app.sessionsBlocked")}
                   </StatusPill>
                 </div>
                 <div style={{ marginTop: 8 }}>
-                  <Progress value={progress.seenCount} max={progress.totalSteps} aria-label="Onboarding progress" />
+                  <Progress
+                    value={progress.seenCount}
+                    max={progress.totalSteps}
+                    aria-label={t("onboarding.progressAria")}
+                  />
                 </div>
               </div>
 
-              <div className="gd-step-rail" role="tablist" aria-label="Onboarding steps">
+              <div className="gd-step-rail" role="tablist" aria-label={t("onboarding.stepsAria")}>
                 {ONBOARDING_STEPS.map((step, idx) => {
                   const allowed = canGoToStep(onboarding, idx);
                   const isCurrent = idx === index;
                   const seen = onboarding.seen[step.id];
+                  const title = stepTitle(step.id);
                   return (
                     <button
                       key={step.id}
@@ -143,19 +148,19 @@ export function OnboardingScreen({ onboarding, onOnboardingChange, backend, resu
                       aria-current={isCurrent ? "step" : undefined}
                       aria-selected={isCurrent}
                       disabled={!allowed}
-                      title={!allowed ? "Complete the required gate first" : step.title}
+                      title={!allowed ? t("onboarding.completeGateFirst") : title}
                       onClick={() => goToStepIndex(idx)}
                     >
                       <span>{idx + 1}</span>
-                      <span>{step.title}</span>
+                      <span>{title}</span>
                       {step.gate ? <LockIcon /> : null}
-                      {seen ? <span className="gd-hint">seen</span> : null}
+                      {seen ? <span className="gd-hint">{t("onboarding.seen")}</span> : null}
                     </button>
                   );
                 })}
               </div>
 
-              <div className="gd-preview-card" role="tabpanel" aria-label={ONBOARDING_STEPS[index].title}>
+              <div className="gd-preview-card" role="tabpanel" aria-label={stepTitle(ONBOARDING_STEPS[index].id)}>
                 {onboarding.currentStep === "welcome" ? <WelcomeStep /> : null}
                 {onboarding.currentStep === "consent" ? (
                   <ConsentStep state={onboarding} onChange={onOnboardingChange} />
@@ -184,7 +189,7 @@ export function OnboardingScreen({ onboarding, onOnboardingChange, backend, resu
                   disabled={index === 0}
                   onClick={() => onOnboardingChange(previousStep(onboarding))}
                 >
-                  Back
+                  {t("onboarding.back")}
                 </Button>
                 {nextIndex < ONBOARDING_STEPS.length ? (
                   <Button
@@ -194,22 +199,24 @@ export function OnboardingScreen({ onboarding, onOnboardingChange, backend, resu
                     onClick={() => onOnboardingChange(nextStep(onboarding))}
                     data-testid="onboarding-next"
                   >
-                    Continue to {ONBOARDING_STEPS[nextIndex].title}
+                    {t("onboarding.continue", { title: stepTitle(ONBOARDING_STEPS[nextIndex].id) })}
                   </Button>
                 ) : (
-                  <span className="gd-hint">Finish with the button above. Gate status: {canGoToStep(onboarding, index) ? "ready" : "blocked"}.</span>
+                  <span className="gd-hint">
+                    {t("onboarding.finishHint", {
+                      status: canGoToStep(onboarding, index) ? t("onboarding.ready") : t("onboarding.blocked"),
+                    })}
+                  </span>
                 )}
                 {!canNext && blockingGate ? (
                   <span className="gd-hint">
-                    Locked by required gate: {blockingGate.title}. {blockingGate.id === "consent" ? "Record explicit consent first." : "Review the permission steps first."}
+                    {t("onboarding.lockedBy", { title: stepTitle(blockingGate.id) })}{" "}
+                    {blockingGate.id === "consent" ? t("onboarding.lockedConsent") : t("onboarding.lockedPermissions")}
                   </span>
                 ) : null}
               </div>
 
-              <div className="gd-hint">
-                Gate pages cannot be skipped: consent must cover the current recipient set, and the permission gate must be
-                reviewed before completion. Each page change is saved immediately.
-              </div>
+              <div className="gd-hint">{t("onboarding.gateHint")}</div>
             </div>
           )}
         </Card>

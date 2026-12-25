@@ -4,6 +4,7 @@ import type { OnboardingState } from "../../lib/onboarding";
 import { setPermissionsReviewed } from "../../lib/onboarding";
 import { Notice } from "../ui";
 import { PermissionsPanel } from "../permissions/PermissionsPanel";
+import { useI18n } from "../../hooks/useI18n";
 
 export function PermissionsStep({
   state,
@@ -14,25 +15,19 @@ export function PermissionsStep({
   onChange: (next: OnboardingState) => void;
   backend: BackendSnapshot;
 }) {
+  const { t } = useI18n();
   return (
     <div className="gd-stack">
-      <Notice tone={state.permissionsReviewed ? "ok" : "warn"}>
-        Required gate: refresh the read-only status, read the four TCC owner steps (Accessibility → Screen Recording →
-        Microphone → Input Monitoring) and the driver extension note, then mark this gate reviewed. Reviewing does not
-        grant permissions — you can complete it now and grant them later in System Settings.
-      </Notice>
+      <Notice tone={state.permissionsReviewed ? "ok" : "warn"}>{t("permsStep.notice")}</Notice>
       <PermissionsPanel backend={backend} />
       <div className="gd-field-value">
         <label className="gd-inline-switch" style={{ alignItems: "flex-start" }}>
           <Checkbox
-            aria-label="I reviewed the permissions gate"
+            aria-label={t("permsStep.checkboxAria")}
             checked={state.permissionsReviewed}
             onCheckedChange={(value) => onChange(setPermissionsReviewed(state, Boolean(value)))}
           />
-          <span>
-            I have reviewed the permission steps and driver extension guidance for this Mac. I understand this shell
-            never opens permission prompts, installs drivers, or runs tccutil.
-          </span>
+          <span>{t("permsStep.checkbox")}</span>
         </label>
       </div>
     </div>

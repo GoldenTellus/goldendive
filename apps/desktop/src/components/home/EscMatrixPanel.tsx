@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button, Switch } from "glisse";
 import { Card, DemoBanner, Notice, StatusPill } from "../ui";
+import { useI18n } from "../../hooks/useI18n";
 import {
   DOUBLE_ESC_WINDOW_MS,
   HUD_ESC_ORDER,
@@ -31,6 +32,7 @@ function labelToggle(label: string, checked: boolean, onChange: (checked: boolea
 }
 
 export function EscMatrixPanel() {
+  const { t } = useI18n();
   const [scenario, setScenario] = useState(initialScenario);
   const [last, setLast] = useState<{ action: EscAction; swallow: boolean; killAll: boolean; context: EscContext | "injected" } | null>(null);
 
@@ -64,51 +66,49 @@ export function EscMatrixPanel() {
 
   return (
     <Card
-      title="Esc matrix"
-      subtitle={`Single vs double within ${DOUBLE_ESC_WINDOW_MS}ms (killAll), confirm deny, field ownership`}
+      title={t("esc.title")}
+      subtitle={t("esc.subtitle", { window: DOUBLE_ESC_WINDOW_MS })}
       badge={<StatusPill tone="neutral">global · hud · confirm · field</StatusPill>}
       testId="esc-matrix"
     >
-      <DemoBanner>
-        Local demo runtime; native non-key panel Esc reporting is not wired in this shell.
-      </DemoBanner>
+      <DemoBanner>{t("esc.demoBanner")}</DemoBanner>
       <div className="gd-toolbar-row" style={{ marginTop: 12 }}>
-        {labelToggle("Listening", runtime.listening, (checked) => updateRuntime({ listening: checked }))}
-        {labelToggle("Run active", runtime.runActive, (checked) => updateRuntime({ runActive: checked }))}
-        {labelToggle("HUD open", runtime.hudOpen, (checked) => updateRuntime({ hudOpen: checked }))}
-        {labelToggle("Approval pending", runtime.approvalPending, (checked) => updateRuntime({ approvalPending: checked }))}
-        {labelToggle("Capture active", runtime.captureActive, (checked) => updateRuntime({ captureActive: checked }))}
-        {labelToggle("Speech + ink", runtime.speechActive, (checked) => updateRuntime({ speechActive: checked, inkCount: checked ? 2 : 0 }))}
+        {labelToggle(t("esc.listening"), runtime.listening, (checked) => updateRuntime({ listening: checked }))}
+        {labelToggle(t("esc.runActive"), runtime.runActive, (checked) => updateRuntime({ runActive: checked }))}
+        {labelToggle(t("esc.hudOpen"), runtime.hudOpen, (checked) => updateRuntime({ hudOpen: checked }))}
+        {labelToggle(t("esc.approvalPending"), runtime.approvalPending, (checked) => updateRuntime({ approvalPending: checked }))}
+        {labelToggle(t("esc.captureActive"), runtime.captureActive, (checked) => updateRuntime({ captureActive: checked }))}
+        {labelToggle(t("esc.speechInk"), runtime.speechActive, (checked) => updateRuntime({ speechActive: checked, inkCount: checked ? 2 : 0 }))}
       </div>
       <div className="gd-button-row">
         <Button size="sm" variant="filled" onClick={() => press("global")}>
-          Press Esc (global)
+          {t("esc.pressGlobal")}
         </Button>
         <Button size="sm" variant="glass" onClick={() => press("hud")}>
-          Press Esc (HUD)
+          {t("esc.pressHud")}
         </Button>
         <Button size="sm" variant="glass" onClick={() => press("confirm")}>
-          Press Esc (confirm)
+          {t("esc.pressConfirm")}
         </Button>
         <Button size="sm" variant="glass" onClick={() => press("textInput")}>
-          Press Esc (text field)
+          {t("esc.pressText")}
         </Button>
         <Button size="sm" variant="glass" onClick={() => press("global", true)}>
-          Injected Esc (ignored)
+          {t("esc.injected")}
         </Button>
         <Button size="sm" variant="glass" onClick={() => simulateDouble("global")}>
-          Double Esc (global)
+          {t("esc.doubleGlobal")}
         </Button>
         <Button size="sm" variant="glass" onClick={() => simulateDouble("hud")}>
-          Double Esc (HUD)
+          {t("esc.doubleHud")}
         </Button>
         <Button size="sm" variant="glass" onClick={reset}>
-          Reset scenario
+          {t("esc.reset")}
         </Button>
       </div>
       <div style={{ marginTop: 12 }} className="gd-kv-grid">
         <div className="gd-field-value" data-testid="esc-last-action">
-          <div className="gd-field-label">Last action</div>
+          <div className="gd-field-label">{t("esc.lastAction")}</div>
           <div className="gd-field-content">
             {last ? (
               <>
@@ -116,16 +116,18 @@ export function EscMatrixPanel() {
                 {last.killAll ? " (killAll)" : ""}
               </>
             ) : (
-              "Ready — press Esc"
+              t("esc.ready")
             )}
           </div>
         </div>
         <div className="gd-field-value">
-          <div className="gd-field-label">Swallow key</div>
-          <div className="gd-field-content">{last ? (last.swallow ? "yes (confirm only)" : "no") : "—"}</div>
+          <div className="gd-field-label">{t("esc.swallow")}</div>
+          <div className="gd-field-content">
+            {last ? (last.swallow ? t("esc.swallowYes") : t("esc.swallowNo")) : "—"}
+          </div>
         </div>
         <div className="gd-field-value">
-          <div className="gd-field-label">Runtime state</div>
+          <div className="gd-field-label">{t("esc.runtime")}</div>
           <div className="gd-field-content gd-mono">
             listen={String(runtime.listening)} paused={String(runtime.listeningPaused)} run={String(runtime.runActive)}{" "}
             approval={String(runtime.approvalPending)} capture={String(runtime.captureActive)}{" "}
@@ -139,10 +141,10 @@ export function EscMatrixPanel() {
         {HUD_ESC_ORDER.join(" → ")}. Injected events are ignored.
       </div>
       {last?.killAll ? (
-        <Notice tone="warn">killAll: task/approval/capture stopped, label → paused, live voice → listeningPaused.</Notice>
+        <Notice tone="warn">{t("esc.killAllNotice")}</Notice>
       ) : null}
       {last && last.action === "stopSpeechClearInk" ? (
-        <Notice tone="info">Single Esc cleared speech/ink only; listening and task remain unchanged.</Notice>
+        <Notice tone="info">{t("esc.singleNotice")}</Notice>
       ) : null}
     </Card>
   );

@@ -2,8 +2,10 @@ import type { DesktopSettings } from "../../lib/settings";
 import type { SessionPanelState } from "../../lib/session";
 import { taskEffect, taskStateTone } from "../../lib/session";
 import { Card, EmptyState, Notice, StatusPill } from "../ui";
+import { useI18n } from "../../hooks/useI18n";
 
 export function OutputCardLive({ settings, session }: { settings: DesktopSettings; session: SessionPanelState }) {
+  const { t } = useI18n();
   const task = session.currentTask;
   const last = session.history[0] ?? null;
   const effect = taskEffect(task);
@@ -11,16 +13,16 @@ export function OutputCardLive({ settings, session }: { settings: DesktopSetting
 
   return (
     <Card
-      title="Output card"
-      subtitle="Latest real session result; redacted by the session service. Timer/fade stream is not wired yet."
+      title={t("output.title")}
+      subtitle={t("output.liveSubtitle")}
       badge={
         <StatusPill tone={task ? taskStateTone(task.status) : last ? taskStateTone(last.status) : "neutral"}>
-          {task ? task.status : last ? last.status : "no result"}
+          {task ? task.status : last ? last.status : t("output.noResult")}
         </StatusPill>
       }
       testId="output-card"
     >
-      {session.loading ? <Notice tone="info">Loading session result…</Notice> : null}
+      {session.loading ? <Notice tone="info">{t("output.liveLoading")}</Notice> : null}
       {session.error ? <Notice tone="bad">{session.error}</Notice> : null}
 
       {task ? (
@@ -29,16 +31,19 @@ export function OutputCardLive({ settings, session }: { settings: DesktopSetting
             <div style={{ minWidth: 0 }}>
               <div className="gd-task-title">{task.taskId} · {task.summary}</div>
               <div className="gd-task-meta">
-                mode {task.mode} · steps {task.steps.length}/{task.stepsTotal} · receipts {task.receipts.length}
-                {effect ? ` · effect ${effect}` : ""}
+                {t("output.meta", {
+                  mode: task.mode,
+                  steps: task.steps.length,
+                  total: task.stepsTotal,
+                  receipts: task.receipts.length,
+                })}
+                {effect ? t("output.metaEffect", { effect }) : ""}
               </div>
             </div>
             <StatusPill tone={taskStateTone(task.status)}>{task.status}</StatusPill>
           </div>
           {task.pending ? (
-            <Notice tone="warn">
-              Waiting for approval ({task.pending.name}); no result has been produced yet.
-            </Notice>
+            <Notice tone="warn">{t("output.waitingApproval", { name: task.pending.name })}</Notice>
           ) : null}
           {task.error ? (
             <Notice tone="bad">
@@ -47,17 +52,18 @@ export function OutputCardLive({ settings, session }: { settings: DesktopSetting
           ) : null}
           {latestReceipt ? (
             <div className="gd-field-value" style={{ marginTop: 10 }}>
-              <div className="gd-field-label">Latest receipt</div>
+              <div className="gd-field-label">{t("output.latestReceipt")}</div>
               <div className="gd-field-content">
-                <span className="gd-mono">{latestReceipt.stepId ?? "step"}</span> · effect {latestReceipt.effect}
-                {latestReceipt.route ? ` · route ${latestReceipt.route}` : ""}
+                <span className="gd-mono">{latestReceipt.stepId ?? "step"}</span> ·{" "}
+                {t("task.stepEffect", { effect: latestReceipt.effect })}
+                {latestReceipt.route ? ` · ${t("steps.route", { value: latestReceipt.route })}` : ""}
                 {latestReceipt.errorCode ? ` · ${latestReceipt.errorCode}` : ""}
                 {latestReceipt.hint ? ` · ${latestReceipt.hint}` : ""}
               </div>
             </div>
           ) : (
             <div className="gd-hint" style={{ marginTop: 8 }}>
-              No receipt yet. Dry-run receipts are unverifiable and do not dispatch OS input.
+              {t("output.noReceipt")}
             </div>
           )}
         </div>
@@ -81,12 +87,11 @@ export function OutputCardLive({ settings, session }: { settings: DesktopSetting
           ) : null}
         </div>
       ) : (
-        <EmptyState>No session output yet. Run a task from Session / Run; demo timers are preview-only.</EmptyState>
+        <EmptyState>{t("output.empty")}</EmptyState>
       )}
 
       <div className="gd-hint" style={{ marginTop: 10 }}>
-        Configured fade duration: {settings.outputSeconds}s (settings only; hover/held/pinned timer demo is available in
-        web preview). No ClockReport or live output stream is claimed.
+        {t("output.fadeHint", { seconds: settings.outputSeconds })}
       </div>
     </Card>
   );

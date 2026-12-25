@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Button, Progress, Slider, Switch } from "glisse";
 import { Card, DemoBanner, Notice, Row, StatusPill } from "../ui";
+import { useI18n } from "../../hooks/useI18n";
 import {
   API_CONFIRM_DEFAULT_SECONDS,
   TASK_APPROVAL_DEFAULT_SECONDS,
@@ -23,12 +24,12 @@ import {
   type ConfirmState,
 } from "../../lib/confirm";
 
-const OUTCOME_LABELS: Record<ConfirmOutcome, string> = {
-  pending: "Pending",
-  approved: "Approved",
-  denied: "Denied",
-  timedOut: "Timed out → denied",
-  withdrawn: "Withdrawn",
+const OUTCOME_KEYS: Record<ConfirmOutcome, "confirm.outcome.pending" | "confirm.outcome.approved" | "confirm.outcome.denied" | "confirm.outcome.timedOut" | "confirm.outcome.withdrawn"> = {
+  pending: "confirm.outcome.pending",
+  approved: "confirm.outcome.approved",
+  denied: "confirm.outcome.denied",
+  timedOut: "confirm.outcome.timedOut",
+  withdrawn: "confirm.outcome.withdrawn",
 };
 
 function outcomeTone(outcome: ConfirmOutcome) {
@@ -39,13 +40,14 @@ function outcomeTone(outcome: ConfirmOutcome) {
 }
 
 export function ConfirmCard({ defaultSeconds, defaultManualOnly }: { defaultSeconds: number; defaultManualOnly: boolean }) {
+  const { t } = useI18n();
   const [nonce, setNonce] = useState(0);
   const [seconds, setSeconds] = useState(clampUiConfirmSeconds(defaultSeconds));
   const [manualOnly, setManualOnly] = useState(defaultManualOnly);
   const [state, setState] = useState<ConfirmState>(() =>
     createUiConfirm(clampUiConfirmSeconds(defaultSeconds), { confirmId: "confirm-demo-0", manualOnly: defaultManualOnly }),
   );
-  const [lastResult, setLastResult] = useState("Waiting for decision; timeout counts as deny.");
+  const [lastResult, setLastResult] = useState(() => t("confirm.waiting"));
 
   useEffect(() => {
     if (state.outcome !== "pending") return;
@@ -108,20 +110,17 @@ export function ConfirmCard({ defaultSeconds, defaultManualOnly }: { defaultSeco
 
   return (
     <Card
-      title="Confirmation"
-      subtitle="Default cancel / Return semantics, 3s default countdown (1–10s), hover, timeout=deny"
-      badge={<StatusPill tone={outcomeTone(state.outcome)}>{OUTCOME_LABELS[state.outcome]}</StatusPill>}
+      title={t("confirm.title")}
+      subtitle={t("confirm.subtitle")}
+      badge={<StatusPill tone={outcomeTone(state.outcome)}>{t(OUTCOME_KEYS[state.outcome])}</StatusPill>}
       testId="confirm-card"
     >
-      <DemoBanner>
-        UI semantics demo only; real task approvals appear in the Session / Run panel and are enforced by Rust SafetyGate.
-        This card sends no confirm request.
-      </DemoBanner>
+      <DemoBanner>{t("confirm.demoBanner")}</DemoBanner>
       <div
         className="gd-preview-card"
         style={{ marginTop: 12 }}
         role="group"
-        aria-label="Confirmation prompt demo"
+        aria-label={t("confirm.aria")}
         tabIndex={0}
         onKeyDown={handleKeyDown}
         onMouseEnter={() => setState((prev) => setConfirmHover(prev, true))}
@@ -129,29 +128,32 @@ export function ConfirmCard({ defaultSeconds, defaultManualOnly }: { defaultSeco
       >
         <div className="gd-task-row-top">
           <div>
-            <div className="gd-task-title">Allow “Send invoice email”?</div>
+            <div className="gd-task-title">{t("confirm.allowQuestion")}</div>
             <div className="gd-task-meta">
-              Demo action · {state.remainingMs > 0 ? `${countdownSeconds(state)}s remaining` : "expired"} ·{" "}
-              {state.hoverPaused ? "hover paused" : "counting"}
+              {t("confirm.demoAction")} ·{" "}
+              {state.remainingMs > 0
+                ? t("confirm.remaining", { seconds: countdownSeconds(state) })
+                : t("confirm.expired")}{" "}
+              · {state.hoverPaused ? t("confirm.hoverPaused") : t("confirm.counting")}
             </div>
           </div>
-          <StatusPill tone={pending ? "warn" : outcomeTone(state.outcome)}>{OUTCOME_LABELS[state.outcome]}</StatusPill>
+          <StatusPill tone={pending ? "warn" : outcomeTone(state.outcome)}>{t(OUTCOME_KEYS[state.outcome])}</StatusPill>
         </div>
         <div style={{ margin: "10px 0" }}>
           <Progress value={state.totalMs - state.remainingMs} max={state.totalMs} aria-label="Confirmation countdown progress" />
         </div>
         <div className="gd-button-row">
           <Button variant="filled" onClick={handleCancel} data-testid="confirm-cancel">
-            Cancel (default)
+            {t("confirm.cancel")}
           </Button>
           <Button variant="glass" onClick={handleAllow} data-testid="confirm-allow">
-            Allow once (no Return)
+            {t("confirm.allowOnce")}
           </Button>
           <Button variant="glass" size="sm" onClick={handleInjected}>
-            Simulate injected click
+            {t("confirm.injected")}
           </Button>
           <Button variant="glass" size="sm" onClick={() => reset()}>
-            Reset
+            {t("confirm.reset")}
           </Button>
         </div>
         <div className="gd-sr-only" aria-live="assertive" aria-atomic="true" data-testid="confirm-announcement">
@@ -161,7 +163,7 @@ export function ConfirmCard({ defaultSeconds, defaultManualOnly }: { defaultSeco
 
       <div style={{ marginTop: 12 }}>
         <Row
-          label="UI countdown"
+          label={t("confirm.countdown")}
           hint={`Range ${UI_CONFIRM_MIN_SECONDS}–${UI_CONFIRM_MAX_SECONDS}s; changing the value resets the demo.`}
         >
           <span className="gd-mono">{seconds}s</span>
@@ -175,14 +177,14 @@ export function ConfirmCard({ defaultSeconds, defaultManualOnly }: { defaultSeco
             style={{ width: 140 }}
           />
         </Row>
-        <Row label="manualOnly" hint="When on, hover may not pause the local timer (still no Return shortcut).">
+        <Row label={t("confirm.manualOnly")} hint="When on, hover may not pause the local timer (still no Return shortcut).">
           <Switch
             aria-label="Confirmation manualOnly"
             checked={manualOnly}
             onCheckedChange={(checked) => reset(seconds, checked)}
           />
         </Row>
-        <Row label="Simulate hover" hint="Hover pauses the local timer; leaving resumes. hoverPaused is not sent to Rust.">
+        <Row label={t("confirm.simulateHover")} hint="Hover pauses the local timer; leaving resumes. hoverPaused is not sent to Rust.">
           <Switch
             aria-label="Simulate confirmation hover"
             checked={state.hoverPaused}
@@ -191,18 +193,18 @@ export function ConfirmCard({ defaultSeconds, defaultManualOnly }: { defaultSeco
         </Row>
         <div className="gd-kv-grid">
           <div className="gd-field-value">
-            <div className="gd-field-label">Rejections counted</div>
-            <div className="gd-field-content">{state.rejectionCounted ? "yes (timeout/deny)" : "no"}</div>
+            <div className="gd-field-label">{t("confirm.rejections")}</div>
+            <div className="gd-field-content">{state.rejectionCounted ? t("confirm.rejectionsYes") : "no"}</div>
           </div>
           <div className="gd-field-value">
-            <div className="gd-field-label">Approved by</div>
+            <div className="gd-field-label">{t("confirm.approvedBy")}</div>
             <div className="gd-field-content">{state.approvedBy ?? "—"}</div>
           </div>
           <div className="gd-field-value">
-            <div className="gd-field-label">Voice confirmation</div>
+            <div className="gd-field-label">{t("confirm.voiceConfirm")}</div>
             <div className="gd-field-content">
               <StatusPill tone={VOICE_CONFIRM_AVAILABLE ? "ok" : "warn"}>
-                {VOICE_CONFIRM_AVAILABLE ? "available" : "unavailable — use Cancel / Allow once"}
+                {VOICE_CONFIRM_AVAILABLE ? t("confirm.voiceAvailable") : t("confirm.voiceUnavailable")}
               </StatusPill>
             </div>
           </div>

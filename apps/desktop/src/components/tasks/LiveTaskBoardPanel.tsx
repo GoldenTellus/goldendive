@@ -2,6 +2,7 @@ import type { SessionPanelState, SessionTaskStatus } from "../../lib/session";
 import { taskStateTone } from "../../lib/session";
 import { Card, EmptyState, Notice, StatusPill } from "../ui";
 import { SessionTaskDetail } from "../session/SessionTaskDetail";
+import { useI18n } from "../../hooks/useI18n";
 
 interface LiveRow {
   taskId: string;
@@ -50,6 +51,7 @@ function rowsFrom(session: SessionPanelState): LiveRow[] {
 }
 
 export function LiveTaskBoardPanel({ session }: { session: SessionPanelState }) {
+  const { t } = useI18n();
   const rows = rowsFrom(session);
   const visible = rows.slice(0, LIVE_ROW_CAP);
   const overflow = Math.max(0, rows.length - LIVE_ROW_CAP);
@@ -57,27 +59,31 @@ export function LiveTaskBoardPanel({ session }: { session: SessionPanelState }) 
 
   return (
     <Card
-      title="Task board"
-      subtitle="Real session tasks from the in-process Tauri session service (current task + bounded local history)"
+      title={t("tasks.boardTitle")}
+      subtitle={t("tasks.liveSubtitle")}
       badge={
         <StatusPill tone={session.status.helperAvailable ? "info" : "warn"}>
-          {session.loading ? "loading" : session.status.helperAvailable ? "live session" : session.status.state}
+          {session.loading
+            ? t("common.loading")
+            : session.status.helperAvailable
+              ? t("tasks.liveBadge")
+              : session.status.state}
         </StatusPill>
       }
       testId="task-board"
     >
-      {session.loading ? <Notice tone="info">Loading session tasks…</Notice> : null}
+      {session.loading ? <Notice tone="info">{t("tasks.liveLoading")}</Notice> : null}
       {session.error ? <Notice tone="bad">{session.error}</Notice> : null}
       {!session.status.helperAvailable ? (
         <Notice tone="warn">
-          Helper socket unavailable ({session.status.helper.code}); no live task can run. {helperDetail}
+          {t("tasks.liveHelperUnavailable", { code: session.status.helper.code, detail: helperDetail })}
         </Notice>
       ) : null}
 
       {visible.length === 0 ? (
-        <EmptyState>No real session tasks yet. Run a task from Session / Run; demo rows are preview-only.</EmptyState>
+        <EmptyState>{t("tasks.liveEmpty")}</EmptyState>
       ) : (
-        <div className="gd-task-list" role="list" aria-label="Live session tasks">
+        <div className="gd-task-list" role="list" aria-label={t("tasks.liveAria")}>
           {visible.map((row) => (
             <div key={row.taskId} className="gd-task-row" role="listitem">
               <div className="gd-task-row-top">
@@ -90,19 +96,17 @@ export function LiveTaskBoardPanel({ session }: { session: SessionPanelState }) 
                 <StatusPill tone={taskStateTone(row.status)}>{row.status}</StatusPill>
               </div>
               <div className="gd-button-row" style={{ marginTop: 6 }}>
-                {row.effect ? <StatusPill tone="neutral">effect {row.effect}</StatusPill> : null}
+                {row.effect ? <StatusPill tone="neutral">{t("task.effect", { effect: row.effect })}</StatusPill> : null}
                 {row.error ? <StatusPill tone="bad">{row.error}</StatusPill> : null}
               </div>
             </div>
           ))}
-          {overflow > 0 ? <StatusPill tone="warn">+{overflow} more (show in Session / Run history)</StatusPill> : null}
+          {overflow > 0 ? <StatusPill tone="warn">{t("tasks.liveMore", { count: overflow })}</StatusPill> : null}
         </div>
       )}
 
       {session.currentTask ? <SessionTaskDetail task={session.currentTask} /> : null}
-      <Notice tone="info">
-        Six-clock reports and the simulated 6s/20s demo timers are preview-only; no ClockReport stream is wired yet.
-      </Notice>
+      <Notice tone="info">{t("tasks.liveNotice")}</Notice>
     </Card>
   );
 }

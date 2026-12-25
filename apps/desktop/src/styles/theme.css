@@ -1,0 +1,179 @@
+/* Light theme tokens ([data-theme="light"]), skip link, focus and reduced-motion baseline.
+   Uses existing --lg-* Glisse tokens and maps --gd-* shell tokens for >=4.5:1 contrast. */
+
+:where(html) {
+  color-scheme: dark;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --gd-gold: #8a5a08;
+  --gd-gold-soft: rgba(138, 90, 8, 0.1);
+  --gd-panel: rgba(255, 255, 255, 0.78);
+  --gd-panel-strong: rgba(255, 255, 255, 0.94);
+  --gd-border: rgba(20, 30, 50, 0.14);
+  --gd-text: #141a24;
+  --gd-muted: #485364;
+  --gd-bad: #b42318;
+  --gd-bad-bg: rgba(180, 35, 24, 0.1);
+  --gd-warn: #7a4200;
+  --gd-warn-bg: rgba(160, 90, 0, 0.12);
+  --gd-ok: #17663a;
+  --gd-ok-bg: rgba(23, 102, 58, 0.12);
+  --gd-info: #0b4f9e;
+  --gd-info-bg: rgba(11, 79, 158, 0.1);
+  --gd-focus: #0b4f9e;
+}
+
+[data-theme="light"] body {
+  color: var(--gd-text);
+  background:
+    radial-gradient(1100px 600px at 18% -10%, rgba(120, 165, 230, 0.28), transparent 60%),
+    radial-gradient(900px 620px at 92% 8%, rgba(214, 166, 90, 0.2), transparent 58%),
+    linear-gradient(150deg, #f6f8fc 0%, #eef2f8 48%, #f8f9fc 100%);
+}
+
+[data-theme="light"] .gd-sidebar {
+  background: var(--lg-sidebar-glass, rgba(240, 243, 248, 0.82));
+}
+
+/* Primary surfaces that previously relied on white-on-dark rgba tints. */
+[data-theme="light"] .gd-pill,
+[data-theme="light"] .gd-notice,
+[data-theme="light"] .gd-field-value,
+[data-theme="light"] .gd-clock-cell,
+[data-theme="light"] .gd-list-item,
+[data-theme="light"] .gd-history-item,
+[data-theme="light"] .gd-permission-item,
+[data-theme="light"] .gd-output-preview,
+[data-theme="light"] .gd-input,
+[data-theme="light"] .gd-session-textarea,
+[data-theme="light"] .gd-session-input {
+  background: rgba(20, 30, 50, 0.045);
+}
+
+[data-theme="light"] .gd-code {
+  background: rgba(20, 30, 50, 0.08);
+}
+
+[data-theme="light"] .gd-preview-card {
+  background: rgba(255, 255, 255, 0.66);
+}
+
+[data-theme="light"] .gd-notice-info {
+  border-color: rgba(11, 79, 158, 0.35);
+}
+
+[data-theme="light"] .gd-notice-warn {
+  border-color: rgba(160, 90, 0, 0.4);
+  color: var(--gd-warn);
+}
+
+[data-theme="light"] .gd-notice-bad {
+  border-color: rgba(180, 35, 24, 0.4);
+  color: var(--gd-bad);
+}
+
+[data-theme="light"] .gd-notice-ok {
+  border-color: rgba(23, 102, 58, 0.4);
+  color: var(--gd-ok);
+}
+
+[data-theme="light"] .gd-demo-banner {
+  border-color: rgba(138, 90, 8, 0.45);
+  color: var(--gd-warn);
+}
+
+[data-theme="light"] .gd-demo-tag {
+  background: rgba(138, 90, 8, 0.14);
+  color: var(--gd-gold);
+}
+
+[data-theme="light"] .gd-pill-ok {
+  border-color: rgba(23, 102, 58, 0.35);
+}
+
+[data-theme="light"] .gd-pill-warn {
+  border-color: rgba(160, 90, 0, 0.4);
+}
+
+[data-theme="light"] .gd-pill-bad {
+  border-color: rgba(180, 35, 24, 0.35);
+}
+
+[data-theme="light"] .gd-pill-info {
+  border-color: rgba(11, 79, 158, 0.35);
+}
+
+[data-theme="light"] .gd-step-chip[aria-current="step"],
+[data-theme="light"] .gd-history-item[aria-pressed="true"] {
+  border-color: var(--gd-gold);
+}
+
+[data-theme="light"] .gd-panel-window {
+  background: rgba(250, 251, 253, 0.92);
+  border-color: var(--gd-border);
+}
+
+[data-theme="light"] .gd-panel-window-body {
+  background: rgba(20, 30, 50, 0.04);
+  border-color: var(--gd-border);
+}
+
+[data-theme="light"] .gd-panel-window[data-panel="draw"] .gd-panel-window-body,
+[data-theme="light"] .gd-panel-window[data-panel="point"] .gd-panel-window-body {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+[data-theme="light"] .gd-session-input::placeholder,
+[data-theme="light"] .gd-session-textarea::placeholder,
+[data-theme="light"] .gd-input::placeholder {
+  color: var(--gd-muted);
+}
+
+/* Keyboard accessibility: visible focus for all interactive elements. */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--gd-focus, var(--lg-ring, #8ab4ff));
+  outline-offset: 2px;
+}
+
+.gd-skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 1000;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--gd-border);
+  background: var(--gd-panel-strong);
+  color: var(--gd-text);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.gd-skip-link:focus-visible {
+  transform: translateY(0);
+}
+
+/* Reduce motion: disable transitions/animations when the OS asks for it. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

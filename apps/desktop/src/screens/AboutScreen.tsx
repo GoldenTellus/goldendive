@@ -11,6 +11,7 @@ import {
 } from "../lib/bridge";
 import { Card, Notice, Row, StatusPill } from "../components/ui";
 import { RefreshIcon } from "../components/icons";
+import { useI18n } from "../hooks/useI18n";
 
 export interface AboutScreenProps {
   backend: BackendSnapshot;
@@ -52,6 +53,7 @@ const COMMAND_NOTES: Record<(typeof TAURI_COMMANDS)[number], string> = {
 };
 
 export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProps) {
+  const { t } = useI18n();
   const consent = evaluateConsent(onboarding);
   const gate = sessionGate(onboarding);
   const progress = onboardingProgress(onboarding);
@@ -60,69 +62,69 @@ export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProp
   const realProbe = backend.source === "tauri" && permissions.probed;
   const sourceLabel =
     backend.source === "mock"
-      ? "Web preview mock (Tauri backend unavailable)"
+      ? t("common.webPreviewUnavailable")
       : backend.status.liveProbe
-        ? "Tauri backend · live helper/relay probes"
-        : "Tauri backend";
+        ? t("common.tauriBackendLive")
+        : t("common.tauriBackend");
 
   return (
     <div className="gd-grid">
       <Card
-        title="About goldendive"
-        subtitle="Version, runtime, provenance and the mock vs real backend boundary"
-        badge={<StatusPill tone={backend.source === "mock" ? "warn" : "info"}>{backend.source === "mock" ? "mock preview" : "Tauri"}</StatusPill>}
+        title={t("about.title")}
+        subtitle={t("about.subtitle")}
+        badge={<StatusPill tone={backend.source === "mock" ? "warn" : "info"}>{backend.source === "mock" ? t("common.mockPreview") : "Tauri"}</StatusPill>}
         testId="about-screen"
       >
         <div className="gd-stack">
           <div className="gd-kv-grid">
             <div className="gd-field-value">
-              <div className="gd-field-label">App version</div>
+              <div className="gd-field-label">{t("about.appVersion")}</div>
               <div className="gd-field-content">{backend.status.appName} {backend.version.version}</div>
             </div>
             <div className="gd-field-value">
-              <div className="gd-field-label">Tauri version</div>
+              <div className="gd-field-label">{t("about.tauriVersion")}</div>
               <div className="gd-field-content">{backend.version.tauriVersion}</div>
             </div>
             <div className="gd-field-value">
-              <div className="gd-field-label">Build profile</div>
+              <div className="gd-field-label">{t("about.buildProfile")}</div>
               <div className="gd-field-content">{backend.version.buildProfile}</div>
             </div>
             <div className="gd-field-value">
-              <div className="gd-field-label">Platform / arch</div>
+              <div className="gd-field-label">{t("about.platformArch")}</div>
               <div className="gd-field-content">{backend.status.platform} / {backend.status.arch}</div>
             </div>
           </div>
 
-          <Row label="Backend source" hint={backend.status.backendWiring}>
+          <Row label={t("about.backendSource")} hint={backend.status.backendWiring}>
             <StatusPill tone={backend.source === "mock" ? "warn" : "info"}>{sourceLabel}</StatusPill>
-            {backend.loading ? <StatusPill tone="neutral">refreshing…</StatusPill> : null}
+            {backend.loading ? <StatusPill tone="neutral">{t("about.refreshing")}</StatusPill> : null}
           </Row>
-          <Row label="Helper health" hint={backend.helper.detail}>
+          <Row label={t("about.helperHealth")} hint={backend.helper.detail}>
             <StatusPill tone={helperPillTone(backend.helper.state)}>{backend.helper.state}</StatusPill>
             {backend.helper.code !== "ok" && backend.helper.code !== "mock" ? (
               <StatusPill tone="neutral">{backend.helper.code}</StatusPill>
             ) : null}
             {backend.helper.simulated ? (
-              <StatusPill tone="neutral">stub / mock</StatusPill>
+              <StatusPill tone="neutral">{t("common.stubMock")}</StatusPill>
             ) : backend.helper.liveProbe ? (
-              <StatusPill tone="info">live probe</StatusPill>
+              <StatusPill tone="info">{t("common.liveProbe")}</StatusPill>
             ) : null}
           </Row>
-          <Row label="Relay state" hint={backend.relay.detail}>
+          <Row label={t("about.relayState")} hint={backend.relay.detail}>
             <StatusPill tone={relayPillTone(backend.relay.state)}>{backend.relay.state}</StatusPill>
             {backend.relay.code !== "ok" && backend.relay.code !== "mock" ? (
               <StatusPill tone="neutral">{backend.relay.code}</StatusPill>
             ) : null}
             {backend.relay.simulated ? (
-              <StatusPill tone="neutral">stub / mock</StatusPill>
+              <StatusPill tone="neutral">{t("common.stubMock")}</StatusPill>
             ) : backend.relay.liveProbe ? (
-              <StatusPill tone="info">live probe</StatusPill>
+              <StatusPill tone="info">{t("common.liveProbe")}</StatusPill>
             ) : null}
           </Row>
           {backend.relay.available && backend.relay.safety ? (
             <Row
-              label="Relay safety / bridge / taps"
-              hint={backend.relay.bridge?.detail || "Parsed from the relay control-socket status reply."}
+              label={t("about.relaySafety")}
+              hint={backend.relay.bridge?.detail || t("about.relayHint")}
             >
               <StatusPill tone={backend.relay.safety.enabled ? "ok" : "warn"}>
                 safety {backend.relay.safety.enabled ? "enabled" : "disabled"}
@@ -154,21 +156,23 @@ export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProp
               ) : null}
             </Row>
           ) : null}
-          <Row label="Session state" hint={backend.status.session.detail}>
+          <Row label={t("about.sessionState")} hint={backend.status.session.detail}>
             <StatusPill tone={backend.status.session.state === "ready" ? "ok" : backend.status.session.state === "blocked" ? "warn" : "neutral"}>
               {backend.status.session.state}
             </StatusPill>
-            {backend.status.session.simulated ? <StatusPill tone="neutral">stub / mock</StatusPill> : null}
+            {backend.status.session.simulated ? <StatusPill tone="neutral">{t("common.stubMock")}</StatusPill> : null}
           </Row>
           <Row
-            label="Consent / onboarding gate"
-            hint={`Onboarding progress ${progress.seenCount}/${progress.totalSteps}. UI gate only; the session service requires a reachable helper and Rust/SafetyGate stays authoritative for confirmations/drive consent.`}
+            label={t("about.consentGate")}
+            hint={t("about.consentGateHint", { seen: progress.seenCount, total: progress.totalSteps })}
           >
             <StatusPill tone={consent.valid ? "ok" : "bad"}>
-              {consent.valid ? `consent valid (${consent.recipients.length} recipients)` : `consent ${consent.reason}`}
+              {consent.valid
+                ? t("about.consentValid", { count: consent.recipients.length })
+                : t("about.consentState", { reason: consent.reason })}
             </StatusPill>
             <StatusPill tone={gate.sessionAllowed ? "ok" : "bad"}>
-              {gate.sessionAllowed ? "session allowed by consent" : "zero session / zero frames"}
+              {gate.sessionAllowed ? t("about.sessionAllowed") : t("about.zeroFrames")}
             </StatusPill>
           </Row>
 
@@ -180,7 +184,7 @@ export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProp
               loading={backend.loading}
               onClick={() => void backend.refreshAll()}
             >
-              Refresh diagnostics
+              {t("about.refreshDiagnostics")}
             </Button>
             <Button
               size="sm"
@@ -189,25 +193,25 @@ export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProp
               loading={backend.refreshingPermissions}
               onClick={() => void backend.refreshPermissions()}
             >
-              Refresh permission probe
+              {t("about.refreshPermission")}
             </Button>
             <Button size="sm" variant="glass" onClick={() => onNavigate("onboarding")}>
-              Open Permissions &amp; onboarding
+              {t("about.openOnboarding")}
             </Button>
           </div>
-          {backend.error ? <Notice tone="warn">Last refresh warning: {backend.error}</Notice> : null}
+          {backend.error ? <Notice tone="warn">{t("about.lastWarning", { error: backend.error })}</Notice> : null}
         </div>
       </Card>
 
       <Card
-        title="Diagnostics snapshot"
-        subtitle="Backend commands, permission probe and privacy boundaries"
-        badge={<StatusPill tone={realProbe ? "info" : "warn"}>{realProbe ? "real OS preflight" : "not probed (mock)"}</StatusPill>}
+        title={t("about.diagTitle")}
+        subtitle={t("about.diagSubtitle")}
+        badge={<StatusPill tone={realProbe ? "info" : "warn"}>{realProbe ? t("about.realPreflight") : t("about.notProbedMock")}</StatusPill>}
       >
         <div className="gd-stack">
           <div>
             <div className="gd-field-label" style={{ marginBottom: 5 }}>
-              Permission probe ({permissions.platform})
+              {t("about.permissionProbe", { platform: permissions.platform })}
             </div>
             <div className="gd-button-row">
               {REQUIRED_PERMISSION_ORDER.map((id) => {
@@ -231,7 +235,7 @@ export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProp
                 );
               })}
               <StatusPill tone={permissions.driverExtension.state === "installed" ? "ok" : "neutral"}>
-                driver extension: {permissions.driverExtension.state}
+                {t("about.driverExtension", { state: permissions.driverExtension.state })}
               </StatusPill>
             </div>
             <div className="gd-hint" style={{ marginTop: 6 }}>
@@ -241,13 +245,13 @@ export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProp
 
           <div>
             <div className="gd-field-label" style={{ marginBottom: 5 }}>
-              Tauri command surface
+              {t("about.commandSurface")}
             </div>
             <table className="gd-table">
               <thead>
                 <tr>
-                  <th>Command</th>
-                  <th>Shell behavior</th>
+                  <th>{t("about.colCommand")}</th>
+                  <th>{t("about.colBehavior")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -263,15 +267,11 @@ export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProp
             </table>
           </div>
 
-          <Notice tone="info">
-            Offline diagnostic export is <strong>not implemented</strong> in this shell — there is no fake export button.
-            Logs are local-only; no remote telemetry is sent. Support/diagnostics redaction (64KB tail, field whitelist)
-            lands with gd-trace wiring.
-          </Notice>
+          <Notice tone="info">{t("about.notImplemented")}</Notice>
         </div>
       </Card>
 
-      <Card title="Remaining gaps & next wiring steps" subtitle="What this shell intentionally does not claim yet" className="gd-grid-wide">
+      <Card title={t("about.gapsTitle")} subtitle={t("about.gapsSubtitle")} className="gd-grid-wide">
         <div className="gd-stack">
           <ul className="gd-list">
             <li className="gd-list-item">Native macOS panels/windows: secondary HUD/Draw/Point/Task board/Output WebView windows are created via Tauri commands, but NSPanel nonactivating style, screenSaver level, click-through hit rects, multi-Space/multi-display geometry, sharingType runtime probe (CGWindowList), NSVisualEffectView and CGEventTap remain unimplemented; Tauri maps on-top to floating level and sharingType via content_protected.</li>
@@ -282,9 +282,7 @@ export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProp
             <li className="gd-list-item">Starter icons inherited from the Tauri PoC are placeholders and must be replaced with original goldendive assets before release (scope N-06).</li>
           </ul>
           <div className="gd-hint">
-            Provenance: promoted from <span className="gd-mono">spikes/tauri-glisse-poc</span> on main; stack Tauri 2 + React 19 +
-            TypeScript + Vite + Glisse 1.0.2 (glisse is MIT). No upstream Skypro/OpenSkydive/StarDive brand assets or source
-            files are copied here.
+            {t("about.provenance")}
           </div>
         </div>
       </Card>

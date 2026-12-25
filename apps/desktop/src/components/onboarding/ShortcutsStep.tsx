@@ -2,15 +2,17 @@ import { Button } from "glisse";
 import { Notice, StatusPill } from "../ui";
 import type { OnboardingState } from "../../lib/onboarding";
 import { canComplete, completeOnboarding, evaluateConsent } from "../../lib/onboarding";
+import { useI18n } from "../../hooks/useI18n";
+import type { MessageKey } from "../../lib/i18n";
 
-const SHORTCUT_ROWS = [
-  ["Esc (single)", "Stop speech + clear ink; does not stop listening or the task"],
-  ["Esc twice within 1s", "killAll: stop task/approval/capture, label → paused, live voice → listeningPaused"],
-  ["Esc (confirm)", "Deny; Return = default cancel; “Allow once” has no Return shortcut"],
-  ["Esc (HUD)", "Stop listening → stop run → close HUD"],
-  ["⌘N", "New task in HUD"],
-  ["⌘= / ⌘+ / ⌘− / ⌘0", "HUD scale 70–160% in 10% steps / reset to 100%"],
-  ["Drag ≥3pt", "HUD drag; shorter movement is a click and takes key"],
+const SHORTCUT_ROWS: Array<[MessageKey, MessageKey]> = [
+  ["shortcut.keys.escSingle", "shortcut.behavior.escSingle"],
+  ["shortcut.keys.escDouble", "shortcut.behavior.escDouble"],
+  ["shortcut.keys.escConfirm", "shortcut.behavior.escConfirm"],
+  ["shortcut.keys.escHud", "shortcut.behavior.escHud"],
+  ["shortcut.keys.cmdN", "shortcut.behavior.cmdN"],
+  ["shortcut.keys.cmdZoom", "shortcut.behavior.cmdZoom"],
+  ["shortcut.keys.drag", "shortcut.behavior.drag"],
 ];
 
 export function ShortcutsStep({
@@ -20,6 +22,7 @@ export function ShortcutsStep({
   state: OnboardingState;
   onChange: (next: OnboardingState) => void;
 }) {
+  const { t } = useI18n();
   const check = canComplete(state);
   const consent = evaluateConsent(state);
   const completed = state.completedAt !== null && check.ok;
@@ -32,20 +35,20 @@ export function ShortcutsStep({
   return (
     <div className="gd-stack">
       <div className="gd-table-wrap">
-        <table className="gd-table" aria-label="Shortcut and safety reference">
+        <table className="gd-table" aria-label={t("shortcutsStep.tableAria")}>
           <thead>
             <tr>
-              <th>Input</th>
-              <th>Behavior</th>
+              <th>{t("settings.shortcuts.input")}</th>
+              <th>{t("settings.shortcuts.behavior")}</th>
             </tr>
           </thead>
           <tbody>
             {SHORTCUT_ROWS.map(([keys, behavior]) => (
               <tr key={keys}>
                 <td>
-                  <span className="gd-mono">{keys}</span>
+                  <span className="gd-mono">{t(keys)}</span>
                 </td>
-                <td>{behavior}</td>
+                <td>{t(behavior)}</td>
               </tr>
             ))}
           </tbody>
@@ -53,42 +56,42 @@ export function ShortcutsStep({
       </div>
 
       <div className="gd-field-value">
-        <div className="gd-field-label">Completion requirements</div>
+        <div className="gd-field-label">{t("shortcutsStep.completion")}</div>
         <div className="gd-field-content">
           <div>
-            Consent covering current recipients:{" "}
-            <StatusPill tone={consent.valid ? "ok" : "bad"}>{consent.valid ? "valid" : consent.reason}</StatusPill>
+            {t("shortcutsStep.consentReq")}{" "}
+            <StatusPill tone={consent.valid ? "ok" : "bad"}>
+              {consent.valid ? t("shortcutsStep.valid") : consent.reason}
+            </StatusPill>
           </div>
           <div style={{ marginTop: 5 }}>
-            Required gates seen:{" "}
-            <StatusPill tone={check.ok ? "ok" : "warn"}>{check.ok ? "consent + permissions" : "incomplete"}</StatusPill>
+            {t("shortcutsStep.gates")}{" "}
+            <StatusPill tone={check.ok ? "ok" : "warn"}>
+              {check.ok ? t("shortcutsStep.gatesValue") : t("shortcutsStep.incomplete")}
+            </StatusPill>
           </div>
         </div>
       </div>
 
       {completed ? (
         <Notice tone="ok">
-          Onboarding complete at {state.completedAt}. Consent is recorded for{" "}
-          {consent.recipients.length || 0} external recipient(s). Session/frame capture remains blocked until the real
-          backend session is wired, and Rust/SafetyGate stays authoritative.
+          {t("shortcutsStep.complete", {
+            at: state.completedAt ?? "",
+            count: consent.recipients.length || 0,
+          })}
         </Notice>
       ) : (
         <div className="gd-stack">
           {!check.ok ? (
-            <Notice tone="warn">
-              Cannot finish yet: {check.reasons.join("; ")}. Go back to the required gates to complete them.
-            </Notice>
+            <Notice tone="warn">{t("shortcutsStep.cannotFinish", { reasons: check.reasons.join("; ") })}</Notice>
           ) : (
-            <Notice tone="info">
-              All gates are satisfied. Finishing saves completion locally; consent remains tied to the current recipient
-              set and any later recipient change requires re-consent.
-            </Notice>
+            <Notice tone="info">{t("shortcutsStep.allGates")}</Notice>
           )}
           <div className="gd-button-row">
             <Button variant="filled" onClick={finish} disabled={!check.ok} data-testid="finish-onboarding">
-              Finish onboarding
+              {t("shortcutsStep.finish")}
             </Button>
-            <span className="gd-hint">Progress is saved on every page; restarting never implies consent.</span>
+            <span className="gd-hint">{t("shortcutsStep.progressHint")}</span>
           </div>
         </div>
       )}

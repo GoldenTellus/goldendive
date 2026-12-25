@@ -18,28 +18,30 @@ import {
 } from "../../lib/point";
 import { REQUIRED_PERMISSION_ORDER, helperPillTone, relayPillTone } from "../../lib/bridge";
 import { NativePanelsPanel } from "../panels/NativePanelsPanel";
+import { useI18n } from "../../hooks/useI18n";
 
 export function PointPanel({ settings, onChange, onNavigate }: SettingsPanelProps) {
+  const { t } = useI18n();
   const point = settings.point;
   const update = (patch: Partial<typeof point>) =>
     onChange(updateSettings(settings, { point: { ...point, ...patch } }));
   return (
     <div className="gd-stack">
-      <Row label="Point overlay enabled" hint="Default off; only triggered on explicit user request; batch ends after 10 minutes or on forward.">
+      <Row label={t("settings.point.enabled")} hint="Default off; only triggered on explicit user request; batch ends after 10 minutes or on forward.">
         <Switch
-          aria-label="Point overlay enabled"
+          aria-label={t("settings.point.enabled")}
           checked={point.enabled}
           onCheckedChange={(checked) => update({ enabled: checked })}
         />
       </Row>
-      <Row label="Pointer context" hint="Skips goldendive's own ignore-mouse windows when resolving the pointer target.">
+      <Row label={t("settings.point.pointer")} hint="Skips goldendive's own ignore-mouse windows when resolving the pointer target.">
         <Switch
           aria-label="Point pointer context"
           checked={point.pointerContext}
           onCheckedChange={(checked) => update({ pointerContext: checked })}
         />
       </Row>
-      <Row label="Ring duration" hint={`Clamped ${POINT_RING_MIN_SECONDS}–${POINT_RING_MAX_SECONDS}s; default 6s. Mark fade is fixed at ${POINT_MARK_FADE_MS / 1000}s.`}>
+      <Row label={t("settings.point.ring")} hint={`Clamped ${POINT_RING_MIN_SECONDS}–${POINT_RING_MAX_SECONDS}s; default 6s. Mark fade is fixed at ${POINT_MARK_FADE_MS / 1000}s.`}>
         <span className="gd-mono">{clampRingSeconds(point.ringSeconds)}s</span>
         <Slider
           aria-label="Point ring duration seconds"
@@ -52,10 +54,9 @@ export function PointPanel({ settings, onChange, onNavigate }: SettingsPanelProp
         />
       </Row>
       <Notice tone="info">
-        Point panel is screenSaver level, nonactivating, click-through, never key, sharingType=.none. Batch window is{" "}
-        {POINT_BATCH_MAX_MS / 60_000} minutes.{" "}
+        {t("settings.point.notice", { minutes: POINT_BATCH_MAX_MS / 60_000 })}{" "}
         <Button size="sm" variant="glass" onClick={() => onNavigate("point")}>
-          Open Point overlay controls
+          {t("settings.point.open")}
         </Button>
       </Notice>
     </div>
@@ -63,10 +64,11 @@ export function PointPanel({ settings, onChange, onNavigate }: SettingsPanelProp
 }
 
 export function ModelOutputPanel({ settings, onChange, onboarding, backend, onNavigate }: SettingsPanelProps) {
+  const { t } = useI18n();
   return (
     <div className="gd-stack">
       <Row
-        label="Output card timeout"
+        label={t("settings.model.outputTimeout")}
         hint={`Default ${OUTPUT_CARD_DEFAULT_SECONDS}s, clamped ${OUTPUT_CARD_MIN_SECONDS}–${OUTPUT_CARD_MAX_SECONDS}s. Hover pauses; leaving resets from full.`}
       >
         <span className="gd-mono">{settings.outputSeconds}s</span>
@@ -80,37 +82,36 @@ export function ModelOutputPanel({ settings, onChange, onboarding, backend, onNa
           style={{ width: 140 }}
         />
       </Row>
-      <Row label="Helper health" hint={backend.helper.detail}>
+      <Row label={t("settings.model.helperHealth")} hint={backend.helper.detail}>
         <StatusPill tone={helperPillTone(backend.helper.state)}>{backend.helper.state}</StatusPill>
         {backend.helper.code !== "ok" && backend.helper.code !== "mock" ? (
           <StatusPill tone="neutral">{backend.helper.code}</StatusPill>
         ) : null}
         {backend.helper.simulated ? (
-          <StatusPill tone="neutral">stub / mock</StatusPill>
+          <StatusPill tone="neutral">{t("common.stubMock")}</StatusPill>
         ) : backend.helper.liveProbe ? (
-          <StatusPill tone="info">live probe</StatusPill>
+          <StatusPill tone="info">{t("common.liveProbe")}</StatusPill>
         ) : null}
       </Row>
-      <Row label="Relay state" hint={backend.relay.detail}>
+      <Row label={t("settings.model.relayState")} hint={backend.relay.detail}>
         <StatusPill tone={relayPillTone(backend.relay.state)}>{backend.relay.state}</StatusPill>
         {backend.relay.code !== "ok" && backend.relay.code !== "mock" ? (
           <StatusPill tone="neutral">{backend.relay.code}</StatusPill>
         ) : null}
         {backend.relay.simulated ? (
-          <StatusPill tone="neutral">stub / mock</StatusPill>
+          <StatusPill tone="neutral">{t("common.stubMock")}</StatusPill>
         ) : backend.relay.liveProbe ? (
-          <StatusPill tone="info">live probe</StatusPill>
+          <StatusPill tone="info">{t("common.liveProbe")}</StatusPill>
         ) : null}
       </Row>
       <div>
-        <div className="gd-field-label">Current recipient set (from onboarding)</div>
+        <div className="gd-field-label">{t("settings.model.recipients")}</div>
         <RecipientList selection={onboarding.model} />
       </div>
       <Notice tone="info">
-        BYOK provider config.json editing is available in the BYOK Providers section (env var names only; raw keys are
-        never stored). Relay arm/disarm and Keychain key storage are still not wired in this shell.{" "}
+        {t("settings.model.notice")}{" "}
         <Button size="sm" variant="glass" onClick={() => onNavigate("onboarding")}>
-          Open onboarding model steps
+          {t("settings.model.openOnboarding")}
         </Button>
       </Notice>
     </div>
@@ -118,16 +119,19 @@ export function ModelOutputPanel({ settings, onChange, onboarding, backend, onNa
 }
 
 export function PermissionsSummaryPanel({ backend, onNavigate }: SettingsPanelProps) {
+  const { t } = useI18n();
   const permissions = backend.permissions;
   const items = new Map(permissions.items.map((item) => [item.id, item]));
   const realProbe = backend.source === "tauri" && permissions.probed;
   return (
     <div className="gd-stack">
       <Row
-        label="Probe source"
+        label={t("settings.permissions.probeSource")}
         hint={realProbe ? "Read-only OS preflight in the Tauri macOS build." : permissions.note}
       >
-        <StatusPill tone={realProbe ? "info" : "warn"}>{realProbe ? "real OS preflight" : "mock / unavailable"}</StatusPill>
+        <StatusPill tone={realProbe ? "info" : "warn"}>
+          {realProbe ? t("common.realOsPreflight") : t("common.mockUnavailable")}
+        </StatusPill>
         <Button
           size="sm"
           variant="glass"
@@ -135,7 +139,7 @@ export function PermissionsSummaryPanel({ backend, onNavigate }: SettingsPanelPr
           loading={backend.refreshingPermissions}
           onClick={() => void backend.refreshPermissions()}
         >
-          Refresh
+          {t("settings.permissions.refresh")}
         </Button>
       </Row>
       {REQUIRED_PERMISSION_ORDER.map((id) => {
@@ -159,16 +163,15 @@ export function PermissionsSummaryPanel({ backend, onNavigate }: SettingsPanelPr
           </Row>
         );
       })}
-      <Row label="Karabiner driver extension" hint={permissions.driverExtension.detail}>
+      <Row label={t("settings.permissions.driver")} hint={permissions.driverExtension.detail}>
         <StatusPill tone={permissions.driverExtension.state === "installed" ? "ok" : "neutral"}>
           {permissions.driverExtension.state}
         </StatusPill>
       </Row>
       <Notice tone="info">
-        Driver extension approval and TCC grants are owner steps only; this shell never prompts, installs drivers or runs
-        tccutil.{" "}
+        {t("settings.permissions.notice")}{" "}
         <Button size="sm" variant="glass" onClick={() => onNavigate("onboarding")}>
-          Open Permissions & onboarding
+          {t("settings.permissions.open")}
         </Button>
       </Notice>
     </div>
@@ -180,21 +183,27 @@ export function WindowsPanel({ backend, settings }: SettingsPanelProps) {
 }
 
 export function AboutSummaryPanel({ backend, onNavigate }: SettingsPanelProps) {
-  const source = backend.source === "mock" ? "Web preview mock (Tauri unavailable)" : backend.status.liveProbe ? "Tauri backend · live helper/relay probes" : "Tauri backend";
+  const { t } = useI18n();
+  const source =
+    backend.source === "mock"
+      ? t("settings.about.mockTauri")
+      : backend.status.liveProbe
+        ? t("common.tauriBackendLive")
+        : t("common.tauriBackend");
   return (
     <div className="gd-stack">
-      <Row label="Version" hint={backend.version.tauriVersion}>
+      <Row label={t("settings.about.version")} hint={backend.version.tauriVersion}>
         <StatusPill tone="neutral">
           {backend.status.appName} {backend.version.version}
         </StatusPill>
       </Row>
-      <Row label="Backend source" hint={backend.status.backendWiring}>
+      <Row label={t("settings.about.backendSource")} hint={backend.status.backendWiring}>
         <StatusPill tone={backend.source === "mock" ? "warn" : "info"}>{source}</StatusPill>
       </Row>
       <Notice tone="info">
-        No remote telemetry; logs and diagnostics are local-only.{" "}
+        {t("settings.about.notice")}{" "}
         <Button size="sm" variant="glass" onClick={() => onNavigate("about")}>
-          Open About & diagnostics
+          {t("settings.about.open")}
         </Button>
       </Notice>
     </div>

@@ -10,6 +10,7 @@ import { SharingPanel } from "../components/home/SharingPanel";
 import { NativePanelsPanel } from "../components/panels/NativePanelsPanel";
 import { SessionRunPanel } from "../components/session/SessionRunPanel";
 import { HelperLifecycleCard } from "../components/helper/HelperLifecyclePanel";
+import { useI18n } from "../hooks/useI18n";
 
 export interface HomeScreenProps {
   backend: BackendSnapshot;
@@ -21,7 +22,8 @@ export interface HomeScreenProps {
 }
 
 export function HomeScreen({ backend, onboarding, settings, onUpdateSettings, onNavigate, resumeNotice }: HomeScreenProps) {
-  const specsSource = backend.source === "tauri" ? "Tauri backend / gd-desktop::spec_for" : "frontend mirror (mock)";
+  const { t } = useI18n();
+  const specsSource = backend.source === "tauri" ? t("home.sourceTauriSpecs") : t("home.sourceFrontendMirror");
   return (
     <div className="gd-grid">
       <div className="gd-grid-wide">
