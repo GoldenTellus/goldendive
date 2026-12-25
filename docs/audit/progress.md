@@ -73,8 +73,13 @@
 | #70 | `2d69149` | 审计文档：记录 VHID 合并与 owner P0 步骤 | 256 |
 | #71 | `c0600c6` | VHID 实装修复：`vhid_status` 通过 launchd label 识别 UUID 命名 bridge，endpoint 路径只去 CR/LF（保留空格） | 256 |
 | #72 | `d17b47b` | `gd-macos-client` app-side VHID bridge client（manifest/endpoint/token 校验、AUTH 首帧、status/pointing/keyboard/reset）+ doctor 测试注入 candidates 去宿主依赖 | 272 |
+| #73 | `ba40029` | 审计文档：真机 P1–P3 安装/TCC 记录、VHID README 更新 | 272 |
+| #74 | `b240899` | 单二进制主 App + `--helper` 模式打包（去掉 nested GoldendiveNative.app，统一 TCC 身份） | 272 |
+| #75 | `ab2c176` | `native/macos-input-relay`：event tap/relay 纯策略核心 + `macos-input-probe` T1–T8 可见性探针 + CI `native-input-relay` | 272 |
+| #76 | `bd4dba9` | `native/macos-helper` 剩余 C-01 ops（frame/screenshot/region/displays/query/hash/windows/act/click/drag/scroll/type/typetarget/key/pid/quit/mirror_status；118 Swift tests） | 272 |
+| #77 | `f5331bf` | P6 修复：驱动扩展 activation 20s 上限（reboot-needed 不挂死）+ 卸载清空 org.pqrs 空目录 | 272 |
 
-当前 `cargo test --workspace --all-targets`：**272 passed, 0 failed**（2026-12-25 本地复核；另有 native/macos-helper Swift 78 tests；VHID `scripts/tests/test_vhid.py` 与 `test_vhid_bridge.py` 本地通过）；CI 含 macOS-intel/Ubuntu/Windows、Swift helper、native-vhid-bridge 与 security-supply-chain job。CI 配置见 `.github/workflows/ci.yml`（三平台均跑 `cargo test --workspace --all-targets`；macOS 额外 fmt/clippy）。
+当前 `cargo test --workspace --all-targets`：**272 passed, 0 failed**（2026-12-25 本地复核；另有 native/macos-helper Swift **118 tests**、`native/macos-input-relay` C/CLI/mock-bridge 测试、VHID `scripts/tests/test_vhid.py` 与 `test_vhid_bridge.py` 本地通过）；CI 含 macOS-intel/Ubuntu/Windows、Swift helper + package-local smoke、native-vhid-bridge、native-input-relay 与 security-supply-chain job。CI 配置见 `.github/workflows/ci.yml`（三平台均跑 `cargo test --workspace --all-targets`；macOS 额外 fmt/clippy）。
 
 ## 尚未完成（1.0 仍需继续）
 
@@ -92,9 +97,9 @@
 - rust-anything ≥3 crate gate/CI contract（当前仅 action-result 试点）。
 - 依赖审批/许可审计与 `cargo audit`/`cargo deny` CI 门禁（详见 `docs/audit/user-actions.md`）。
 - gd-desktop 的 Tauri 实际窗口/原生插件（NSPanel/level/sharing/ignoresMouse/NSVisualEffectView/CGEventTap）；`apps/desktop` 正式应用。
-- native/macos-helper：Swift JSONL 协议骨架 + 只读 `ax` 树查询已落（安全门先读 role/subrole/identifier、失败 fail-closed、永不读取 AXValue、跳过 secure 子树、caps/truncated 传播；78 Swift tests+smoke；独立隐私复核 PASS）；仍缺抓屏/输入/act/query/hash/mirror、socket/0600/同 UID 校验、签名 bundle/TCC 与 Skypro HID/mirror 迁移（owner 真机门禁）。
-- P0 真机 Spike 1：驱动/bridge/脚本已合入（#69 `f2cb06d`）并已在真机完成 P1–P3：Karabiner v9.0.0 包安装 + 扩展 `[activated enabled]` + bridge READY（`driver_activated=1 driver_connected=1 kbd_ready=1 pointing_ready=1`；带 token AUTH 的 STATUS 全 1）；app-side Rust client 已合入（#72 `d17b47b`：manifest/endpoint/token 校验、AUTH 首帧、status/pointing/keyboard/reset）；仍缺事件 tap/256 槽队列/f42 隧道/桌面 app 接线，以及 owner 执行 P4–P6 与 T1–T8 真机矩阵。
-- 打包：短期 ad-hoc + 终端启动 P0 验证；后续主 App 单二进制 + `--helper` 模式免费统一 TCC 到主 App（owner 已确认）；发布签名/公证（Developer ID）待决定。
+- native/macos-helper：C-01 ops 已全部实现（`ping/health/reset/shutdown/ax/query/element/act/pid/windows/window/quit/click/drag/scroll/type/typetarget/key/frame/hash/screenshot/fullscreen/region/displays/display_frame/mirror_status`；118 Swift tests+smoke；secure 字段拒绝/权限 fail-closed/capture 路径校验）；残余：`frame.stream` unsupported、`route:"skylight"` unsupported（背景走 public CGEventPostToPid）、AXSheet focus guard、helper socket transport/locking 未落，真正 socket 服务与打包统一由主 App `--helper` 承接。
+- P0 真机 Spike 1：P1–P4/P6 真机完成：P1 驱动/bridge 安装（#69）、P2 扩展启用、P3 TCC 四权限、P4 `tccutil reset All` 后重新授权并验证单二进制 LaunchServices 启动 helper `accessibility:true screenRecording:true`（系统设置四项仅余 Goldendive 单行）；P6 `uninstall --driver-only` + 重装完成（#77 修复 reboot-needed 激活挂死与空目录残留）；**重装后扩展显示 `[activated waiting for user]`，macOS 要求重启后 `driver_activated` 才能恢复 true**。T1–T8：`native/macos-input-relay` 纯策略核心 + `macos-input-probe`（#75）已合入并跑出部分真机矩阵（PostToPid/SkyLight 在 Annotated 可见；SLPS 不可见→`degraded.slps`；offline T1–T8 全 pass）；active 5-tap consume/relay worker、cursor 收敛/看门狗运行时接线、T8 卸载/撤销仍待实现，P5 物理基线（真实鼠标/IME/音量亮度/200Hz）需 owner 硬件验证。
+- 打包：单二进制主 App + `--helper` 模式已落（#74）；P4 已验证重授权后四项 TCC 仅 Goldendive 一行、LaunchServices 启动 helper true/true；发布签名/公证（Developer ID）待决定。
 - 真实验收 KPI（95%/P50/P95/反检测 E2E）、发布、基准。
 - 真实 BYOK/真机/权限类验证清单见 `docs/audit/user-actions.md`。
 
