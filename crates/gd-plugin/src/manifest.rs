@@ -3,6 +3,12 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 pub const API_VERSION: u32 = 1;
+/// Default catalog schema version for manifests written before versioning.
+pub const DEFAULT_CATALOG_VERSION: u32 = 1;
+
+fn default_catalog_version() -> u32 {
+    DEFAULT_CATALOG_VERSION
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginAction {
@@ -35,6 +41,9 @@ pub struct Manifest {
     pub license: String,
     #[serde(default)]
     pub source: String,
+    /// Discovery catalog schema version this plugin's action guides target.
+    #[serde(default = "default_catalog_version")]
+    pub catalog_version: u32,
     pub actions: Vec<PluginAction>,
     #[serde(default)]
     pub permissions: PluginPermissions,
@@ -44,12 +53,27 @@ pub struct Manifest {
 pub enum PluginError {
     Parse(String),
     Invalid(String),
+    /// Action/format is declared but intentionally unavailable (e.g. xlsx without
+    /// a ZIP/XML dependency). Never reported as success.
+    Unsupported(String),
 }
 
 impl PluginError {
     pub fn message(&self) -> &str {
         match self {
-            PluginError::Parse(m) | PluginError::Invalid(m) => m,
+            PluginError::Parse(m) | PluginError::Invalid(m) | PluginError::Unsupported(m) => m,
+        }
+    }
+
+    /// Stable error code for host/MCP mapping.
+    pub fn code(&self) -> &'static str {
+        match self {
+            PluginError::Parse(_) => "plugin_parse_error",
+            PluginError::Invalid(message) if message.starts_with("confirmation_required") => {
+                "confirmation_required"
+            }
+            PluginError::Invalid(_) => "plugin_invalid_args",
+            PluginError::Unsupported(_) => "plugin_unsupported",
         }
     }
 }
@@ -77,6 +101,12 @@ impl Manifest {
                 self.api_version
             )));
         }
+        if self.min_goldendive.trim().is_empty() {
+            return Err(PluginError::Invalid("min_goldendive is required".into()));
+        }
+        if self.catalog_version == 0 {
+            return Err(PluginError::Invalid("catalog_version must be >= 1".into()));
+        }
         if self.license.trim().is_empty() {
             return Err(PluginError::Invalid("license is required".into()));
         }
@@ -87,9 +117,12 @@ impl Manifest {
         }
         let mut ids = BTreeSet::new();
         for action in &self.actions {
-            if action.id.trim().is_empty() || action.summary.trim().is_empty() {
+            if action.id.trim().is_empty()
+                || action.summary.trim().is_empty()
+                || action.guide.trim().is_empty()
+            {
                 return Err(PluginError::Invalid(
-                    "action id and summary are required".into(),
+                    "action id, summary and guide are required".into(),
                 ));
             }
             if !ids.insert(action.id.as_str()) {
@@ -117,6 +150,7 @@ mod tests {
             min_goldendive: "1.0.0".into(),
             license: "MIT".into(),
             source: "original".into(),
+            catalog_version: DEFAULT_CATALOG_VERSION,
             actions: vec![PluginAction {
                 id: "excel.write".into(),
                 summary: "Write cells".into(),
@@ -152,5 +186,19 @@ mod tests {
             Manifest::from_json("not json"),
             Err(PluginError::Parse(_))
         ));
+
+        // catalog_version defaults to 1 for older manifests and rejects 0.
+        let minimal = r#"{"id":"x","name":"x","version":"1","api_version":1,"min_goldendive":"1","license":"MIT","actions":[{"id":"a","summary":"s","guide":"g"}]}"#;
+        let parsed = Manifest::from_json(minimal).unwrap();
+        assert_eq!(parsed.catalog_version, DEFAULT_CATALOG_VERSION);
+        let zero = r#"{"id":"x","name":"x","version":"1","api_version":1,"min_goldendive":"1","license":"MIT","catalog_version":0,"actions":[{"id":"a","summary":"s","guide":"g"}]}"#;
+        assert!(matches!(
+            Manifest::from_json(zero),
+            Err(PluginError::Invalid(_))
+        ));
+        let no_guide = r#"{"id":"x","name":"x","version":"1","api_version":1,"min_goldendive":"1","license":"MIT","actions":[{"id":"a","summary":"s","guide":""}]}"#;
+        assert!(Manifest::from_json(no_guide).is_err());
+        let no_min = r#"{"id":"x","name":"x","version":"1","api_version":1,"min_goldendive":"","license":"MIT","actions":[{"id":"a","summary":"s","guide":"g"}]}"#;
+        assert!(Manifest::from_json(no_min).is_err());
     }
 }

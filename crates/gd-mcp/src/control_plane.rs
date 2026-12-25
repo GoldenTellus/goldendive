@@ -675,6 +675,8 @@ pub fn guides_from_catalog(catalog: &ActionCatalog) -> Vec<Value> {
                 "summary": action.summary,
                 "guide": action.guide,
                 "mutating": action.mutating,
+                "version": action.version,
+                "plugin": action.plugin,
             })
         })
         .collect()

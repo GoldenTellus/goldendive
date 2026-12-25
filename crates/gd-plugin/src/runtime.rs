@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use serde_json::Value;
 
 use crate::manifest::{PluginAction, PluginError};
@@ -39,6 +41,43 @@ impl<'a> PluginHost<'a> {
     }
 }
 
+/// Owned combination of a registry and an executor binding, suitable for
+/// long-lived host structures (e.g. the MCP tool handler).
+#[derive(Clone)]
+pub struct PluginRuntime {
+    registry: Arc<PluginRegistry>,
+    executor: Arc<dyn PluginExecutor>,
+}
+
+impl PluginRuntime {
+    pub fn new(registry: PluginRegistry, executor: Arc<dyn PluginExecutor>) -> Self {
+        Self {
+            registry: Arc::new(registry),
+            executor,
+        }
+    }
+
+    pub fn from_executor(
+        registry: PluginRegistry,
+        executor: impl PluginExecutor + 'static,
+    ) -> Self {
+        Self::new(registry, Arc::new(executor))
+    }
+
+    pub fn registry(&self) -> &PluginRegistry {
+        self.registry.as_ref()
+    }
+
+    pub fn find_action(&self, action_id: &str) -> Option<&PluginAction> {
+        self.registry.find_action(action_id)
+    }
+
+    pub fn execute(&self, action_id: &str, args: &Value) -> Result<Value, PluginError> {
+        let host = PluginHost::new(self.registry.as_ref(), self.executor.as_ref());
+        host.execute(action_id, args)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -53,6 +92,7 @@ mod tests {
             min_goldendive: "1.0.0".into(),
             license: "MIT".into(),
             source: "original".into(),
+            catalog_version: crate::manifest::DEFAULT_CATALOG_VERSION,
             actions: vec![PluginAction {
                 id: "sample.echo".into(),
                 summary: "Echo".into(),

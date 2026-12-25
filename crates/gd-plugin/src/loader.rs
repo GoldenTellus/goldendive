@@ -116,6 +116,7 @@ mod tests {
             min_goldendive: "1.0.0".into(),
             license: "MIT".into(),
             source: "original".into(),
+            catalog_version: crate::manifest::DEFAULT_CATALOG_VERSION,
             actions: vec![PluginAction {
                 id: format!("{id}.run"),
                 summary: "s".into(),
@@ -173,6 +174,19 @@ mod tests {
         )
         .unwrap();
         assert!(load_manifest_dir(&big).is_err());
+
+        // Symlinked manifest file pointing outside is rejected too.
+        #[cfg(unix)]
+        {
+            let linked = root.join("linked-manifest");
+            fs::create_dir_all(&linked).unwrap();
+            std::os::unix::fs::symlink(outside.join("manifest.json"), linked.join("manifest.json"))
+                .unwrap();
+            assert!(load_manifest_dir(&linked).is_err());
+            let scanned = scan_plugins_dir(&root).unwrap();
+            let entry = scanned.iter().find(|p| p.dir == linked).unwrap();
+            assert!(entry.result.is_err());
+        }
         let _ = fs::remove_dir_all(&root);
         let _ = fs::remove_dir_all(&outside);
     }

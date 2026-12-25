@@ -1,0 +1,60 @@
+{
+  "id": "jianying",
+  "name": "Jianying / CapCut Draft Plugin",
+  "version": "0.1.0",
+  "api_version": 1,
+  "min_goldendive": "1.0.0",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "source": "original",
+  "catalog_version": 2,
+  "actions": [
+    {
+      "id": "jianying.draft.create",
+      "summary": "Create a local Jianying/CapCut draft JSON in the designated project dir",
+      "guide": "args: {\"name\":\"demo\",\"width\":1080,\"height\":1920,\"fps\":30,\"duration_ms\":3000,\"dry_run\":true,\"confirm\":false}. `name` is 1-64 letters/digits/'-'/'_' and maps to drafts/<name>/draft_content.json. Returns planned/created path and draft summary. Mutating actions default to dry_run=true; real writes require dry_run=false and confirm=true. Refuses to overwrite an existing draft. Paths are relative to the configured project dir; traversal, absolute paths and symlinks are rejected.",
+      "mutating": true
+    },
+    {
+      "id": "jianying.draft.import",
+      "summary": "Import and validate a local draft JSON fixture into drafts/<name>/draft_content.json",
+      "guide": "args: {\"source\":\"fixtures/sample_draft.json\",\"name\":\"demo\",\"dry_run\":true,\"confirm\":false}. `source` must be a relative regular file under the project dir (max 2 MiB); it must parse as goldendive.jianying.draft.v1 and is copied byte-for-byte to drafts/<name>/draft_content.json. Defaults to dry_run=true; real writes require dry_run=false and confirm=true. Refuses existing drafts, symlinks, traversal and absolute paths.",
+      "mutating": true
+    },
+    {
+      "id": "jianying.draft.inspect",
+      "summary": "Inspect a local draft JSON and report canvas, fps, duration and material counts",
+      "guide": "args: {\"name\":\"demo\"}. Read-only: reads drafts/<name>/draft_content.json (max 2 MiB), validates it and returns canvas/fps/duration plus text/audio/transition counts. Never writes files.",
+      "mutating": false
+    },
+    {
+      "id": "jianying.text.add",
+      "summary": "Add a text material and segment to a local draft JSON",
+      "guide": "args: {\"name\":\"demo\",\"text\":\"Title\",\"start_ms\":0,\"duration_ms\":3000,\"font_size\":48,\"dry_run\":true,\"confirm\":false}. `text` is 1-2000 chars; end_ms must be <= 86400000 and within draft limits. Adds materials.texts[] and the text track segment, extending duration_ms when needed. Dry-run by default; real writes need dry_run=false and confirm=true. Rejects missing drafts, traversal, symlinks and out-of-bound values.",
+      "mutating": true
+    },
+    {
+      "id": "jianying.transition.add",
+      "summary": "Add a transition between clips in a local draft JSON",
+      "guide": "args: {\"name\":\"demo\",\"effect\":\"fade\",\"duration_ms\":500,\"at_ms\":0,\"dry_run\":true,\"confirm\":false}. `effect` is one of fade|dissolve|slide|wipe|zoom; duration_ms is 100..=10000; at_ms must be <= draft duration_ms. Adds materials.transitions[] and a video track transition entry. Dry-run by default; real writes need dry_run=false and confirm=true.",
+      "mutating": true
+    },
+    {
+      "id": "jianying.audio.add",
+      "summary": "Reference a local audio asset and add an audio track segment to a draft JSON",
+      "guide": "args: {\"name\":\"demo\",\"asset\":\"assets/bgm.mp3\",\"start_ms\":0,\"duration_ms\":3000,\"volume\":1.0,\"dry_run\":true,\"confirm\":false}. `asset` must be a relative regular file under the project dir with extension mp3|wav|m4a|aac|flac|ogg and <= 64 MiB (metadata check; no binary asset is bundled). Adds materials.audios[] and an audio track segment; volume is 0.0..=2.0. Dry-run by default; real writes need dry_run=false and confirm=true.",
+      "mutating": true
+    },
+    {
+      "id": "jianying.draft.export",
+      "summary": "Prepare/export a validated draft package under exports/<name> in the project dir",
+      "guide": "args: {\"name\":\"demo\",\"target\":\"exports/demo\",\"dry_run\":true,\"confirm\":false}. `target` defaults to exports/<name> and must stay relative to the project dir. Writes draft_content.json plus draft_summary.json (format goldendive.jianying.export.v1, source path, draft summary). Existing symlinks are rejected. Dry-run by default; real writes need dry_run=false and confirm=true.",
+      "mutating": true
+    }
+  ],
+  "permissions": {
+    "apps": [],
+    "needs_foreground": false,
+    "writes_files": true,
+    "network": false
+  }
+}

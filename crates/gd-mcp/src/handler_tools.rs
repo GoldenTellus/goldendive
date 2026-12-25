@@ -1,5 +1,6 @@
 //! Tool-specific routing for [`CoreToolHandler`]: discovery, task and observe tools.
-use gd_discovery::ActionSpec;
+use gd_discovery::{ActionSpec, CATALOG_VERSION};
+use gd_plugin::PluginError;
 use gd_protocol::Mode;
 use gd_safety::EgressDeny;
 use serde_json::{json, Value};
@@ -19,7 +20,14 @@ impl CoreToolHandler {
                 } else {
                     format!("{} apps: {}", apps.len(), apps.join(", "))
                 };
-                Ok(ok_result(text, json!({"apps": apps, "count": apps.len()})))
+                Ok(ok_result(
+                    text,
+                    json!({
+                        "apps": apps,
+                        "count": apps.len(),
+                        "catalog_version": CATALOG_VERSION,
+                    }),
+                ))
             }
             "search_actions" => {
                 let query = args
@@ -40,7 +48,12 @@ impl CoreToolHandler {
                 };
                 Ok(ok_result(
                     text,
-                    json!({"query": query, "actions": matches, "count": matches.len()}),
+                    json!({
+                        "query": query,
+                        "actions": matches,
+                        "count": matches.len(),
+                        "catalog_version": CATALOG_VERSION,
+                    }),
                 ))
             }
             "get_action_guide" => {
@@ -51,7 +64,10 @@ impl CoreToolHandler {
                     .ok_or_else(|| action_not_found(&id))?;
                 Ok(ok_result(
                     format!("{}: {}", action.id, action.guide),
-                    json!({"action": action_json(action)}),
+                    json!({
+                        "action": action_json(action),
+                        "catalog_version": CATALOG_VERSION,
+                    }),
                 ))
             }
             _ => Err(ToolError::new(
@@ -85,6 +101,31 @@ impl CoreToolHandler {
             Some(value) if value.is_object() => value.clone(),
             _ => json!({}),
         };
+        if action.id == "plugins.list" {
+            return Ok(plugins_list_result(self));
+        }
+        if action.plugin.is_some() {
+            if action.mutating
+                && self.mode() == Mode::DryRun
+                && input.get("dry_run").and_then(Value::as_bool) == Some(false)
+            {
+                return Err(ToolError::new(
+                    "blocked_dry_run",
+                    "mutating plugin action cannot disable dry_run in dry-run mode",
+                ));
+            }
+            let runtime = self.plugins.as_ref().ok_or_else(|| {
+                ToolError::new(
+                    "capability_unavailable",
+                    format!(
+                        "plugin action {} is not wired to a plugin executor",
+                        action.id
+                    ),
+                )
+            })?;
+            let result = runtime.execute(&action.id, &input).map_err(plugin_error)?;
+            return Ok(backend_result("execute_action", result));
+        }
         let backend = self.backend("execute_action")?;
         let result = backend.execute_action(action, &input)?;
         Ok(backend_result("execute_action", result))
@@ -166,7 +207,36 @@ fn action_json(action: &ActionSpec) -> Value {
         "summary": action.summary,
         "guide": action.guide,
         "mutating": action.mutating,
+        "version": action.version,
+        "plugin": action.plugin,
     })
+}
+
+fn plugins_list_result(handler: &CoreToolHandler) -> ToolResult {
+    let actions: Vec<Value> = handler
+        .catalog
+        .entries()
+        .iter()
+        .filter(|action| action.plugin.is_some())
+        .map(action_json)
+        .collect();
+    let text = if actions.is_empty() {
+        "0 plugin actions".to_string()
+    } else {
+        format!("{} plugin action(s)", actions.len())
+    };
+    ok_result(
+        text,
+        json!({
+            "actions": actions,
+            "count": actions.len(),
+            "catalog_version": CATALOG_VERSION,
+        }),
+    )
+}
+
+fn plugin_error(error: PluginError) -> ToolError {
+    ToolError::new(error.code(), error.message().to_string())
 }
 
 fn action_not_found(id: &str) -> ToolError {
