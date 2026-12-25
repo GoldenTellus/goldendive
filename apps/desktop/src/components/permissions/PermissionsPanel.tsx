@@ -9,16 +9,18 @@ import {
 } from "../../lib/bridge";
 import { Notice, StatusPill } from "../ui";
 import { RefreshIcon } from "../icons";
+import { useI18n } from "../../hooks/useI18n";
+import type { MessageKey } from "../../lib/i18n";
 
-const STATE_LABELS: Record<PermissionStateValue, string> = {
-  granted: "granted",
-  notGranted: "not granted",
-  denied: "denied",
-  notDetermined: "not determined",
-  restricted: "restricted",
-  unknown: "unknown (not probed)",
-  unsupported: "unsupported on this platform",
-  error: "probe error",
+const STATE_KEYS: Record<PermissionStateValue, MessageKey> = {
+  granted: "permissions.state.granted",
+  notGranted: "permissions.state.notGranted",
+  denied: "permissions.state.denied",
+  notDetermined: "permissions.state.notDetermined",
+  restricted: "permissions.state.restricted",
+  unknown: "permissions.state.unknown",
+  unsupported: "permissions.state.unsupported",
+  error: "permissions.state.error",
 };
 
 function stateTone(state: PermissionStateValue) {
@@ -41,6 +43,7 @@ function formatCheckedAt(ms: number | null): string {
 }
 
 function PermissionRow({ item, index }: { item: PermissionItem; index: number }) {
+  const { t } = useI18n();
   return (
     <div className="gd-permission-item" data-testid={`permission-${item.id}`}>
       <div className="gd-permission-top">
@@ -51,17 +54,19 @@ function PermissionRow({ item, index }: { item: PermissionItem; index: number })
           <span className="gd-mono gd-code">{item.id}</span>
         </div>
         <div className="gd-card-right">
-          <StatusPill tone={stateTone(item.state)}>{STATE_LABELS[item.state]}</StatusPill>
-          <StatusPill tone={item.probed ? "info" : "neutral"}>{item.probed ? "probed" : "not probed"}</StatusPill>
+          <StatusPill tone={stateTone(item.state)}>{t(STATE_KEYS[item.state])}</StatusPill>
+          <StatusPill tone={item.probed ? "info" : "neutral"}>
+            {item.probed ? t("common.probed") : t("common.notProbed")}
+          </StatusPill>
         </div>
       </div>
       <div className="gd-hint">
         <div>
-          Method: <span className="gd-mono">{item.method}</span>
+          {t("permissions.method")} <span className="gd-mono">{item.method}</span>
         </div>
         <div>{item.detail}</div>
         <div>
-          <strong>Owner step:</strong> {item.ownerStep}
+          <strong>{t("permissions.ownerStep")}</strong> {item.ownerStep}
         </div>
       </div>
     </div>
@@ -69,6 +74,7 @@ function PermissionRow({ item, index }: { item: PermissionItem; index: number })
 }
 
 export function PermissionsPanel({ backend }: { backend: BackendSnapshot }) {
+  const { t } = useI18n();
   const permissions = backend.permissions;
   const itemsById = new Map(permissions.items.map((item) => [item.id, item]));
   const ordered = REQUIRED_PERMISSION_ORDER.map((id) => itemsById.get(id)).filter(
@@ -88,31 +94,25 @@ export function PermissionsPanel({ backend }: { backend: BackendSnapshot }) {
           loading={backend.refreshingPermissions}
           onClick={() => void backend.refreshPermissions()}
         >
-          Refresh permission probe
+          {t("permissions.refreshProbe")}
         </Button>
         <StatusPill tone={realProbe ? "info" : "warn"}>
-          {realProbe ? "real OS preflight" : isMock ? "mock / web preview" : "preflight unavailable"}
+          {realProbe ? t("common.realOsPreflight") : isMock ? t("common.mockWebPreview") : "preflight unavailable"}
         </StatusPill>
-        <StatusPill tone="neutral">platform: {permissions.platform}</StatusPill>
-        <StatusPill tone="neutral">checked: {formatCheckedAt(permissions.checkedAtMs)}</StatusPill>
-        {permissions.simulated ? <StatusPill tone="warn">simulated</StatusPill> : null}
+        <StatusPill tone="neutral">{t("permissions.platform", { platform: permissions.platform })}</StatusPill>
+        <StatusPill tone="neutral">{t("permissions.checked", { value: formatCheckedAt(permissions.checkedAtMs) })}</StatusPill>
+        {permissions.simulated ? <StatusPill tone="warn">{t("common.simulated")}</StatusPill> : null}
       </div>
 
       {realProbe ? (
-        <Notice tone="info">
-          Read-only preflight only: AXIsProcessTrusted(), CGPreflightScreenCaptureAccess(),
-          AVCaptureDevice.authorizationStatus(.audio) and CGPreflightListenEventAccess(). No system prompts, permission
-          requests, driver installs or tccutil changes are executed.
-        </Notice>
+        <Notice tone="info">{t("permissions.preflightNotice")}</Notice>
       ) : (
-        <Notice tone="warn">
-          {permissions.note} No permission state is claimed until the Tauri shell on macOS refreshes this panel.
-        </Notice>
+        <Notice tone="warn">{t("permissions.mockNotice", { note: permissions.note })}</Notice>
       )}
 
       <div>
         <div className="gd-field-label" style={{ marginBottom: 6 }}>
-          Required TCC items — order: Accessibility → Screen Recording → Microphone → Input Monitoring
+          {t("permissions.requiredTcc")}
         </div>
         <div className="gd-permission-list">
           {ordered.map((item, index) => (
@@ -120,42 +120,39 @@ export function PermissionsPanel({ backend }: { backend: BackendSnapshot }) {
           ))}
         </div>
         <div className="gd-hint" style={{ marginTop: 8 }}>
-          In the full native flow only Accessibility and Screen Recording are draggable; the permission HUD and the
-          platform drag helper are separate implementations. The shell opens no system alert — follow the owner steps in
-          System Settings.
+          {t("permissions.dragHint")}
         </div>
       </div>
 
       <div className="gd-permission-item" data-testid="permission-driver-extension">
         <div className="gd-permission-top">
           <div>
-            <strong>Karabiner driver extension</strong> <span className="gd-mono gd-code">org.pqrs</span>
+            <strong>{t("permissions.driver")}</strong> <span className="gd-mono gd-code">org.pqrs</span>
           </div>
           <div className="gd-card-right">
             <StatusPill tone={driverTone(driver.state)}>{driver.state}</StatusPill>
-            <StatusPill tone={driver.probed ? "info" : "neutral"}>{driver.probed ? "probed" : "not probed"}</StatusPill>
+            <StatusPill tone={driver.probed ? "info" : "neutral"}>
+              {driver.probed ? t("common.probed") : t("common.notProbed")}
+            </StatusPill>
           </div>
         </div>
         <div className="gd-hint">
           <div>{driver.detail}</div>
           {driver.detectedPaths.length > 0 ? (
             <div>
-              Detected paths: <span className="gd-mono">{driver.detectedPaths.join(", ")}</span>
+              {t("permissions.detectedPaths")}{" "}
+              <span className="gd-mono">{driver.detectedPaths.join(", ")}</span>
             </div>
           ) : null}
           <div>
-            <strong>Owner step:</strong> {driver.approvalNote}
+            <strong>{t("permissions.ownerStep")}</strong> {driver.approvalNote}
           </div>
-          <div>
-            Driver extension approval is owned by macOS System Settings. goldendive keeps any standalone Karabiner
-            installation intact and never removes or reconfigures it from this shell.
-          </div>
+          <div>{t("permissions.driverNote")}</div>
         </div>
       </div>
 
       <div className="gd-hint">
-        The four TCC items plus the driver extension are shown in one place. Input Monitoring is a explicit fourth TCC
-        item in goldendive (separate from Accessibility). {OWNER_STEPS.inputMonitoring}
+        {t("permissions.footHint", { note: OWNER_STEPS.inputMonitoring })}
       </div>
     </div>
   );

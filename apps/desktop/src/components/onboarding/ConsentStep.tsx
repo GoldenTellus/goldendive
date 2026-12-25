@@ -4,6 +4,7 @@ import { Notice, StatusPill } from "../ui";
 import { RecipientList } from "./RecipientList";
 import type { OnboardingState } from "../../lib/onboarding";
 import { acknowledgeConsent, evaluateConsent, revokeConsent } from "../../lib/onboarding";
+import { useI18n } from "../../hooks/useI18n";
 
 export function ConsentStep({
   state,
@@ -12,6 +13,7 @@ export function ConsentStep({
   state: OnboardingState;
   onChange: (next: OnboardingState) => void;
 }) {
+  const { t } = useI18n();
   const validity = evaluateConsent(state);
   const recipientKey = validity.recipients.join("|");
   const [checked, setChecked] = useState(false);
@@ -33,30 +35,27 @@ export function ConsentStep({
   return (
     <div className="gd-stack">
       <div className="gd-field-value">
-        <div className="gd-field-label">First-use disclosure (required gate)</div>
-        <div className="gd-field-content">
-          goldendive can only create a session and capture screen frames after you explicitly consent. Before consent,
-          this shell creates <strong>zero sessions</strong> and captures <strong>zero frames</strong>. Voice input, screen
-          context and task actions are sent only to the recipients listed below. Loopback and local models (Ollama,
-          Whisper, local decider, macOS Keychain) are never listed as recipients.
-        </div>
+        <div className="gd-field-label">{t("consent.label")}</div>
+        <div className="gd-field-content">{t("consent.body")}</div>
       </div>
 
       <div>
         <div className="gd-field-label" style={{ marginBottom: 6 }}>
-          Current recipients (union of planner / live / STT / decider / key)
+          {t("consent.recipientsLabel")}
         </div>
         <RecipientList selection={state.model} showScopes />
       </div>
 
       {state.consent && validity.valid ? (
         <Notice tone="ok">
-          Consent recorded at {state.consent.agreedAt || "an earlier time"} for {validity.recipients.length || 0} external
-          recipient(s). Disclosure version {state.consent.disclosureVersion}. Any recipient change invalidates this consent
-          and requires re-consent.
+          {t("consent.recorded", {
+            at: state.consent.agreedAt || "an earlier time",
+            count: validity.recipients.length || 0,
+            version: state.consent.disclosureVersion,
+          })}
           <div style={{ marginTop: 8 }}>
             <Button size="sm" variant="glass" onClick={() => onChange(revokeConsent(state))}>
-              Revoke consent
+              {t("consent.revoke")}
             </Button>
           </div>
         </Notice>
@@ -64,48 +63,40 @@ export function ConsentStep({
         <>
           {validity.reason === "recipientsChanged" ? (
             <Notice tone="warn">
-              Recipients changed since the stored consent. Stored:{" "}
-              <span className="gd-mono">{(validity.storedRecipients ?? []).join(", ") || "none"}</span>. Current:{" "}
-              <span className="gd-mono">{validity.recipients.join(", ") || "none"}</span>. Re-consent is required.
+              {t("consent.changed", {
+                stored: (validity.storedRecipients ?? []).join(", ") || "none",
+                current: validity.recipients.join(", ") || "none",
+              })}
             </Notice>
           ) : null}
           {validity.reason === "staleVersion" ? (
-            <Notice tone="warn">Stored consent uses an older disclosure version; re-consent is required.</Notice>
+            <Notice tone="warn">{t("consent.stale")}</Notice>
           ) : null}
           {state.legacyConsentInvalidated ? (
-            <Notice tone="warn">
-              Stored consent from an older format was not honored. Please review this disclosure and consent again.
-            </Notice>
+            <Notice tone="warn">{t("consent.legacy")}</Notice>
           ) : null}
           <div className="gd-field-value">
             <label className="gd-inline-switch" style={{ alignItems: "flex-start" }}>
               <Checkbox
-                aria-label="Consent to share with the listed recipients"
+                aria-label={t("consent.checkboxAria")}
                 checked={checked}
                 onCheckedChange={(value) => setChecked(Boolean(value))}
               />
-              <span>
-                I have read the disclosure and consent to share screen context, voice and task actions with the{" "}
-                <strong>{validity.recipients.length}</strong> recipient(s) above. I understand that timeout or rejection
-                always counts and that I can revoke consent at any time.
-              </span>
+              <span>{t("consent.checkbox", { count: validity.recipients.length })}</span>
             </label>
           </div>
           <div className="gd-button-row">
             <Button variant="filled" onClick={recordConsent} disabled={!checked} data-testid="record-consent">
-              Record consent for these recipients
+              {t("consent.record")}
             </Button>
             <StatusPill tone={validity.valid ? "ok" : "bad"}>
-              {validity.valid ? "consent valid" : "consent required to continue"}
+              {validity.valid ? t("consent.valid") : t("consent.requiredContinue")}
             </StatusPill>
           </div>
         </>
       )}
 
-      <div className="gd-hint">
-        This step cannot be skipped. Progress is saved locally on every step; restarting the app restores progress but
-        never implies consent — an absent or stale stored consent always sends you back to this gate.
-      </div>
+      <div className="gd-hint">{t("consent.hint")}</div>
     </div>
   );
 }

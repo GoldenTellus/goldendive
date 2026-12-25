@@ -5,6 +5,8 @@ import { CaptureMode } from "./panels";
 import { clampUiConfirmSeconds } from "./confirm";
 import { OUTPUT_CARD_DEFAULT_SECONDS, clampOutputCardSeconds } from "./outputCard";
 import { VoiceSettings, sanitizeVoiceSettings } from "./voice";
+import { isLocale, type Locale } from "./i18n";
+import { DEFAULT_THEME_MODE, isThemeMode, type ThemeMode } from "./theme";
 import {
   POINT_RING_DEFAULT_SECONDS,
   clampRingSeconds,
@@ -28,6 +30,10 @@ export interface DesktopSettings {
   outputSeconds: number;
   voice: VoiceSettings;
   point: PointSettings;
+  /** Explicit UI language; null follows the system language. */
+  locale: Locale | null;
+  /** Appearance preference; "system" follows prefers-color-scheme. */
+  theme: ThemeMode;
 }
 
 export function defaultSettings(): DesktopSettings {
@@ -41,6 +47,8 @@ export function defaultSettings(): DesktopSettings {
     outputSeconds: OUTPUT_CARD_DEFAULT_SECONDS,
     voice: { key: "leftControl", pauseSeconds: 2 },
     point: { enabled: false, pointerContext: true, ringSeconds: POINT_RING_DEFAULT_SECONDS },
+    locale: null,
+    theme: DEFAULT_THEME_MODE,
   };
 }
 
@@ -70,6 +78,8 @@ export function sanitizeSettings(raw: unknown): DesktopSettings {
       ringSeconds:
         typeof pointRaw.ringSeconds === "number" ? clampRingSeconds(pointRaw.ringSeconds) : base.point.ringSeconds,
     },
+    locale: isLocale(record.locale) ? record.locale : null,
+    theme: isThemeMode(record.theme) ? record.theme : DEFAULT_THEME_MODE,
   };
 }
 

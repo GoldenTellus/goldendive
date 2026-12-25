@@ -12,6 +12,24 @@ import {
 import { Card, FieldValue, Notice, StatusPill } from "../ui";
 import { VoiceControlsView } from "./VoiceControlsView";
 import { VoiceEventsView } from "./VoiceEventsView";
+import { useI18n, type I18nValue } from "../../hooks/useI18n";
+import type { MessageKey } from "../../lib/i18n";
+
+const VOICE_STATE_KEYS: Record<string, MessageKey> = {
+  idle: "voice.stateLabel.idle",
+  running: "voice.stateLabel.running",
+  starting: "voice.stateLabel.starting",
+  stopping: "voice.stateLabel.stopping",
+  degraded: "voice.stateLabel.degraded",
+  stopped: "voice.stateLabel.stopped",
+  failed: "voice.stateLabel.failed",
+  permission_denied: "voice.stateLabel.permission_denied",
+};
+
+function voiceStateLabelI18n(state: string, t: I18nValue["t"]): string {
+  const key = VOICE_STATE_KEYS[state];
+  return key ? t(key) : voiceStateLabel(state);
+}
 
 export interface VoiceRuntimeViewProps {
   state: VoiceState;
@@ -27,7 +45,7 @@ export interface VoiceRuntimeViewProps {
   className?: string;
 }
 
-function sttReadiness(provider: ProviderConfigView | null | undefined, preview: boolean): {
+function sttReadiness(provider: ProviderConfigView | null | undefined, preview: boolean, t: I18nValue["t"]): {
   tone: "ok" | "warn" | "bad" | "neutral";
   label: string;
   text: string;
@@ -35,22 +53,22 @@ function sttReadiness(provider: ProviderConfigView | null | undefined, preview: 
   if (preview) {
     return {
       tone: "neutral",
-      label: "preview",
-      text: "Web preview mock: STT provider config is not loaded",
+      label: t("voice.label.preview"),
+      text: t("voice.sttPreviewText"),
     };
   }
-  if (!provider) return { tone: "neutral", label: "loading", text: "Provider config not loaded" };
+  if (!provider) return { tone: "neutral", label: t("voice.label.loading"), text: t("voice.providerNotLoaded") };
   if (provider.state === "mock") {
     return {
       tone: "neutral",
-      label: "preview",
+      label: t("voice.label.preview"),
       text: "Web preview mock: provider config not loaded",
     };
   }
   if (provider.state === "unavailable") {
     return {
       tone: "warn",
-      label: "unavailable",
+      label: t("common.unavailable"),
       text: `Provider config unavailable${provider.error ? `: ${provider.error}` : ""}`,
     };
   }
@@ -59,12 +77,14 @@ function sttReadiness(provider: ProviderConfigView | null | undefined, preview: 
     provider.providers[0] ??
     null;
   if (!selected) {
-    return { tone: "warn", label: "not configured", text: `No STT provider configured (${provider.state})` };
+    return { tone: "warn", label: t("voice.label.notConfigured"), text: t("voice.noSttProvider", { state: provider.state }) };
   }
   return {
     tone: selected.keyPresent ? "ok" : "warn",
-    label: selected.keyPresent ? "ready" : "key missing",
-    text: `${selected.name} · ${selected.model} · ${selected.keyPresent ? "key present" : "key missing"} · env ${selected.apiKeyEnv ?? "(unset)"}`,
+    label: selected.keyPresent ? t("voice.ready") : t("voice.keyMissing"),
+    text: `${selected.name} · ${selected.model} · ${
+      selected.keyPresent ? t("voice.keyPresent") : t("voice.keyMissing")
+    } · env ${selected.apiKeyEnv ?? "(unset)"}`,
   };
 }
 
@@ -81,20 +101,23 @@ export function VoiceRuntimeView({
   onDismissError,
   className,
 }: VoiceRuntimeViewProps) {
+  const { t } = useI18n();
   const { status, source, busy, events, error, errorCode, errorStatus } = state;
   const controls = voiceControlAvailability(status, source, busy);
   const preview = controls.preview;
-  const stt = sttReadiness(provider, preview);
+  const stt = sttReadiness(provider, preview, t);
   const errorHint = voiceErrorHint(errorCode);
 
   return (
     <Card
-      title="Voice runtime"
-      subtitle="Helper capture → cloud STT → VoiceRunner/bridge → helper AVSpeech TTS · voice://event stream"
+      title={t("voice.title")}
+      subtitle={t("voice.subtitle")}
       badge={
         <>
-          <StatusPill tone={controls.stateTone}>{voiceStateLabel(status.state)}</StatusPill>
-          <StatusPill tone={preview ? "warn" : "info"}>{preview ? "web preview mock" : "Tauri backend"}</StatusPill>
+          <StatusPill tone={controls.stateTone}>{voiceStateLabelI18n(status.state, t)}</StatusPill>
+          <StatusPill tone={preview ? "warn" : "info"}>
+            {preview ? t("voice.webPreviewMock") : t("voice.tauriBackend")}
+          </StatusPill>
         </>
       }
       testId="voice-runtime"
@@ -102,76 +125,83 @@ export function VoiceRuntimeView({
     >
       {preview ? (
         <div data-testid="voice-preview-notice">
-          <Notice tone="warn">{MOCK_VOICE_DETAIL} Controls are disabled; voice never auto-starts.</Notice>
+          <Notice tone="warn">
+            {MOCK_VOICE_DETAIL}
+            {t("voice.previewControls")}
+          </Notice>
         </div>
       ) : null}
-      {state.loading ? <Notice tone="info">Loading voice status from the Tauri backend…</Notice> : null}
+      {state.loading ? <Notice tone="info">{t("voice.loading")}</Notice> : null}
 
       {error ? (
         <Notice tone="bad">
           <div role="alert" data-testid="voice-error">
-            Voice error{errorStatus ? ` (${errorStatus})` : ""}
+            {t("voice.error")}
+            {errorStatus ? ` (${errorStatus})` : ""}
             {errorCode ? ` ${errorCode}` : ""}: {error}
             {errorHint ? <div className="gd-hint">{errorHint}</div> : null}
           </div>
           <Button size="sm" variant="glass" onClick={onDismissError}>
-            Dismiss error
+            {t("voice.dismissError")}
           </Button>
         </Notice>
       ) : null}
       {!preview && !status.helperAvailable && !status.engineReady ? (
         <Notice tone="bad">
-          Helper unavailable{status.helperCode ? ` (${status.helperCode})` : ""}: capture/STT/TTS cannot start. Start
-          the helper from Settings › Helper process and grant Microphone permission.
+          {t("voice.helperUnavailable")}
+          {status.helperCode ? ` (${status.helperCode})` : ""}: capture/STT/TTS cannot start. Start the helper from
+          Settings › Helper process and grant Microphone permission.
         </Notice>
       ) : null}
       {!preview && status.state === "permission_denied" ? (
-        <Notice tone="bad">Microphone permission denied: grant it in System Settings, then start again.</Notice>
+        <Notice tone="bad">{t("voice.permissionDenied")}</Notice>
       ) : null}
       {!preview && status.state === "degraded" ? (
-        <Notice tone="warn">Voice is degraded (capture/STT/TTS fallback); see event errors below.</Notice>
+        <Notice tone="warn">{t("voice.degraded")}</Notice>
       ) : null}
       {!preview && status.state === "failed" && !error ? (
-        <Notice tone="bad">Voice session failed; see the bounded event log for the structured reason.</Notice>
+        <Notice tone="bad">{t("voice.failed")}</Notice>
       ) : null}
 
       <div className="gd-kv-grid" style={{ marginTop: 12 }}>
         <FieldValue
-          label="Source / live status"
+          label={t("voice.source")}
           testId="voice-source"
           value={
             <StatusPill tone={preview ? "warn" : "info"}>
-              {preview ? "mock (no live voice)" : "Tauri live voice service"}
+              {preview ? t("voice.mockNoLive") : t("voice.tauriLive")}
             </StatusPill>
           }
         />
         <FieldValue
-          label="State"
+          label={t("voice.state")}
           testId="voice-state"
           value={
             <>
-              <StatusPill tone={controls.stateTone}>{voiceStateLabel(status.state)}</StatusPill>{" "}
+              <StatusPill tone={controls.stateTone}>{voiceStateLabelI18n(status.state, t)}</StatusPill>{" "}
               <span className="gd-mono">
-                {status.active ? "active" : "inactive"} · {status.engineReady ? "engine ready" : "engine not started"}
-                {status.muted ? " · muted" : ""} · mode {status.mode ?? "—"} · pending turns {status.pendingTurns}
+                {status.active ? t("voice.active") : t("voice.inactive")} ·{" "}
+                {status.engineReady ? t("voice.engineReady") : t("voice.engineNotStarted")}
+                {status.muted ? ` · ${t("voice.muted")}` : ""} · mode {status.mode ?? "—"} · pending turns{" "}
+                {status.pendingTurns}
               </span>
             </>
           }
         />
         <FieldValue
-          label="Helper availability"
+          label={t("voice.helper")}
           testId="voice-helper"
           value={
             <>
               <StatusPill tone={status.helperAvailable ? "ok" : "bad"}>
-                {status.helperAvailable ? "available" : "unavailable"}
+                {status.helperAvailable ? t("common.available") : t("common.unavailable")}
               </StatusPill>{" "}
               <span className="gd-mono">{status.helperCode ?? "ok"}</span>
             </>
           }
         />
         <FieldValue
-          label="STT readiness / provider"
+          label={t("voice.stt")}
           testId="voice-stt"
           value={
             <>
@@ -180,12 +210,13 @@ export function VoiceRuntimeView({
           }
         />
         <FieldValue
-          label="TTS / playback"
+          label={t("voice.tts")}
           testId="voice-tts"
           value={
             <>
-              Helper AVSpeech (system voice or requested TTS voice id) ·{" "}
-              {status.helperAvailable ? "helper available" : "helper unavailable / fallback events"}
+              {t("voice.ttsValue", {
+                status: status.helperAvailable ? t("voice.helperAvailable") : t("voice.helperUnavailableFallback"),
+              })}
             </>
           }
         />
@@ -206,7 +237,7 @@ export function VoiceRuntimeView({
       <VoiceEventsView events={events} />
 
       <div data-testid="voice-limitations">
-        <div className="gd-field-label">Limitations</div>
+        <div className="gd-field-label">{t("voice.limitations")}</div>
         <ul className="gd-list" style={{ marginTop: 6 }}>
           {VOICE_LIMITATIONS.map((item) => (
             <li key={item} className="gd-list-item">

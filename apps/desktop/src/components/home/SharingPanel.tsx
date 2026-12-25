@@ -19,19 +19,21 @@ import {
 import type { PanelSpecDto } from "../../lib/bridge";
 import type { DesktopSettings } from "../../lib/settings";
 import { updateSettings } from "../../lib/settings";
+import { useI18n } from "../../hooks/useI18n";
+import type { MessageKey } from "../../lib/i18n";
 
-const CAPTURE_ITEMS = [
-  { value: "none", label: "None" },
-  { value: "screen", label: "Screen capture" },
-  { value: "window", label: "Window capture" },
+const CAPTURE_ITEM_KEYS: Array<{ value: CaptureMode; labelKey: MessageKey }> = [
+  { value: "none", labelKey: "common.none" },
+  { value: "screen", labelKey: "sharing.captureScreen" },
+  { value: "window", labelKey: "sharing.captureWindow" },
 ];
 
-const PHASE_ITEMS = [
-  { value: "hidden", label: "Hidden" },
-  { value: "passive", label: "Passive" },
-  { value: "confirmPill", label: "Confirm pill" },
-  { value: "drawing", label: "Drawing" },
-  { value: "pointing", label: "Pointing" },
+const PHASE_ITEM_KEYS: Array<{ value: OverlayPhase; labelKey: MessageKey }> = [
+  { value: "hidden", labelKey: "sharing.phase.hidden" },
+  { value: "passive", labelKey: "sharing.phase.passive" },
+  { value: "confirmPill", labelKey: "sharing.phase.confirmPill" },
+  { value: "drawing", labelKey: "sharing.phase.drawing" },
+  { value: "pointing", labelKey: "sharing.phase.pointing" },
 ];
 
 const KIND_LABELS: Record<(typeof WINDOW_KINDS)[number], string> = {
@@ -55,6 +57,7 @@ export interface SharingPanelProps {
 }
 
 export function SharingPanel({ settings, onChange, backendSpecs, specsSource }: SharingPanelProps) {
+  const { t } = useI18n();
   const [overlay, setOverlay] = useState<OverlayState>(() =>
     createOverlayState({
       captureMode: settings.captureMode,
@@ -76,39 +79,39 @@ export function SharingPanel({ settings, onChange, backendSpecs, specsSource }: 
 
   const flags = overlayFlags(overlay);
   const byKind = new Map(backendSpecs.map((spec) => [spec.kind, spec]));
-  const sourceLabel = backendSpecs.length === WINDOW_KINDS.length ? specsSource : "frontend mirror (mock fallback)";
+  const sourceLabel = backendSpecs.length === WINDOW_KINDS.length ? specsSource : t("home.sourceMockFallback");
 
   return (
     <Card
-      title="Overlay, sharingType & model visibility"
-      subtitle="Explicit panel state model; private windows never include the draw layer"
-      badge={<StatusPill tone={overlay.modelCanSeeDraw ? "warn" : "neutral"}>{overlay.modelCanSeeDraw ? "draw visible to model" : "draw hidden"}</StatusPill>}
+      title={t("sharing.title")}
+      subtitle={t("sharing.subtitle")}
+      badge={<StatusPill tone={overlay.modelCanSeeDraw ? "warn" : "neutral"}>{overlay.modelCanSeeDraw ? t("sharing.drawVisible") : t("sharing.drawHidden")}</StatusPill>}
       testId="sharing-panel"
       className="gd-grid-wide"
     >
       <Row
-        label="Capture mode"
+        label={t("sharing.capture")}
         hint="Model-visible draw layer requires screen capture (not window capture) and a non-private target."
       >
         <SegmentedControl
-          aria-label="Capture mode"
+          aria-label={t("sharing.capture")}
           value={overlay.captureMode}
           onValueChange={(value) => apply(selectCaptureMode(overlay, value as CaptureMode))}
-          items={CAPTURE_ITEMS}
+          items={CAPTURE_ITEM_KEYS.map((item) => ({ value: item.value, label: t(item.labelKey) }))}
         />
       </Row>
       <Row
-        label="Private window"
+        label={t("sharing.private")}
         hint="Private frames never include the draw layer; draw sharingType is forced to .none and the window list is re-sent."
       >
         <Switch
-          aria-label="Private window"
+          aria-label={t("sharing.private")}
           checked={overlay.privateWindow}
           onCheckedChange={(checked) => apply(setPrivateWindow(overlay, checked))}
         />
       </Row>
       <Row
-        label="Let model see overlay / draw layer"
+        label={t("sharing.modelSee")}
         hint="Default off. Only screen capture && !private && this toggle → draw layer enters frames with sharingType=.readOnly."
       >
         <Switch
@@ -117,12 +120,12 @@ export function SharingPanel({ settings, onChange, backendSpecs, specsSource }: 
           onCheckedChange={(checked) => apply(setModelVisibleToggle(overlay, checked))}
         />
       </Row>
-      <Row label="Overlay phase" hint="Only the confirm pill can become key and take mouse events; all other phases are click-through.">
+      <Row label={t("sharing.phase")} hint="Only the confirm pill can become key and take mouse events; all other phases are click-through.">
         <SegmentedControl
-          aria-label="Overlay phase"
+          aria-label={t("sharing.phase")}
           value={overlay.phase}
           onValueChange={(value) => setOverlay(setOverlayPhase(overlay, value as OverlayPhase))}
-          items={PHASE_ITEMS}
+          items={PHASE_ITEM_KEYS.map((item) => ({ value: item.value, label: t(item.labelKey) }))}
         />
       </Row>
 
@@ -132,43 +135,37 @@ export function SharingPanel({ settings, onChange, backendSpecs, specsSource }: 
           <div className="gd-field-content">{String(overlay.modelCanSeeDraw)}</div>
         </div>
         <div className="gd-field-value" data-testid="draw-sharing">
-          <div className="gd-field-label">draw sharingType</div>
+          <div className="gd-field-label">{t("sharing.drawSharing")}</div>
           <div className="gd-field-content gd-mono">{overlay.drawSharing === "none" ? ".none" : ".readOnly"}</div>
         </div>
         <div className="gd-field-value">
-          <div className="gd-field-label">Overlay flags</div>
+          <div className="gd-field-label">{t("sharing.flags")}</div>
           <div className="gd-field-content gd-mono">
             nonactivating={String(flags.nonactivating)} clickThrough={String(flags.clickThrough)} canBecomeKey=
             {String(flags.canBecomeKey)} hit={flags.hitTest} sharing={flags.sharing === "none" ? ".none" : ".readOnly"}
           </div>
         </div>
         <div className="gd-field-value">
-          <div className="gd-field-label">Window list resend</div>
-          <div className="gd-field-content">{overlay.resendWindowList ? "required after change" : "not required"}</div>
+          <div className="gd-field-label">{t("sharing.resend")}</div>
+          <div className="gd-field-content">
+            {overlay.resendWindowList ? t("sharing.resendRequired") : t("sharing.resendNotRequired")}
+          </div>
         </div>
       </div>
 
-      {overlay.resendWindowList ? (
-        <Notice tone="warn">
-          Draw sharingType changed. ADR-0001 requires notifying screen capture and resending the window list; Rust
-          window/sharing commands are not wired in this shell, so only the state transition is recorded.
-        </Notice>
-      ) : null}
-      <Notice tone="info">
-        HUD/output sharingType remains PoC-pending; the conservative spec uses .readOnly (never .none without an explicit
-        decision). Overlay/draw/island/confirm/point/permission-helper are explicitly .none — runtime probe still pending.
-      </Notice>
+      {overlay.resendWindowList ? <Notice tone="warn">{t("sharing.resendNotice")}</Notice> : null}
+      <Notice tone="info">{t("sharing.notice")}</Notice>
 
       <div className="gd-table-wrap" style={{ marginTop: 12 }}>
-        <table className="gd-table" aria-label="Panel specifications">
+        <table className="gd-table" aria-label={t("sharing.tableAria")}>
           <thead>
             <tr>
-              <th>Window</th>
-              <th>Level</th>
-              <th>Nonactivating</th>
-              <th>Key policy</th>
+              <th>{t("sharing.col.window")}</th>
+              <th>{t("sharing.col.level")}</th>
+              <th>{t("sharing.col.nonactivating")}</th>
+              <th>{t("sharing.col.keyPolicy")}</th>
               <th>sharingType</th>
-              <th>Probe label</th>
+              <th>{t("sharing.col.probe")}</th>
             </tr>
           </thead>
           <tbody>
@@ -190,7 +187,7 @@ export function SharingPanel({ settings, onChange, backendSpecs, specsSource }: 
                   </td>
                   <td>
                     <StatusPill tone={kind === "draw" && overlay.drawSharing === "readOnly" ? "warn" : "neutral"}>
-                      {kind === "draw" ? (overlay.drawSharing === "readOnly" ? "model-visible opt-in" : "explicit-none") : probe.label}
+                      {kind === "draw" ? (overlay.drawSharing === "readOnly" ? t("sharing.optIn") : t("sharing.explicitNone")) : probe.label}
                     </StatusPill>
                   </td>
                 </tr>
@@ -200,7 +197,7 @@ export function SharingPanel({ settings, onChange, backendSpecs, specsSource }: 
         </table>
       </div>
       <div className="gd-hint" style={{ marginTop: 8 }}>
-        Panel spec source: {sourceLabel} (live probe: no — all rows are specification/mock values, not runtime OS probes).
+        {t("sharing.source", { source: sourceLabel })}
       </div>
     </Card>
   );

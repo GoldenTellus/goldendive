@@ -20,6 +20,7 @@ import {
   tickTaskBoard,
   type TaskBoardState,
 } from "../../lib/taskBoard";
+import { useI18n } from "../../hooks/useI18n";
 
 export function TaskBoardPanel({ session }: { session?: SessionPanelState }) {
   if (session?.source === "tauri") return <LiveTaskBoardPanel session={session} />;
@@ -27,6 +28,7 @@ export function TaskBoardPanel({ session }: { session?: SessionPanelState }) {
 }
 
 function DemoTaskBoardPanel() {
+  const { t } = useI18n();
   const [baseNow] = useState(() => Date.now());
   const [offsetMs, setOffsetMs] = useState(0);
   const [state, setState] = useState<TaskBoardState>(() => seedDemoTasks(baseNow));
@@ -50,40 +52,41 @@ function DemoTaskBoardPanel() {
 
   return (
     <Card
-      title="Task board"
-      subtitle={`Max ${TASK_BOARD_MAX_VISIBLE} rows · ${TASK_BOARD_COMPLETE_AFTER_MS / 1000}s with no step = completed · ${TASK_BOARD_REMOVE_AFTER_MS / 1000}s = removed · overflow +N`}
-      badge={<StatusPill tone="info">demo data</StatusPill>}
+      title={t("tasks.boardTitle")}
+      subtitle={t("tasks.boardSubtitle", {
+        maxRows: TASK_BOARD_MAX_VISIBLE,
+        complete: TASK_BOARD_COMPLETE_AFTER_MS / 1000,
+        remove: TASK_BOARD_REMOVE_AFTER_MS / 1000,
+      })}
+      badge={<StatusPill tone="info">{t("history.demoBadge")}</StatusPill>}
       testId="task-board"
     >
-      <DemoBanner>
-        Web preview demo only: in-memory demo tasks with a simulated clock. Real session tasks come from the Tauri
-        session service; no TaskStore or ClockReport stream is wired.
-      </DemoBanner>
+      <DemoBanner>{t("tasks.demoBanner")}</DemoBanner>
       <div className="gd-toolbar-row" style={{ marginTop: 12 }}>
         <Button size="sm" variant="glass" onClick={() => advance(1000)}>
-          Advance 1s
+          {t("tasks.advance1")}
         </Button>
         <Button size="sm" variant="glass" onClick={() => advance(5000)}>
-          Advance 5s
+          {t("tasks.advance5")}
         </Button>
         <Button size="sm" variant="glass" onClick={() => advance(20_000)}>
-          Advance 20s
+          {t("tasks.advance20")}
         </Button>
         <Button size="sm" variant="glass" onClick={reset}>
-          Reset demo
+          {t("tasks.resetDemo")}
         </Button>
-        <StatusPill tone="neutral">simulated +{Math.round(offsetMs / 1000)}s</StatusPill>
+        <StatusPill tone="neutral">{t("tasks.simulated", { seconds: Math.round(offsetMs / 1000) })}</StatusPill>
         {view.overflowCount > 0 ? (
           <StatusPill tone="warn" title="Additional tasks beyond the 4-row cap">
-            +{view.overflowCount} more (4-row cap)
+            {t("tasks.overflow", { count: view.overflowCount })}
           </StatusPill>
         ) : null}
       </div>
 
       {view.visible.length === 0 ? (
-        <EmptyState>No tasks remain at this simulated time. Reset demo to restore seeded rows.</EmptyState>
+        <EmptyState>{t("tasks.empty")}</EmptyState>
       ) : (
-        <div className="gd-task-list" role="list" aria-label="Task board rows">
+        <div className="gd-task-list" role="list" aria-label={t("tasks.rowsAria")}>
           {view.visible.map((row) => {
             const clocks = clockValues(row.clocks);
             const idleFor = Math.max(0, now - row.lastStepAtMs);
@@ -105,7 +108,7 @@ function DemoTaskBoardPanel() {
                   </div>
                   <StatusPill tone={row.status === "active" ? "info" : "ok"}>{row.status}</StatusPill>
                 </div>
-                <div className="gd-clock-strip" aria-label={`Six clocks for ${row.title}`}>
+                <div className="gd-clock-strip" aria-label={t("tasks.sixClocksAria", { title: row.title })}>
                   {SIX_CLOCK_KEYS.map((key) => (
                     <span key={key}>
                       {key} <strong>{formatMs(clocks[key])}</strong>
@@ -124,7 +127,10 @@ function DemoTaskBoardPanel() {
             <div>
               <div className="gd-task-title">{selected.title}</div>
               <div className="gd-task-meta">
-                {selected.app} · total {formatMs(totalClockMs(selected.clocks))} · six primary clocks
+                {t("tasks.detailMeta", {
+                  app: selected.app,
+                  total: formatMs(totalClockMs(selected.clocks)),
+                })}
               </div>
             </div>
             <StatusPill tone={selected.completedAtMs !== null ? "ok" : "info"}>{selected.status}</StatusPill>
@@ -149,7 +155,7 @@ function DemoTaskBoardPanel() {
       ) : null}
 
       <Notice tone="info">
-        Display locations: {SIX_CLOCK_DISPLAY_LOCATIONS.join("; ")}.
+        {t("tasks.displayLocations", { locations: SIX_CLOCK_DISPLAY_LOCATIONS.join("; ") })}
       </Notice>
     </Card>
   );

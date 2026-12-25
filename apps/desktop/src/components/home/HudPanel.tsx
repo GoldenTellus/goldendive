@@ -25,25 +25,27 @@ import {
 } from "../../lib/hud";
 import { createEscRuntime, createEscState, pressEsc } from "../../lib/esc";
 import { specFor, sharingProbeInfo } from "../../lib/panels";
+import { useI18n } from "../../hooks/useI18n";
 
-const INPUT_LABELS: Record<HudInputMode, string> = {
-  fresh: "Fresh",
-  steer: "Steer",
-  continueLast: "Continue last",
+const INPUT_LABEL_KEYS: Record<HudInputMode, "hud.input.fresh" | "hud.input.steer" | "hud.input.continueLast"> = {
+  fresh: "hud.input.fresh",
+  steer: "hud.input.steer",
+  continueLast: "hud.input.continueLast",
 };
 
-const PHASE_LABELS: Record<HudPhase, string> = {
-  idle: "Idle",
-  running: "Running",
-  queued: "Queued",
-  finished: "Finished",
-  failed: "Failed",
+const PHASE_LABEL_KEYS: Record<HudPhase, "hud.phase.idle" | "hud.phase.running" | "hud.phase.queued" | "hud.phase.finished" | "hud.phase.failed"> = {
+  idle: "hud.phase.idle",
+  running: "hud.phase.running",
+  queued: "hud.phase.queued",
+  finished: "hud.phase.finished",
+  failed: "hud.phase.failed",
 };
 
 export function HudPanel() {
+  const { t } = useI18n();
   const [hud, setHud] = useState<HudState>(() => createHudState());
   const [escState, setEscState] = useState(createEscState);
-  const [lastAction, setLastAction] = useState("No HUD shortcut yet.");
+  const [lastAction, setLastAction] = useState(() => t("hud.lastInitial"));
 
   const probe = sharingProbeInfo("hud");
   const spec = specFor("hud");
@@ -83,56 +85,54 @@ export function HudPanel() {
 
   return (
     <Card
-      title="HUD command bar"
-      subtitle="Nonactivating floating panel state, input modes, scale and Esc order"
+      title={t("hud.title")}
+      subtitle={t("hud.subtitle")}
       badge={<StatusPill tone="info">floating · {spec.keyPolicy}</StatusPill>}
       testId="hud-panel"
     >
       <DemoBanner>
-        Local demo state only — the HUD panel window (opened from Native panel windows) is a transparent Tauri WebView
-        window, not an NSPanel. HUD sharingType is {probe.sharing} ({probe.label}) via content_protected; runtime probe
-        pending.
+        {t("hud.demoBanner", { sharing: probe.sharing, label: probe.label })}
       </DemoBanner>
       <div className="gd-toolbar-row" style={{ marginTop: 12 }}>
         <SegmentedControl
-          aria-label="HUD run phase"
+          aria-label={t("hud.phaseAria")}
           value={hud.phase}
           onValueChange={(value) => {
             setHud(setHudPhase(hud, value as HudPhase));
             setLastAction(`Run phase → ${value}`);
           }}
-          items={HUD_PHASES.map((phase) => ({ value: phase, label: PHASE_LABELS[phase] }))}
+          items={HUD_PHASES.map((phase) => ({ value: phase, label: t(PHASE_LABEL_KEYS[phase]) }))}
         />
         <StatusPill tone={isHudPhaseActive(hud.phase) ? "info" : "neutral"}>
-          {hud.visible ? "visible" : "hidden"}
+          {hud.visible ? t("common.visible") : t("common.hidden")}
         </StatusPill>
-        {hud.listeningPaused ? <StatusPill tone="warn">listening paused</StatusPill> : null}
+        {hud.listeningPaused ? <StatusPill tone="warn">{t("hud.listeningPaused")}</StatusPill> : null}
       </div>
 
-      <Row label="Listening" hint="Listening is independent from the run phase (running/queued/idle/finished/failed).">
+      <Row label={t("hud.listening")} hint="Listening is independent from the run phase (running/queued/idle/finished/failed).">
         <Switch
           aria-label="HUD listening"
           checked={hud.listening}
           onCheckedChange={(checked) => {
             setHud(setHudListening(hud, checked));
-            setLastAction(checked ? "Listening on" : "Listening off (task unchanged)");
+            setLastAction(checked ? t("hud.listeningOn") : t("hud.listeningOff"));
           }}
         />
       </Row>
-      <Row label="Input mode" hint="fresh = new task; steer = adjust running task; continueLast = continue previous task.">
+      <Row label={t("hud.inputMode")} hint="fresh = new task; steer = adjust running task; continueLast = continue previous task.">
         <SegmentedControl
           aria-label="HUD input mode"
           value={hud.inputMode}
           onValueChange={(value) => {
             const mode = value as HudInputMode;
             setHud(setHudInputMode(hud, mode));
-            setLastAction(`Input mode → ${INPUT_LABELS[mode]}`);
+            setLastAction(`Input mode → ${t(INPUT_LABEL_KEYS[mode])}`);
           }}
-          items={HUD_INPUT_MODES.map((mode) => ({ value: mode, label: INPUT_LABELS[mode] }))}
+          items={HUD_INPUT_MODES.map((mode) => ({ value: mode, label: t(INPUT_LABEL_KEYS[mode]) }))}
         />
       </Row>
       <Row
-        label="Scale (70–160%, step 10%)"
+        label={t("hud.scale")}
         hint="⌘= / ⌘+ zoom in, ⌘− zoom out, ⌘0 reset to 100%, ⌘N new task. Drag threshold is 3pt."
       >
         <span className="gd-mono" data-testid="hud-scale">
@@ -164,36 +164,36 @@ export function HudPanel() {
         </Button>
       </Row>
       <Row
-        label="Focus & outside click"
+        label={t("hud.focus")}
         hint="Only a deliberate click takes key; clicking outside closes the HUD only when idle."
       >
         <Button size="sm" variant="glass" onClick={() => setHud(focusHudOnClick(hud))}>
-          Click HUD
+          {t("hud.clickHud")}
         </Button>
         <Button size="sm" variant="glass" onClick={() => setHud(blurHud(hud))}>
-          Blur
+          {t("hud.blur")}
         </Button>
         <Button size="sm" variant="glass" onClick={() => setHud(outsideClickHud(hud))}>
-          Outside click
+          {t("hud.outsideClick")}
         </Button>
         {!hud.visible ? (
           <Button size="sm" variant="filled" onClick={() => setHud(reopenHud(hud))}>
-            Reopen
+            {t("hud.reopen")}
           </Button>
         ) : null}
         <StatusPill tone={hud.focusedKey ? "ok" : "neutral"}>
-          {hud.focusedKey ? "key captured" : "not key"}
+          {hud.focusedKey ? t("hud.keyCaptured") : t("hud.notKey")}
         </StatusPill>
       </Row>
       <Row
-        label="HUD Esc order"
+        label={t("hud.escOrder")}
         hint="stop listening → stop run → close. A second Esc within 1s triggers killAll; injected events are ignored."
       >
         <Button size="sm" variant="glass" onClick={handleHudEsc}>
-          HUD Esc
+          {t("hud.escButton")}
         </Button>
         <StatusPill tone={canCloseOnOutsideClick(hud.phase) ? "ok" : "neutral"}>
-          {canCloseOnOutsideClick(hud.phase) ? "outside click closes" : "outside click ignored"}
+          {canCloseOnOutsideClick(hud.phase) ? t("hud.outsideCloses") : t("hud.outsideIgnored")}
         </StatusPill>
       </Row>
       <Notice tone="info">{lastAction}</Notice>

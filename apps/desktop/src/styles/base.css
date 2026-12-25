@@ -17,6 +17,7 @@
   --gd-info: #b5d9ff;
   --gd-info-bg: rgba(10, 132, 255, 0.14);
   --gd-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  --gd-focus: #8ab4ff;
 }
 
 * {
@@ -52,7 +53,7 @@ select {
 }
 
 :focus-visible {
-  outline: 2px solid var(--lg-ring, #8ab4ff);
+  outline: 2px solid var(--gd-focus, var(--lg-ring, #8ab4ff));
   outline-offset: 2px;
 }
 

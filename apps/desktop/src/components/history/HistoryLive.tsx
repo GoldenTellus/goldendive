@@ -3,6 +3,7 @@ import { SearchField } from "glisse";
 import type { SessionHistoryEntry, SessionPanelState } from "../../lib/session";
 import { historyEntryTone } from "../../lib/session";
 import { Card, EmptyState, Notice, StatusPill } from "../ui";
+import { useI18n } from "../../hooks/useI18n";
 
 function formatTime(ms: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return "—";
@@ -25,6 +26,7 @@ function matchesQuery(entry: SessionHistoryEntry, query: string): boolean {
 }
 
 export function HistoryLive({ session }: { session: SessionPanelState }) {
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
   const entries = useMemo(
     () => session.history.filter((entry) => matchesQuery(entry, query)),
@@ -35,45 +37,50 @@ export function HistoryLive({ session }: { session: SessionPanelState }) {
     <div className="gd-grid">
       <div className="gd-grid-wide">
         <Card
-          title="History"
-          subtitle="Local in-memory session history · bounded · redacted · cleared on app exit"
+          title={t("history.title")}
+          subtitle={t("history.liveSubtitle")}
           badge={
             <StatusPill tone={session.status.helperAvailable ? "info" : "warn"}>
-              {session.loading ? "loading" : session.status.helperAvailable ? "session history" : "helper unavailable"}
+              {session.loading
+                ? t("common.loading")
+                : session.status.helperAvailable
+                  ? t("history.liveBadge")
+                  : t("common.unavailable")}
             </StatusPill>
           }
           testId="history-screen"
         >
-          {session.loading ? <Notice tone="info">Loading session history…</Notice> : null}
+          {session.loading ? <Notice tone="info">{t("history.loading")}</Notice> : null}
           {session.error ? <Notice tone="bad">{session.error}</Notice> : null}
           {!session.status.helperAvailable ? (
             <Notice tone="warn">
-              Helper socket unavailable ({session.status.helper.code}); history only contains tasks from this process.
+              {t("history.helperUnavailable", { code: session.status.helper.code })}
             </Notice>
           ) : null}
           <div className="gd-toolbar-row" style={{ marginTop: 12 }}>
             <div style={{ flex: "1 1 280px", maxWidth: 440 }}>
               <SearchField
-                aria-label="Search session history"
-                placeholder="Search task id, summary, mode, status or app"
+                aria-label={t("history.liveSearchAria")}
+                placeholder={t("history.livePlaceholder")}
                 value={query}
                 onValueChange={setQuery}
               />
             </div>
             <StatusPill tone="neutral">
-              {entries.length} of {session.history.length} · limit {session.historyLimit}
+              {t("history.liveCount", {
+                shown: entries.length,
+                total: session.history.length,
+                limit: session.historyLimit,
+              })}
             </StatusPill>
           </div>
           <div className="gd-hint" style={{ marginBottom: 12 }}>
-            Search covers task id, summary, mode, status, effect, app and redacted error text. Raw instructions and typed
-            text are never stored in history.
+            {t("history.liveHint")}
           </div>
 
           {entries.length === 0 ? (
             <EmptyState>
-              {session.history.length === 0
-                ? "No session history yet. Run a task from Session / Run."
-                : "No session history entries match this search."}
+              {session.history.length === 0 ? t("history.liveEmpty") : t("history.liveNoMatch")}
             </EmptyState>
           ) : (
             <div className="gd-task-list" data-testid="history-live-list">
@@ -92,7 +99,9 @@ export function HistoryLive({ session }: { session: SessionPanelState }) {
                     <StatusPill tone={historyEntryTone(entry)}>{entry.status}</StatusPill>
                   </div>
                   <div className="gd-button-row" style={{ marginTop: 6 }}>
-                    {entry.effect ? <StatusPill tone="neutral">effect {entry.effect}</StatusPill> : null}
+                    {entry.effect ? (
+                      <StatusPill tone="neutral">{t("task.effect", { effect: entry.effect })}</StatusPill>
+                    ) : null}
                     {entry.errorCode ? (
                       <StatusPill tone="bad">
                         {entry.errorCode}
@@ -106,8 +115,7 @@ export function HistoryLive({ session }: { session: SessionPanelState }) {
           )}
 
           <div className="gd-notice" style={{ marginTop: 12 }}>
-            History is kept in memory only (limit {session.historyLimit}) and is not persisted to disk. Demo approved-only
-            history is shown only in web preview.
+            {t("history.liveNotice", { limit: session.historyLimit })}
           </div>
         </Card>
       </div>

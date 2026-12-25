@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button, Select } from "glisse";
 import { EmptyState, Notice, Row, StatusPill } from "../ui";
 import { RefreshIcon } from "../icons";
+import { useI18n } from "../../hooks/useI18n";
 import { useProviderConfig } from "../../hooks/useProviderConfig";
 import {
   draftToProviderConfigInput,
@@ -60,6 +61,7 @@ export function ProviderByokView({
   onRefresh,
   onReset,
 }: ProviderByokViewProps) {
+  const { t } = useI18n();
   const mocked = view.simulated || view.state === "mock";
   const disabled = mocked || saving;
   const namedProviders = providers
@@ -67,27 +69,22 @@ export function ProviderByokView({
     .filter((name) => name.length > 0);
   const selectValue = selectedProvider && namedProviders.includes(selectedProvider) ? selectedProvider : "";
   const selectItems = [
-    { value: "", label: "No default provider" },
+    { value: "", label: t("byok.noDefault") },
     ...namedProviders.map((name) => ({ value: name, label: name })),
   ];
   const validationError = error ?? view.error;
   return (
     <div className="gd-stack">
-      {mocked ? (
-        <Notice tone="warn">
-          Web preview mock: provider config.json cannot be loaded, validated or saved in the browser preview. No BYOK
-          config state is claimed.
-        </Notice>
-      ) : null}
+      {mocked ? <Notice tone="warn">{t("byok.mockNotice")}</Notice> : null}
       <Row
         label="config.json"
         hint={view.path || "config path unavailable (HOME not resolved)"}
       >
         <StatusPill tone={stateTone(view.state)}>{view.state}</StatusPill>
         {mocked ? (
-          <StatusPill tone="warn">web preview mock</StatusPill>
+          <StatusPill tone="warn">{t("voice.webPreviewMock")}</StatusPill>
         ) : view.state === "ok" ? (
-          <StatusPill tone="info">validated by gd-config</StatusPill>
+          <StatusPill tone="info">{t("byok.validated")}</StatusPill>
         ) : null}
       </Row>
       <div className="gd-hint">{view.note || PROVIDER_CONFIG_NOTE}</div>
@@ -100,18 +97,14 @@ export function ProviderByokView({
         </Notice>
       ) : null}
       {view.state === "invalid" && view.error && !error ? (
-        <Notice tone="bad">config.json invalid: {view.error}</Notice>
+        <Notice tone="bad">{t("byok.invalid", { error: view.error })}</Notice>
       ) : null}
       {saved && !validationError && view.state === "ok" && !mocked ? (
-        <Notice tone="ok">
-          Saved and validated by gd-config; config.json reloaded. Raw API keys were never stored.
-        </Notice>
+        <Notice tone="ok">{t("byok.savedNotice")}</Notice>
       ) : null}
 
       {providers.length === 0 ? (
-        <EmptyState>
-          No providers configured. Add a provider using its environment variable name — never a raw API key.
-        </EmptyState>
+        <EmptyState>{t("byok.empty")}</EmptyState>
       ) : (
         <div className="gd-provider-list">
           {providers.map((entry, index) => {
@@ -120,10 +113,10 @@ export function ProviderByokView({
               <div className="gd-provider-row" key={index} data-testid={`provider-row-${index}`}>
                 <div className="gd-provider-grid">
                   <label className="gd-field-label">
-                    Provider {index + 1} name
+                    {t("byok.name", { index: index + 1 })}
                     <input
                       className="gd-input"
-                      aria-label={`Provider ${index + 1} name`}
+                      aria-label={t("byok.name", { index: index + 1 })}
                       value={entry.name}
                       disabled={disabled}
                       placeholder="openai"
@@ -131,10 +124,10 @@ export function ProviderByokView({
                     />
                   </label>
                   <label className="gd-field-label">
-                    Base URL
+                    {t("byok.baseUrl")}
                     <input
                       className="gd-input"
-                      aria-label={`Provider ${index + 1} base URL`}
+                      aria-label={`${t("byok.name", { index: index + 1 })} · ${t("byok.baseUrl")}`}
                       value={entry.baseUrl}
                       disabled={disabled}
                       placeholder="https://api.example.test/v1"
@@ -142,10 +135,10 @@ export function ProviderByokView({
                     />
                   </label>
                   <label className="gd-field-label">
-                    Model
+                    {t("byok.model")}
                     <input
                       className="gd-input"
-                      aria-label={`Provider ${index + 1} model`}
+                      aria-label={`${t("byok.name", { index: index + 1 })} · ${t("byok.model")}`}
                       value={entry.model}
                       disabled={disabled}
                       placeholder="model-name"
@@ -153,10 +146,10 @@ export function ProviderByokView({
                     />
                   </label>
                   <label className="gd-field-label">
-                    API key env var name
+                    {t("byok.apiKeyEnv")}
                     <input
                       className="gd-input"
-                      aria-label={`Provider ${index + 1} API key env name`}
+                      aria-label={`${t("byok.name", { index: index + 1 })} · ${t("byok.apiKeyEnv")}`}
                       value={entry.apiKeyEnv}
                       disabled={disabled}
                       placeholder="OPENAI_API_KEY"
@@ -166,11 +159,11 @@ export function ProviderByokView({
                 </div>
                 <div className="gd-provider-meta">
                   {presence === "present" ? (
-                    <StatusPill tone="ok">env var present</StatusPill>
+                    <StatusPill tone="ok">{t("byok.envPresent")}</StatusPill>
                   ) : presence === "missing" ? (
-                    <StatusPill tone="warn">env var missing</StatusPill>
+                    <StatusPill tone="warn">{t("byok.envMissing")}</StatusPill>
                   ) : (
-                    <StatusPill tone="neutral">env presence checked on save</StatusPill>
+                    <StatusPill tone="neutral">{t("byok.envChecked")}</StatusPill>
                   )}
                   <Button
                     size="sm"
@@ -178,7 +171,7 @@ export function ProviderByokView({
                     disabled={disabled}
                     onClick={() => onRemoveProvider(index)}
                   >
-                    Remove
+                    {t("byok.remove")}
                   </Button>
                 </div>
               </div>
@@ -188,11 +181,11 @@ export function ProviderByokView({
       )}
 
       <Row
-        label="Default provider"
+        label={t("byok.defaultProvider")}
         hint="Chosen provider/model state is saved to config.json; the model planner reads it on the next task. gd-config validates the provider exists."
       >
         <Select
-          aria-label="Default provider"
+          aria-label={t("byok.defaultProvider")}
           value={selectValue}
           disabled={disabled}
           onValueChange={(value) => onSelectProvider(value === "" ? null : value)}
@@ -200,20 +193,19 @@ export function ProviderByokView({
         />
       </Row>
       <div className="gd-hint">
-        Secrets stay in environment variables. Only the variable name (for example OPENAI_API_KEY) is saved; raw API
-        keys are rejected and never stored in config.json, localStorage, logs or UI state. Presence is checked with the
-        same env lookup as <span className="gd-mono">goldendive doctor</span>.
+        {t("byok.secretsHint")}{" "}
+        <span className="gd-mono">goldendive doctor</span>.
       </div>
 
       <div className="gd-row" style={{ justifyContent: "flex-end", gap: 8 }}>
         <Button size="sm" variant="glass" disabled={disabled} onClick={onAddProvider}>
-          Add provider
+          {t("byok.add")}
         </Button>
         <Button size="sm" variant="glass" icon={<RefreshIcon />} disabled={saving} onClick={onRefresh}>
-          Reload
+          {t("byok.reload")}
         </Button>
         <Button size="sm" variant="glass" disabled={disabled || !dirty} onClick={onReset}>
-          Reset changes
+          {t("byok.reset")}
         </Button>
         <Button
           size="sm"
@@ -222,7 +214,7 @@ export function ProviderByokView({
           loading={saving}
           onClick={onSave}
         >
-          Save &amp; validate
+          {t("byok.save")}
         </Button>
       </div>
     </div>

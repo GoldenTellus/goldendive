@@ -14,6 +14,8 @@ describe("shell settings", () => {
       outputSeconds: 20,
       voice: { key: "leftControl", pauseSeconds: 2 },
       point: { enabled: false, pointerContext: true, ringSeconds: 6 },
+      locale: null,
+      theme: "system",
     });
   });
 
@@ -26,6 +28,8 @@ describe("shell settings", () => {
       privateWindow: true,
       voice: { key: "nope", pauseSeconds: 0 },
       point: { enabled: true, pointerContext: false, ringSeconds: 500 },
+      locale: "zhHant",
+      theme: "light",
     });
     expect(sanitized).toEqual({
       schemaVersion: 1,
@@ -37,6 +41,8 @@ describe("shell settings", () => {
       outputSeconds: 20,
       voice: { key: "leftControl", pauseSeconds: 1 },
       point: { enabled: true, pointerContext: false, ringSeconds: 30 },
+      locale: "zhHant",
+      theme: "light",
     });
     expect(sanitizeSettings(null)).toEqual(defaultSettings());
   });
@@ -55,5 +61,15 @@ describe("shell settings", () => {
   it("updateSettings re-sanitizes patches", () => {
     const next = updateSettings(defaultSettings(), { confirmSeconds: 0 });
     expect(next.confirmSeconds).toBe(1);
+  });
+
+  it("persists locale and theme and rejects invalid values", () => {
+    const storage = createMemoryStorage();
+    const next = updateSettings(defaultSettings(), { locale: "zhHans", theme: "light" });
+    expect(saveSettings(next, storage)).toBe(true);
+    expect(loadSettings(storage)).toMatchObject({ locale: "zhHans", theme: "light" });
+    const sanitized = sanitizeSettings({ locale: "fr", theme: "solarized" });
+    expect(sanitized.locale).toBeNull();
+    expect(sanitized.theme).toBe("system");
   });
 });
