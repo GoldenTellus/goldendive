@@ -4,11 +4,12 @@ use gd_protocol::Mode;
 use gd_safety::Verdict;
 
 use crate::coords::{capture_id_for, dims_for, resolve_step};
-use crate::engine::action::{dispatch_step, run_wait_step, StepResult};
+use crate::engine::action::{dispatch_step, StepResult};
 use crate::engine::checks::{
     drive_step_confirmation, emit_step_finished, refused, request_confirmation, FrameCache,
     PreRefusal,
 };
+use crate::engine::waits::run_wait_step;
 use crate::executor::Executor;
 use crate::ir::{is_guide_allowed, is_mutating_op, ActionPlan, CoordSpace, Receipt, Step, Target};
 use crate::policy::{EngineEvent, RunOptions};

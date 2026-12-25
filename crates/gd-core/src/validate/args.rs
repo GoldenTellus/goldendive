@@ -7,9 +7,45 @@ pub const MAX_DRAW_POINTS: usize = 8000;
 pub const MAX_KEY_REPEAT: u64 = 200;
 pub const MAX_HOLD_MS: f64 = 5000.0;
 pub const MAX_SCROLL_PAGES: f64 = 1000.0;
+/// Per-step `timeout_ms` bounds: override plan waits (default 8000) without unbounded hangs.
+pub const MIN_TIMEOUT_MS: u64 = 1;
+pub const MAX_TIMEOUT_MS: u64 = 600_000;
 
 pub(crate) fn finite_number(value: &Value) -> Option<f64> {
     value.as_f64().filter(|n| n.is_finite())
+}
+
+/// Validate a JSON `timeout_ms` value: a whole number of milliseconds in `1..=600_000`.
+pub(crate) fn parse_timeout_ms_value(value: &Value) -> Result<u64, String> {
+    let number = value
+        .as_f64()
+        .filter(|n| n.is_finite() && n.fract() == 0.0 && *n <= u64::MAX as f64)
+        .ok_or_else(|| "timeout_ms must be a whole number of milliseconds".to_string())?;
+    if !(MIN_TIMEOUT_MS as f64..=MAX_TIMEOUT_MS as f64).contains(&number) {
+        return Err(format!(
+            "timeout_ms must be a whole number from {MIN_TIMEOUT_MS} to {MAX_TIMEOUT_MS} milliseconds"
+        ));
+    }
+    Ok(number as u64)
+}
+
+/// Validate the typed `Step::timeout_ms` field with the same bounds as JSON mapping.
+pub(crate) fn check_timeout_ms(timeout_ms: u64) -> Result<(), String> {
+    if (MIN_TIMEOUT_MS..=MAX_TIMEOUT_MS).contains(&timeout_ms) {
+        Ok(())
+    } else {
+        Err(format!(
+            "timeout_ms must be from {MIN_TIMEOUT_MS} to {MAX_TIMEOUT_MS} milliseconds"
+        ))
+    }
+}
+
+/// Validate an optional `args.timeout_ms` (null is treated as absent, matching adapters).
+pub(crate) fn check_args_timeout_ms(args: &Map<String, Value>) -> Result<(), String> {
+    match args.get("timeout_ms").filter(|value| !value.is_null()) {
+        Some(value) => parse_timeout_ms_value(value).map(|_| ()),
+        None => Ok(()),
+    }
 }
 
 pub fn check_modifiers(value: &Value) -> Result<(), String> {

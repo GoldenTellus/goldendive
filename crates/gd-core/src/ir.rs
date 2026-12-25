@@ -125,6 +125,9 @@ pub struct Step {
     pub op: String,
     pub target: Option<Target>,
     pub args: Value,
+    /// Optional per-step timeout in milliseconds (1..=600_000); overrides plan wait defaults.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_ms: Option<u64>,
 }
 
 impl Step {
@@ -134,6 +137,7 @@ impl Step {
             op: op.into(),
             target: None,
             args: Value::Null,
+            timeout_ms: None,
         }
     }
     pub fn with_target(mut self, target: Target) -> Self {
@@ -142,6 +146,10 @@ impl Step {
     }
     pub fn with_args(mut self, args: Value) -> Self {
         self.args = args;
+        self
+    }
+    pub fn with_timeout_ms(mut self, timeout_ms: u64) -> Self {
+        self.timeout_ms = Some(timeout_ms);
         self
     }
 }

@@ -3,6 +3,7 @@ use serde_json::{Map, Value};
 
 use crate::adapter::{MappingClass, MappingError};
 use crate::ir::Step;
+use crate::openskydive::mapping::condition::parse_timeout_ms;
 use crate::openskydive::mapping::err;
 use crate::openskydive::mapping::OpenSkydiveStepContext;
 
@@ -33,6 +34,10 @@ pub(super) fn reject_aux(
     index: usize,
 ) -> Result<(), MappingError> {
     for key in object.keys() {
+        // `timeout_ms` is a step-level deadline valid with any verb; parsed after verb mapping.
+        if key == "timeout_ms" {
+            continue;
+        }
         if AUX_KEYS.contains(&key.as_str()) && !allowed.contains(&key.as_str()) {
             return Err(err(
                 MappingClass::Validation,
@@ -162,7 +167,7 @@ pub fn step_from_value(
         ));
     }
     let verb = verbs.pop().expect("one verb");
-    match verb {
+    let mut step = match verb {
         "click" => map_click(&step_id, object, map, index),
         "type" => map_type(&step_id, object, index),
         "fill_password" => map_fill_password(&step_id, object, index),
@@ -183,5 +188,9 @@ pub fn step_from_value(
                 "OpenSkydive step '{other}' has no lossless Action IR mapping; use a supported core verb or a plugin-aware op"
             ),
         )),
+    }?;
+    if let Some(value) = object.get("timeout_ms").filter(|value| !value.is_null()) {
+        step.timeout_ms = Some(parse_timeout_ms(value, Some(index), "timeout_ms")?);
     }
+    Ok(step)
 }

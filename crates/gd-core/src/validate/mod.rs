@@ -7,12 +7,13 @@ use serde_json::Value;
 
 use crate::executor::{CoreError, CoreResult};
 use crate::ir::{Step, Target};
-use crate::validate::args::finite_number;
+use crate::validate::args::{check_args_timeout_ms, check_timeout_ms, finite_number};
 
 mod args;
 mod gates;
 mod secrets;
 
+pub(crate) use args::parse_timeout_ms_value;
 pub use args::{
     check_modifiers, check_polylines, condition_from_args, condition_from_json, condition_to_json,
     MAX_DRAW_POINTS, MAX_HOLD_MS, MAX_KEY_REPEAT, MAX_SCROLL_PAGES,
@@ -47,6 +48,9 @@ pub fn validate_step(step: &Step) -> CoreResult<()> {
         return Err(invalid("step op must not be empty"));
     }
     validate_target(step)?;
+    if let Some(timeout_ms) = step.timeout_ms {
+        check_timeout_ms(timeout_ms).map_err(invalid)?;
+    }
     let args = &step.args;
     if args.is_null() {
         if is_secret_step(step) {
@@ -60,6 +64,7 @@ pub fn validate_step(step: &Step) -> CoreResult<()> {
     let object = args
         .as_object()
         .ok_or_else(|| invalid("step args must be an object or null"))?;
+    check_args_timeout_ms(object).map_err(invalid)?;
     if let Some(hold) = object.get("hold_ms") {
         let value = finite_number(hold)
             .ok_or_else(|| invalid("hold_ms must be a number from 0 to 5000"))?;

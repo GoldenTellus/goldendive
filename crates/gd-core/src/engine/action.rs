@@ -1,18 +1,14 @@
-//! Wait, retry/dispatch and plan-level `until` execution for one step.
+//! Per-step dispatch with retries, cancellation and effective timeout racing.
 
 use std::time::Duration;
 
-use serde_json::json;
-
 use crate::engine::checks::{
-    cancelled_receipt, emit, emit_step_finished, retryable, step_condition, wait_timeout_for,
-    wait_with_cancel, DEFAULT_WAIT_TIMEOUT_MS,
+    cancelled_receipt, emit, emit_step_finished, retryable, step_timeout_for,
 };
-use crate::executor::{CoreError, Executor, WaitOutcome};
-use crate::ir::{ActionEffect, ActionPlan, Condition, Receipt, Step};
+use crate::executor::{CoreError, CoreResult, Executor};
+use crate::ir::{ActionEffect, ActionPlan, Receipt, Step};
 use crate::policy::{EngineEvent, RunOptions};
 use crate::secret::SecretValue;
-use crate::validate::condition_to_json;
 
 /// Outcome of running one step: receipt (if produced), whether to stop, and error/abort state.
 #[derive(Debug)]
@@ -55,92 +51,66 @@ impl StepResult {
     }
 }
 
-pub(crate) async fn run_wait_step(
+enum DispatchOutcome {
+    Completed(CoreResult<Receipt>),
+    TimedOut(u64),
+    Cancelled,
+}
+
+/// Failed timeout receipt: the action may have landed, so effect is `unverifiable` with `ok=false`.
+fn step_timeout_receipt(plan: &ActionPlan, step: &Step, timeout_ms: u64) -> Receipt {
+    let mut receipt = Receipt::confirmed(&plan.plan_id, &step.step_id)
+        .with_effect(ActionEffect::Unverifiable)
+        .with_error_code("step_timeout")
+        .with_hint(format!("step did not complete within {timeout_ms} ms"));
+    receipt.ok = false;
+    receipt
+}
+
+async fn dispatch_once(
     plan: &ActionPlan,
-    step: &Step,
-    index: usize,
+    resolved: &Step,
+    secret: Option<&SecretValue>,
     exec: &dyn Executor,
+    timeout_ms: Option<u64>,
     opts: &RunOptions<'_>,
-    events: &mut Vec<EngineEvent>,
-    baseline: Option<&str>,
-) -> StepResult {
-    let Some(cond) = step_condition(step) else {
-        let receipt = crate::engine::checks::refused(
-            plan,
-            Some(step),
-            "invalid_args",
-            Some("wait.condition requires a condition".into()),
-        );
-        emit_step_finished(opts, events, plan, step, index, &receipt);
-        return StepResult::receipt(receipt, true);
-    };
-    let timeout = wait_timeout_for(step, plan);
-    let wait_baseline = (cond == Condition::ScreenChanged)
-        .then(|| baseline.map(str::to_string))
-        .flatten();
-    emit(
-        opts,
-        events,
-        EngineEvent::WaitStarted {
-            plan_id: plan.plan_id.clone(),
-            step_id: Some(step.step_id.clone()),
-            condition: cond.clone(),
-            timeout_ms: timeout,
-        },
-    );
-    let outcome = match wait_with_cancel(exec, &cond, timeout, wait_baseline.as_deref(), opts).await
-    {
-        None => {
-            let reason = opts
-                .cancel
-                .and_then(|t| t.reason())
-                .unwrap_or_else(|| "cancelled".into());
-            let receipt = cancelled_receipt(plan, step, &reason);
-            emit_step_finished(opts, events, plan, step, index, &receipt);
-            return StepResult::aborted(receipt);
+) -> DispatchOutcome {
+    let call = async {
+        match secret {
+            Some(value) => exec.dispatch_secret(plan, resolved, value).await,
+            None => exec.dispatch(plan, resolved).await,
         }
-        Some(Err(err)) => return StepResult::fatal(err),
-        Some(Ok(outcome)) => outcome,
     };
-    emit(
-        opts,
-        events,
-        EngineEvent::WaitFinished {
-            plan_id: plan.plan_id.clone(),
-            step_id: Some(step.step_id.clone()),
-            outcome,
-        },
-    );
-    let (receipt, stop, aborted) = match outcome {
-        WaitOutcome::Matched => (
-            Receipt::confirmed(&plan.plan_id, &step.step_id)
-                .with_route_op("wait")
-                .with_evidence(json!({"condition": condition_to_json(&cond)})),
-            false,
-            false,
-        ),
-        WaitOutcome::TimedOut => (
-            Receipt::suspected_noop(&plan.plan_id, &step.step_id)
-                .with_route_op("wait")
-                .with_error_code("wait_timeout")
-                .with_hint(format!("condition not met in {timeout} ms")),
-            true,
-            false,
-        ),
-        WaitOutcome::Aborted => (
-            Receipt::partial(&plan.plan_id, &step.step_id)
-                .with_route_op("wait")
-                .with_error_code("aborted")
-                .with_hint("wait was aborted"),
-            true,
-            true,
-        ),
-    };
-    emit_step_finished(opts, events, plan, step, index, &receipt);
-    if aborted {
-        StepResult::aborted(receipt)
+    tokio::pin!(call);
+    if let Some(ms) = timeout_ms {
+        let sleep = tokio::time::sleep(Duration::from_millis(ms));
+        tokio::pin!(sleep);
+        if let Some(token) = opts.cancel {
+            let cancelled = token.cancelled();
+            tokio::pin!(cancelled);
+            tokio::select! {
+                biased;
+                _ = &mut cancelled => DispatchOutcome::Cancelled,
+                _ = &mut sleep => DispatchOutcome::TimedOut(ms),
+                result = &mut call => DispatchOutcome::Completed(result),
+            }
+        } else {
+            tokio::select! {
+                biased;
+                _ = &mut sleep => DispatchOutcome::TimedOut(ms),
+                result = &mut call => DispatchOutcome::Completed(result),
+            }
+        }
+    } else if let Some(token) = opts.cancel {
+        let cancelled = token.cancelled();
+        tokio::pin!(cancelled);
+        tokio::select! {
+            biased;
+            _ = &mut cancelled => DispatchOutcome::Cancelled,
+            result = &mut call => DispatchOutcome::Completed(result),
+        }
     } else {
-        StepResult::receipt(receipt, stop)
+        DispatchOutcome::Completed(call.await)
     }
 }
 
@@ -155,14 +125,25 @@ pub(crate) async fn dispatch_step(
     opts: &RunOptions<'_>,
     events: &mut Vec<EngineEvent>,
 ) -> StepResult {
+    let timeout_ms = step_timeout_for(step);
     let mut attempt: u32 = 0;
     loop {
-        let result = match secret {
-            Some(value) => exec.dispatch_secret(plan, resolved, value).await,
-            None => exec.dispatch(plan, resolved).await,
-        };
-        match result {
-            Ok(r) => {
+        match dispatch_once(plan, resolved, secret, exec, timeout_ms, opts).await {
+            DispatchOutcome::TimedOut(ms) => {
+                let receipt = step_timeout_receipt(plan, step, ms);
+                emit_step_finished(opts, events, plan, step, index, &receipt);
+                return StepResult::receipt(receipt, true);
+            }
+            DispatchOutcome::Cancelled => {
+                let reason = opts
+                    .cancel
+                    .and_then(|t| t.reason())
+                    .unwrap_or_else(|| "cancelled".into());
+                let receipt = cancelled_receipt(plan, step, &reason);
+                emit_step_finished(opts, events, plan, step, index, &receipt);
+                return StepResult::aborted(receipt);
+            }
+            DispatchOutcome::Completed(Ok(r)) => {
                 let mut receipt = r.normalized(&plan.plan_id, Some(&step.step_id));
                 if let Some(secret) = secret {
                     receipt = receipt.redact_secret(secret);
@@ -173,7 +154,9 @@ pub(crate) async fn dispatch_step(
                 emit_step_finished(opts, events, plan, step, index, &receipt);
                 return StepResult::receipt(receipt, false);
             }
-            Err(err) if attempt < opts.step_retries && retryable(&err) => {
+            DispatchOutcome::Completed(Err(err))
+                if attempt < opts.step_retries && retryable(&err) =>
+            {
                 attempt += 1;
                 let backoff = opts.retry_backoff_ms.saturating_mul(1u64 << attempt.min(8));
                 emit(
@@ -189,6 +172,7 @@ pub(crate) async fn dispatch_step(
                 );
                 if backoff > 0 {
                     let sleep = tokio::time::sleep(Duration::from_millis(backoff));
+                    tokio::pin!(sleep);
                     if let Some(token) = opts.cancel {
                         let cancelled = token.cancelled();
                         tokio::pin!(cancelled);
@@ -200,59 +184,14 @@ pub(crate) async fn dispatch_step(
                                 emit_step_finished(opts, events, plan, step, index, &receipt);
                                 return StepResult::aborted(receipt);
                             }
-                            _ = sleep => {}
+                            _ = &mut sleep => {}
                         }
                     } else {
                         sleep.await;
                     }
                 }
             }
-            Err(err) => return StepResult::fatal(err),
-        }
-    }
-}
-
-/// Evaluate plan-level `until`; returns `(timed_out, aborted, fatal)`.
-pub(crate) async fn run_until(
-    plan: &ActionPlan,
-    cond: &Condition,
-    exec: &dyn Executor,
-    opts: &RunOptions<'_>,
-    events: &mut Vec<EngineEvent>,
-    baseline: Option<&str>,
-) -> (bool, bool, Option<CoreError>) {
-    let timeout_ms = plan.timeout_ms.unwrap_or(DEFAULT_WAIT_TIMEOUT_MS);
-    let wait_baseline = (cond == &Condition::ScreenChanged)
-        .then(|| baseline.map(str::to_string))
-        .flatten();
-    emit(
-        opts,
-        events,
-        EngineEvent::WaitStarted {
-            plan_id: plan.plan_id.clone(),
-            step_id: None,
-            condition: cond.clone(),
-            timeout_ms,
-        },
-    );
-    match wait_with_cancel(exec, cond, timeout_ms, wait_baseline.as_deref(), opts).await {
-        None => (false, true, None),
-        Some(Err(err)) => (false, false, Some(err)),
-        Some(Ok(outcome)) => {
-            emit(
-                opts,
-                events,
-                EngineEvent::WaitFinished {
-                    plan_id: plan.plan_id.clone(),
-                    step_id: None,
-                    outcome,
-                },
-            );
-            (
-                outcome == WaitOutcome::TimedOut,
-                outcome == WaitOutcome::Aborted,
-                None,
-            )
+            DispatchOutcome::Completed(Err(err)) => return StepResult::fatal(err),
         }
     }
 }

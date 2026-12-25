@@ -186,7 +186,16 @@ fn stop_cancels_running_background_task_cooperatively() {
     let handle = thread::spawn(move || {
         submit_service.submit_task(request("click 10 20\nclick 30 40", "background"))
     });
-    thread::sleep(Duration::from_millis(40));
+    // Wait until the first click is actually in flight at the helper before
+    // stopping; a fixed sleep flakes on slow CI runners.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !helper.ops().iter().any(|op| op == "click") {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "first click was never dispatched to the helper"
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
     let stopped = service.stop_task(None).expect("stop running task");
     let task = handle.join().expect("join submit").expect("submit result");
     assert_eq!(task.status, TaskState::Stopped);
