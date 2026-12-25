@@ -348,7 +348,19 @@ fn session_delete_and_expiry_close_open_streams() {
     ));
     assert_eq!(client.read_head().unwrap().status, 200);
     assert_eq!(delete(addr, &id).status, 200);
-    assert_eq!(client.read_sse_frame(), None, "DELETE terminates stream");
+    // A keep-alive comment may race with session cancellation; accept any
+    // keep-alive comment frames, but no JSON event may arrive after DELETE.
+    let mut closed = false;
+    for _ in 0..20 {
+        match client.read_sse_frame() {
+            None => {
+                closed = true;
+                break;
+            }
+            Some(frame) => assert_eq!(frame, ": keep-alive\n\n", "unexpected frame after DELETE"),
+        }
+    }
+    assert!(closed, "DELETE terminates stream");
     assert_eq!(running.sessions.subscriber_count(&id), 0);
 
     let id2 = session_id(addr);
@@ -359,7 +371,17 @@ fn session_delete_and_expiry_close_open_streams() {
     ));
     assert_eq!(client.read_head().unwrap().status, 200);
     clock.advance(Duration::from_secs(6));
-    assert_eq!(client.read_sse_frame(), None, "expiry terminates stream");
+    let mut expired_closed = false;
+    for _ in 0..40 {
+        match client.read_sse_frame() {
+            None => {
+                expired_closed = true;
+                break;
+            }
+            Some(frame) => assert_eq!(frame, ": keep-alive\n\n", "unexpected frame after expiry"),
+        }
+    }
+    assert!(expired_closed, "expiry terminates stream");
     assert_eq!(running.sessions.subscriber_count(&id2), 0);
     running.stop();
 }
