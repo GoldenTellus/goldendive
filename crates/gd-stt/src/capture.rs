@@ -38,9 +38,14 @@ pub enum CaptureError {
     InvalidSampleRate(u32),
     InvalidFrameMs(u32),
     OddPcmLength(usize),
-    FrameTooLarge { samples: usize, max: usize },
+    FrameTooLarge {
+        samples: usize,
+        max: usize,
+    },
     Stopped,
     Unsupported(String),
+    /// Structured error from a helper-backed capture adapter.
+    Helper(crate::audio_error::AudioError),
 }
 
 impl std::fmt::Display for CaptureError {
@@ -54,11 +59,18 @@ impl std::fmt::Display for CaptureError {
             }
             Self::Stopped => write!(f, "audio capture is stopped"),
             Self::Unsupported(reason) => write!(f, "capture unsupported: {reason}"),
+            Self::Helper(error) => write!(f, "{error}"),
         }
     }
 }
 
 impl std::error::Error for CaptureError {}
+
+impl From<crate::audio_error::AudioError> for CaptureError {
+    fn from(error: crate::audio_error::AudioError) -> Self {
+        Self::Helper(error)
+    }
+}
 
 /// One PCM16 audio frame with monotonic sequence and timestamp metadata.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -3,8 +3,10 @@
 #![forbid(unsafe_code)]
 
 pub mod asr;
+pub mod audio_error;
 pub mod capture;
 pub mod gating;
+pub mod helper;
 pub mod instant;
 pub mod models;
 pub mod pcm;
@@ -17,6 +19,7 @@ pub use asr::{
     AsrError, AsrUtterance, BatchSttAsr, FakeStreamingAsr, FakeUtteranceScript, StreamingAsr,
     TranscriptEvent,
 };
+pub use audio_error::AudioError;
 pub use capture::{
     samples_per_frame, target_frame, AudioCapture, AudioFrame, CaptureError, VecCapture,
     DEFAULT_FRAME_MS, MAX_FRAME_BYTES, MAX_SAMPLE_RATE_HZ,
@@ -24,6 +27,19 @@ pub use capture::{
 pub use gating::{
     effective_mode, EnergyWakeDetector, GateConfig, GateError, GateOutput, GatingMode, InputGate,
     ScriptedWakeDetector, WakeDetector, WAKE_PRE_ROLL_MS, WAKE_WINDOW_MS,
+};
+pub use helper::{
+    helper_auth_token_from_env, poll_speech_audio_end, query_speech_status, CaptureCancelInfo,
+    CaptureReadBatch, CaptureStartInfo, CaptureStopInfo, HelperAudioCapture, HelperAudioPlayback,
+    HelperAudioStatus, HelperCaptureConfig, HelperCaptureStatus, HelperJsonlCall,
+    HelperPlaybackConfig, HelperPlaybackStatus, HelperReply, HelperSpeechBridge,
+    HelperSpeechStatus, HelperTts, PermissionRequestInfo, PlatformError, PlaybackBargeInInfo,
+    PlaybackEnd, PlaybackInfo, PlaybackMuteInfo, PlaybackStopInfo, PlaybackStopReason,
+    SharedHelperJsonl, SpeechEnd, SpeechEndKind, SpeechStopInfo, SpeechVoice, SpeechVoiceList,
+    HELPER_TOKEN_ENV, MAX_HELPER_BUFFERED_BYTES, MAX_HELPER_CAPTURE_FRAMES,
+    MAX_HELPER_CAPTURE_READ_BYTES, MAX_HELPER_FRAME_BYTES, MAX_HELPER_FRAME_MS,
+    MAX_HELPER_FRAME_SAMPLES, MAX_HELPER_PLAY_PCM_BYTES, MAX_HELPER_SAMPLE_RATE,
+    MAX_HELPER_TTS_CHARS, MAX_HELPER_VOICE_QUERY_CHARS, MIN_HELPER_SAMPLE_RATE,
 };
 pub use instant::{builtin_rules, match_instant, InstantMatcher, InstantRule};
 pub use models::{LocalModel, ModelError, ModelKind, ModelPermission, ModelRegistry, ModelState};

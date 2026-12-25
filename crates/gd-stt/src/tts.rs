@@ -7,6 +7,7 @@
 
 use std::fmt;
 
+use crate::audio_error::AudioError;
 use crate::capture::samples_per_frame;
 
 /// Default output rate for synthesized audio.
@@ -71,6 +72,42 @@ pub enum TtsError {
     TooLong { chars: usize, max: usize },
     Unsupported(String),
     Backend(String),
+    PermissionDenied,
+    AuthFailed,
+    Timeout,
+    Unavailable(String),
+    Denied,
+    Busy,
+    InvalidArgs(String),
+    PayloadTooLarge { bytes: usize, max: usize },
+    Protocol(String),
+    Helper { code: String, message: String },
+}
+
+impl TtsError {
+    /// Transport-level helper unavailability/timeouts eligible for fake-TTS fallback.
+    pub fn is_helper_unavailable(&self) -> bool {
+        matches!(self, Self::Unavailable(_) | Self::Timeout)
+    }
+}
+
+impl From<AudioError> for TtsError {
+    fn from(error: AudioError) -> Self {
+        match error {
+            AudioError::PermissionDenied => Self::PermissionDenied,
+            AudioError::ScreenLocked => Self::Unavailable("screen is locked".into()),
+            AudioError::AuthFailed => Self::AuthFailed,
+            AudioError::Timeout => Self::Timeout,
+            AudioError::Unavailable(message) => Self::Unavailable(message),
+            AudioError::Denied => Self::Denied,
+            AudioError::Busy => Self::Busy,
+            AudioError::InvalidArgs(message) => Self::InvalidArgs(message),
+            AudioError::Unsupported(message) => Self::Unsupported(message),
+            AudioError::PayloadTooLarge { bytes, max } => Self::PayloadTooLarge { bytes, max },
+            AudioError::Protocol(message) => Self::Protocol(message),
+            AudioError::Helper { code, message } => Self::Helper { code, message },
+        }
+    }
 }
 
 impl fmt::Display for TtsError {
@@ -82,6 +119,20 @@ impl fmt::Display for TtsError {
             }
             Self::Unsupported(reason) => write!(f, "tts unsupported: {reason}"),
             Self::Backend(message) => write!(f, "tts backend error: {message}"),
+            Self::PermissionDenied => write!(f, "tts permission denied"),
+            Self::AuthFailed => write!(f, "tts helper authentication failed"),
+            Self::Timeout => write!(f, "tts request timed out"),
+            Self::Unavailable(message) => write!(f, "tts backend unavailable: {message}"),
+            Self::Denied => write!(f, "tts request denied"),
+            Self::Busy => write!(f, "tts backend busy"),
+            Self::InvalidArgs(message) => write!(f, "invalid tts arguments: {message}"),
+            Self::PayloadTooLarge { bytes, max } => {
+                write!(f, "tts payload too large: {bytes} bytes (max {max})")
+            }
+            Self::Protocol(message) => write!(f, "tts protocol error: {message}"),
+            Self::Helper { code, message } => {
+                write!(f, "tts helper error ({code}): {message}")
+            }
         }
     }
 }
@@ -98,7 +149,7 @@ pub trait TtsEngine: Send {
     }
 }
 
-fn validate_request(request: &TtsRequest) -> Result<usize, TtsError> {
+pub(crate) fn validate_request(request: &TtsRequest) -> Result<usize, TtsError> {
     let chars = request.text.chars().count();
     if request.text.trim().is_empty() {
         return Err(TtsError::EmptyText);

@@ -9,6 +9,7 @@ pub mod realtime;
 pub mod reconnect;
 pub mod replay;
 pub mod replay_store;
+pub mod runner;
 pub mod state;
 pub mod voice;
 
@@ -28,5 +29,8 @@ pub use realtime::{
 pub use reconnect::{next_backoff_ms, ReconnectPolicy};
 pub use replay::{ReplayConfig, ReplayRecorder};
 pub use replay_store::{ReplayStore, MAX_EPISODE_ID_LEN};
+pub use runner::{
+    VoiceRunner, VoiceRunnerConfig, VoiceRunnerError, VoiceRunnerEvent, VoiceRunnerState,
+};
 pub use state::{LivePhase, LiveSessionState};
 pub use voice::{VoiceBridge, VoiceBridgeConfig, VoiceBridgeEvent};
