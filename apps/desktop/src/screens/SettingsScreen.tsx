@@ -15,6 +15,8 @@ import {
   PointPanel,
   WindowsPanel,
 } from "../components/settings/SettingsPanelsB";
+import { HelperLifecyclePanel } from "../components/helper/HelperLifecyclePanel";
+import { ProviderByokPanel } from "../components/settings/ProviderByokPanel";
 
 interface SectionDef {
   id: string;
@@ -23,6 +25,12 @@ interface SectionDef {
   panel: (props: SettingsPanelProps) => ReactNode;
 }
 
+const HelperProcessSettingsPanel = (props: SettingsPanelProps) => (
+  <HelperLifecyclePanel onChanged={props.backend.refreshAll} />
+);
+
+const ProviderByokSettingsPanel = () => <ProviderByokPanel />;
+
 const SECTIONS: SectionDef[] = [
   { id: "general", title: "General", keywords: "language theme onboarding consent dark", panel: GeneralPanel },
   { id: "safety", title: "Safety & Privacy", keywords: "confirmation countdown manualOnly private capture model visible sharingType", panel: SafetyPrivacyPanel },
@@ -30,6 +38,8 @@ const SECTIONS: SectionDef[] = [
   { id: "shortcuts", title: "Shortcuts", keywords: "esc mac shortcut hud scale new task", panel: ShortcutsPanel },
   { id: "point", title: "Point overlay", keywords: "point ring fade marker overlay", panel: PointPanel },
   { id: "windows", title: "Windows & panels", keywords: "native windows panel hud draw overlay point taskboard output click-through nspanel", panel: WindowsPanel },
+  { id: "helper", title: "Helper process", keywords: "helper socket start stop tcc accessibility screen recording input monitoring lifecycle token", panel: HelperProcessSettingsPanel },
+  { id: "byok", title: "BYOK Providers", keywords: "byok provider api key key env base url model config.json config validate reload", panel: ProviderByokSettingsPanel },
   { id: "model", title: "Model & Service", keywords: "model output card timeout helper relay byok provider recipients", panel: ModelOutputPanel },
   { id: "permissions", title: "Permissions", keywords: "accessibility screen recording microphone input monitoring tcc karabiner driver", panel: PermissionsSummaryPanel },
   { id: "about", title: "About", keywords: "version diagnostics telemetry logs", panel: AboutSummaryPanel },

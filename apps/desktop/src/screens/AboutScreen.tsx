@@ -37,6 +37,11 @@ const COMMAND_NOTES: Record<(typeof TAURI_COMMANDS)[number], string> = {
   task_status: "last 30 steps/receipts for a task (default: most recent); redacted, bounded",
   task_history: "bounded in-memory local history (32 entries, in-memory only, no raw instruction/typed text, redacted)",
   list_pending_approval: "pending approval payload for the active task, if any; enriched with remaining/expired window",
+  helper_start: "explicit lifecycle start: preflight helper binary/TCC, spawn the current app executable with argv [--helper, --socket, PATH] (no shell), random token via child env only, readiness wait with timeout, single-instance/external detection, failure cleanup",
+  helper_stop: "stop only a helper started by this app: authenticated JSONL shutdown → SIGTERM → SIGKILL fallback with bounded timeouts, socket/state cleanup; external helpers are never stopped",
+  helper_status: "helper lifecycle status: owned/external/auth_required/degraded/error, socket path, pid, preflight/TCC note, tokenInMemory boolean only (raw token never returned)",
+  provider_config_get: "read config.json from the StatePaths config dir, validate via gd-config, report provider env key presence as booleans only",
+  provider_config_save: "validate provider input via gd-config (name/base_url/model/api_key_env only; unknown fields rejected, raw secrets rejected), atomic 0600 write + reload",
 };
 
 export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProps) {

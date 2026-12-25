@@ -9,6 +9,7 @@ import { EscMatrixPanel } from "../components/home/EscMatrixPanel";
 import { SharingPanel } from "../components/home/SharingPanel";
 import { NativePanelsPanel } from "../components/panels/NativePanelsPanel";
 import { SessionRunPanel } from "../components/session/SessionRunPanel";
+import { HelperLifecycleCard } from "../components/helper/HelperLifecyclePanel";
 
 export interface HomeScreenProps {
   backend: BackendSnapshot;
@@ -27,6 +28,9 @@ export function HomeScreen({ backend, onboarding, settings, onUpdateSettings, on
         <StatusSummary backend={backend} onboarding={onboarding} resumeNotice={resumeNotice} onNavigate={onNavigate} />
       </div>
       <SessionRunPanel className="gd-grid-wide" />
+      <div className="gd-grid-wide">
+        <HelperLifecycleCard onChanged={backend.refreshAll} />
+      </div>
       <HudPanel />
       <NativePanelsPanel backend={backend} settings={settings} />
       <ConfirmCard defaultSeconds={settings.confirmSeconds} defaultManualOnly={settings.confirmManualOnly} />

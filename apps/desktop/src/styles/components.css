@@ -187,3 +187,47 @@
   margin-bottom: 10px;
 }
 
+
+/* Helper lifecycle + BYOK provider forms */
+.gd-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--gd-border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--gd-text);
+  font-family: var(--gd-mono);
+  font-size: 12px;
+}
+
+.gd-input:disabled {
+  opacity: 0.6;
+}
+
+.gd-provider-list {
+  display: grid;
+  gap: 10px;
+}
+
+.gd-provider-row {
+  border: 1px solid var(--gd-border);
+  border-radius: 14px;
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.gd-provider-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.gd-provider-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}

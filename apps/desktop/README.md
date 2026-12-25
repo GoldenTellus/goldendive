@@ -9,11 +9,21 @@ ADR-0001 UI invariants.
 > This shell is honest about boundaries: native macOS panels, persistent
 > task/history stores, voice/keychain wiring and multi-turn agent sessions are
 > **not** implemented yet. Helper health and relay worker status are read-only
-> Unix-socket probes (live-or-unavailable; no helper start, no relay arming). The
-> in-process session service wires `session_status` / `submit_task` /
-> `approve_task` / `stop_task` / `task_status` / `task_history` /
-> `list_pending_approval` through gd-mcp ControlPlane + LiveRuntimeBackend to the
-> helper socket. Dry-run is the default and never dispatches OS input; background
+> Unix-socket probes (live-or-unavailable; no relay arming). Helper process
+> lifecycle commands (`helper_status` / `helper_start` / `helper_stop`) are
+> explicit-only (never auto-started): start preflights the helper binary/TCC,
+> spawns the current app executable with safe argv `[--helper, --socket, PATH]`,
+> passes a generated auth token only through the child env and keeps it in memory
+> (never logged/disk), waits for readiness, respects foreign/live sockets and
+> cleans up on failure; stop is authenticated `shutdown` → SIGTERM → SIGKILL with
+> bounded timeouts and never stops an external helper. The in-process session
+> service wires `session_status` / `submit_task` / `approve_task` / `stop_task` /
+> `task_status` / `task_history` / `list_pending_approval` through gd-mcp
+> ControlPlane + LiveRuntimeBackend to the helper socket and shares the in-memory
+> token when this app started the helper. BYOK settings edit `config.json`
+> (`provider_config_get` / `provider_config_save`) with gd-config validation,
+> `api_key_env` names only and env-presence booleans — no raw API keys are accepted
+> or persisted. Dry-run is the default and never dispatches OS input; background
 > is explicit; drive requires explicit consent plus an Allow confirmation; a
 > missing helper/planner returns a structured 503. Every stubbed or demo surface is
 > labeled in the UI and in the tables below.
@@ -69,21 +79,29 @@ cargo fmt -- --check
 
 ### Verified in this change
 
-- `npx vitest run`: **19 test files, 134 tests passed** (pure-state/helper suites,
-  session bridge mapping, SSR Session / Run panel, live Task board/Output/History
-  rendering and the existing shell smoke tests). No new test dependency was added:
-  Vitest + React DOM server rendering under Node (`@testing-library`/jsdom were
-  not in the PoC).
-- `npm run build`: `tsc` + Vite succeeded (99 modules, `dist/index.html`,
+- `npx vitest run`: **23 test files, 160 tests passed** (pure-state/helper suites,
+  session bridge mapping, helper lifecycle/BYOK config helpers, lifecycle/provider
+  bridge mapping and error states, SSR helper/BYOK UI states, SSR Session / Run
+  panel, live Task board/Output/History rendering and the existing shell smoke
+  tests). No new test dependency was added: Vitest + React DOM server rendering
+  under Node (`@testing-library`/jsdom were not in the PoC).
+- `npm run build`: `tsc` + Vite succeeded (105 modules, `dist/index.html`,
   `dist/assets/*.css`, `dist/assets/*.js`). Vite reports a >500 kB chunk warning
   for the single app chunk (informational; not a failure).
-- `cargo test --all-targets`: **65 Rust tests passed** (44 lib/unit + 21 hermetic
-  session integration tests). Session tests use a fake owner-only Unix helper
-  socket in `/tmp` and/or `FakeExecutor`/injected planner; they cover
-  submit→steps→receipts→history, approval allow/deny, drive consent, stop pending
-  and running tasks, invalid args, helper-unavailable 503, planner-unavailable 503,
-  bounded history and secret redaction. No real helper/relay process, TCC, driver
-  or live input is used.
+- `cargo test --all-targets`: **97 Rust tests passed** (76 lib/unit + 21 hermetic
+  session integration tests). Helper lifecycle tests use an injected
+  `ProcessSpawner`/`ChildProcess` and a fake owner-only Unix helper server (no
+  real app/helper process) to cover token generation/scoping/redaction, safe
+  argv/env, preflight failures, readiness timeout, early exit, spawn failure,
+  single-instance/external/auth-required detection, graceful shutdown/SIGTERM/
+  SIGKILL fallback, stop timeout, cleanup and app-exit ownership; provider config
+  tests cover gd-config validation, atomic 0600 save/reload, env-presence booleans
+  and rejection of raw/embedded secrets. Session integration tests use a fake
+  owner-only Unix helper socket in `/tmp` and/or `FakeExecutor`/injected planner;
+  they cover submit→steps→receipts→history, approval allow/deny, drive consent,
+  stop pending and running tasks, invalid args, helper-unavailable 503,
+  planner-unavailable 503, bounded history and secret redaction. No real
+  helper/relay process, TCC, driver or live input is used.
 - `cargo clippy --all-targets -- -D warnings` and `cargo fmt -- --check`: clean.
 - `cargo check --all-targets` (inside `apps/desktop/src-tauri`): succeeded with
   only the existing Tauri/workspace crates (path deps + existing `tokio`).
@@ -101,7 +119,7 @@ Sidebar navigation with seven screens (`src/lib/screens.ts`):
 | Home / HUD | Session / Run panel (instruction line DSL, mode, submit, live task/steps/receipts, pending approval Allow/Deny, Stop, bounded history), Session readiness, three questions, consent gate, HUD controls, confirmation semantics demo, Esc matrix, overlay/sharingType/private/model-visible controls |
 | Task board | Real session tasks + current task detail when Tauri session data is present; web preview keeps the 4-row demo board with +N overflow, 6s/20s simulation, six clocks and output-card timer demo |
 | History | Real local in-memory session history (redacted, bounded, search) when Tauri session data is present; web preview keeps the approved-only demo history with Today/Yesterday/Earlier groups, Up/Down selection and 2s copy feedback |
-| Settings | Searchable sections: General, Safety & Privacy, Voice, Shortcuts, Point overlay, Model & Service, Permissions, About; persisted locally |
+| Settings | Searchable sections: General, Safety & Privacy, Voice, Shortcuts, Point overlay, Windows & panels, Helper process (status/socket/Start/Stop + TCC note), BYOK Providers (config.json edit/validate/reload), Model & Service, Permissions, About; persisted locally |
 | Permissions & onboarding | 7-step onboarding flow with required gates; Permissions tab with 4 TCC items + Karabiner driver extension status and owner steps |
 | Point overlay | Point overlay controls (default off, pointer context, ring 2–30s, 3s mark fade demo) and explicit panel invariants |
 | About & diagnostics | Version/runtime, backend source boundary, live/unavailable helper + relay probe details (state, code, socket, safety/bridge/taps/counters), diagnostics refresh, Tauri command surface, remaining gaps |
@@ -182,7 +200,12 @@ Dark Glisse styling (`data-theme="dark"`, `--lg-*` variables, Glisse components:
 | `permission_status` on non-macOS | **Unsupported** | Compiles, returns explicit `unsupported` / `probed: false`; no fake booleans |
 | `permission_status` in web preview | **Mock** | All items `unknown`, `probed: false`, `simulated: true`; UI says so |
 | `panel_specs` | **Real spec, no live probe** | Serialized from `gd_desktop::spec_for`; `liveProbe: false`; `source` says spec |
-| `helper_health` | **Real read-only probe (live or unavailable)** | JSONL `{"id":1,"op":"health"}` (plus `auth` when `GOLDENDIVE_HELPER_TOKEN` is set) over the helper Unix socket; `simulated:false`, `liveProbe:true`; structured `unavailable`/`degraded` + `code` on missing/refused/insecure/timeout/malformed/auth failure. Never starts the helper. |
+| `helper_health` | **Real read-only probe (live or unavailable)** | JSONL `{"id":1,"op":"health"}` over the helper Unix socket; `auth` comes from the in-memory token only when this app started the helper at that exact socket, else `GOLDENDIVE_HELPER_TOKEN`; `simulated:false`, `liveProbe:true`; structured `unavailable`/`degraded` + `code` on missing/refused/insecure/timeout/malformed/auth failure. Never starts the helper. |
+| `helper_status` | **Real lifecycle + probe** | Reports `running` (started by this app) / `external` / `auth_required` / `degraded` / `unavailable` / `stopped` / `error`, owned flag, socket path, pid, preflight (binary/TCC read-only), `tokenInMemory` boolean only (token never serialized). External helpers with missing auth report `auth_required`/`auth_failed` honestly. |
+| `helper_start` | **Real explicit lifecycle start (no auto-start)** | Preflights binary/TCC; refuses invalid/insecure/live foreign sockets; spawns current app executable with safe argv `["--helper","--socket",PATH]` (no shell), random 256-bit token via child env only; 0700 socket parent; waits for authenticated health readiness with bounded timeout; reports already-running instead of duplicating; cleans up child/socket/state on failure. External auth-required helper is never replaced. |
+| `helper_stop` | **Real bounded stop (owned only)** | Sends authenticated JSONL `shutdown`, waits grace, then SIGTERM, then SIGKILL with bounded timeouts; removes only the socket inode it observed; clears in-memory token/state; reports `stop_timeout` honestly and never stops external helpers. App exit stops only a helper started by this app. |
+| `provider_config_get` | **Real config.json read/validation** | Reads `StatePaths.config_dir/config.json`, validates with gd-config, returns providers (name/base_url/model/api_key_env, key-present booleans only), selected provider and invalid/missing state; never returns env values. |
+| `provider_config_save` | **Real validated atomic save + reload** | Accepts only name/baseUrl/model/apiKeyEnv + selected provider (unknown fields such as raw keys rejected), validates env-var-name shape, rejects embedded env secret values, validates with gd-config, writes atomic 0600 file in a 0700 config dir, reloads and returns the validated view. |
 | `relay_state` | **Real read-only probe (live or unavailable)** | Control-socket `{"cmd":"status"}` over the per-user relay control socket; parses `safety`/`counters`/`bridge`/`taps`/`forceLock`; `simulated:false`, `liveProbe:true`; structured `unavailable`/`error` + `code` if the worker is not running or the reply is invalid. Never arms the relay. |
 | `backend_status` | **Real metadata + live probes; session ready/blocked** | Compile metadata + concurrent helper/relay probes (`simulated:false`, `liveProbe:true`); `session.state` is `ready` when the helper is available, else `blocked` (or `unsupported` on non-Unix), with `simulated:false`. |
 | `session_status` | **Real helper probe + session summary** | Helper health over the Unix socket, socket path, default/current mode, active task, queue/approval summary, bounded history count and limitations; `simulated:false`, `liveProbe:true` on Unix. |
@@ -192,7 +215,7 @@ Dark Glisse styling (`data-theme="dark"`, `--lg-*` variables, Glisse components:
 | Session / frame capture | **UI consent gate + backend session** | UI consent blocks session/frame capture until recorded; the backend session service still requires a reachable helper (structured 503 otherwise) and runs dry-run by default. No frame capture/media path is wired yet. |
 | Task board, history, output card, confirmation timer, HUD/overlay/point demos | **Real session data when present; demo only in preview** | Tauri Task board/Output/History render live session tasks/results/history; web preview keeps the labeled demo timers/clocks. Confirmation card remains a semantics demo; real approvals use Session / Run. No native TaskStore/DB or OS input in demos. |
 | Onboarding/consent/settings storage | **Real local persistence** | `localStorage` keys `goldendive.onboarding.v1` / `goldendive.settings.v1`; Rust/SafetyGate is authoritative for task confirmations/drive consent. |
-| Tauri commands | **18 registered** | Existing 11 (`backend_status`, `app_version`, `helper_health`, `relay_state`, `permission_status`, `panel_specs`, `panel_state`, `open_panel`, `close_panel`, `hide_panels`, `set_panel_click_through`) + 7 session commands (`session_status`, `submit_task`, `approve_task`, `stop_task`, `task_status`, `task_history`, `list_pending_approval`). |
+| Tauri commands | **23 registered** | Existing 11 (`backend_status`, `app_version`, `helper_health`, `relay_state`, `permission_status`, `panel_specs`, `panel_state`, `open_panel`, `close_panel`, `hide_panels`, `set_panel_click_through`) + 7 session commands (`session_status`, `submit_task`, `approve_task`, `stop_task`, `task_status`, `task_history`, `list_pending_approval`) + 3 helper lifecycle (`helper_start`, `helper_stop`, `helper_status`) + 2 BYOK config (`provider_config_get`, `provider_config_save`). |
 
 No network requests, telemetry, Keychain access, passwords/keys or upstream brand
 assets are included in this shell.
@@ -201,16 +224,18 @@ assets are included in this shell.
 
 Both probes are read-only, best-effort and bounded (750 ms default timeout); they
 validate that the socket path is a real Unix socket owned by the current UID with
-owner-only permissions before connecting. Nothing starts the helper or arms the
-relay; TCC/drivers/LaunchDaemons/`/Applications` are untouched.
+owner-only permissions before connecting. Helper start/stop is explicit-only via
+`helper_start`/`helper_stop` (never on launch); nothing arms the relay;
+TCC/drivers/LaunchDaemons/`/Applications` are untouched.
 
 - **Helper health** (`helper_health`, `backend_status.helper`)
   - Socket: explicit `socketPath` command arg, else `GOLDENDIVE_HELPER_SOCKET`,
     else `$HOME/.local/state/goldendive/native.sock` (matching `gd-platform`
     `StatePaths`).
   - Request: one JSONL line `{"id":1,"op":"health"}`; includes `"auth":"<token>"`
-    only when `GOLDENDIVE_HELPER_TOKEN` is set and non-empty. The token is never
-    logged or included in errors/details.
+    from the in-memory token when this app started the helper at that exact socket,
+    otherwise only when `GOLDENDIVE_HELPER_TOKEN` is set and non-empty. The token is
+    scoped to the started socket, never logged or included in errors/details.
   - Reply: matches `id:1` (unrelated reply ids are skipped up to a bounded line
     count); parses `pid`, `version`, `accessibility`, `screenRecording`,
     `auth_required`, `session`. `ok:false` (e.g. `auth_failed`) → `state:
@@ -256,13 +281,51 @@ relay; TCC/drivers/LaunchDaemons/`/Applications` are untouched.
   `Session` loop is not wired.
 - **Frontend**: Tauri dispatches `helper_health`/`relay_state`/`backend_status`
   and displays state, `code`, `detail`, socket path, relay safety/bridge/taps,
-  and refresh errors. `mockBridge` is used only for the web preview (clearly
-  labelled mock, `simulated:true`); IPC rejection returns structured unavailable
-  payloads (`code:"ipc_error"`) rather than mock data.
-- **Deferred helper start**: there is no “start helper socket” command yet.
-  Spawning the app's own `--helper --socket` must be verified under the app's TCC
-  identity (and with token lifecycle/single-instance handling) before exposing an
-  action; no UI action starts it today.
+  and refresh errors. Helper lifecycle and BYOK views call the dedicated bridge
+  commands and show structured IPC/validation errors; `mockBridge` is used only
+  for the web preview (clearly labelled mock, `simulated:true`; lifecycle start/
+  stop and config save return explicit preview errors, never fake success). IPC
+  rejection returns structured unavailable payloads (`code:"ipc_error"`).
+- **Helper process lifecycle design**:
+  - Token: 32 random bytes from `/dev/urandom` → 64 hex chars; passed only via
+    child env `GOLDENDIVE_HELPER_TOKEN`; shared with probes/session from process
+    memory (`SharedHelperAuth`, scoped to the started socket); errors/details/
+    status JSON/logs never include it; bounded child output is redacted.
+  - Spawn: `Command` with argv `["--helper", "--socket", PATH]` (no shell), stdin
+    null, bounded stdout/stderr capture. Default program is `current_exe()`;
+    `GOLDENDIVE_HELPER_BIN` can point at the helper-capable `Goldendive` app
+    binary. The Tauri shell's own `--helper` guard exits with a clear diagnostic
+    (exit 2) instead of launching a second GUI, so Start fails honestly unless a
+    helper-capable binary is configured/embedded.
+  - Socket path: command argument → `GOLDENDIVE_HELPER_SOCKET` → `StatePaths`
+    default `~/.local/state/goldendive/native.sock`; absolute, ≤103 bytes, parent
+    created/validated owner-only 0700; never follows symlinks; existing invalid/
+    insecure sockets refused.
+  - Readiness/single instance: polls authenticated health against a bounded budget
+    while checking child exit; reports a live foreign helper instead of spawning
+    a duplicate; reports `auth_required` for external token-gated helpers; stale
+    owner-only refused sockets are left to the helper's safe lock/stale protocol.
+  - Stop/exit: authenticated `shutdown` request → SIGTERM → SIGKILL bounded
+    fallback; removes only the socket inode observed at start; clears token/state;
+    app exit calls `stop_on_exit` only when this app owns the helper.
+  - UI: Home card + Settings “Helper process” section show status, socket path,
+    binary/TCC preflight, explicit TCC-identity/permission note, Start/Stop
+    buttons (disabled for mock/external stop) and auth/error states. No auto-start.
+- **BYOK provider config**: `ProviderConfigService` reads/writes
+  `StatePaths.config_dir/config.json`; `provider_config_get` returns an `ok` /
+  `missing` / `invalid` view with `keyPresent` booleans via `ProcessEnv` (same
+  semantics as `goldendive doctor`, never values). `provider_config_save` accepts
+  only `providers[{name, baseUrl, model, apiKeyEnv}]` + selected `provider`
+  (`deny_unknown_fields` rejects raw key fields), validates `api_key_env` as an
+  env-var name, rejects values matching configured env secrets, preserves other
+  existing config fields and matching provider convention/stream/live, validates
+  with gd-config before and after serialization, writes atomically with mode 0600
+  in a 0700 config dir, then reloads. Settings “BYOK Providers” section edits the
+  draft, chooses default provider, shows env presence, displays gd-config
+  validation errors and only claims save success after a confirmed `ok` reload;
+  web preview is labelled mock with controls disabled and no fake success. The
+  session runtime re-reads the config path on each model-plan attempt and redacts
+  configured env key values dynamically.
 
 ## Permissions notes (owner steps)
 
@@ -301,9 +364,16 @@ Notes:
 - `src/lib/*.test.ts`: confirm, esc, panels, hud, clocks, taskBoard, outputCard,
   onboarding, history, point, voice, settings, bridge (live/unavailable/timeout/
   malformed probe payload mapping, IPC-rejection structured errors, mock-preview
-  honesty; deterministic, no OS changes), `session.test.ts` (validation/mocks) and
+  honesty; deterministic, no OS changes), `session.test.ts` (validation/mocks),
   `sessionBridge.test.ts` (session commands, structured 503 error mapping,
-  `session://state` subscription).
+  `session://state` subscription), `helperLifecycle.test.ts` (states, mock/IPC
+  honesty, TCC note), `providerConfig.test.ts` (draft/input mapping, env presence,
+  mock/unavailable) and `lifecycleBridge.test.ts` (helper lifecycle + BYOK command
+  mapping, structured validation errors, IPC fallback, mock preview honesty).
+- `src/helperByokUi.test.tsx`: server-rendered helper lifecycle card/panel states
+  (owned running, external, auth_required, mock, error/preflight/output) and BYOK
+  provider editor states (ok/present/missing env, validation error, invalid config,
+  saved success, mock disabled) plus Settings section presence.
 - `src/session*.test.tsx`: server-rendered Session / Run panel (pending approval
   Allow/Deny, steps/receipts, helper-unavailable/503, mock preview, drive consent,
   expired approval) and live Task board/Output/History rendering vs preview demos.
@@ -314,10 +384,16 @@ Notes:
   timeout, malformed reply, auth failure, relay safety/counters/bridge/taps
   parsing, path resolution, status composition, version metadata, panel spec
   conversion and invariants, permission DTOs/owner steps, driver path
-  classification, macOS probe shape/order, plus hermetic session integration tests
-  (`tests/session_{flow,approval,safety,planner}.rs`) using a fake owner-only
-  `UnixListener` helper socket and/or injected `FakeExecutor`/model planner. No
-  real helper/relay processes, TCC, drivers or live input are required.
+  classification, macOS probe shape/order, helper lifecycle manager tests
+  (`helper/manager_tests.rs`) with an injected `ProcessSpawner`/`ChildProcess` and
+  fake owner-only Unix helper server (token/argv/preflight/timeouts/early exit/
+  single-instance/external/auth/stop shrink paths/cleanup/app-exit/session in-memory
+  auth), provider config service tests (validation, atomic 0600 save/reload, env
+  presence, no-secret persistence, unknown key-field rejection), plus hermetic
+  session integration tests (`tests/session_{flow,approval,safety,planner}.rs`)
+  using a fake owner-only `UnixListener` helper socket and/or injected
+  `FakeExecutor`/model planner. No real helper/relay processes, TCC, drivers or
+  live input are required.
 
 ## Known gaps / next wiring steps
 
@@ -330,17 +406,21 @@ Notes:
    the in-process session service now wires `/agent/task` through gd-mcp
    ControlPlane + LiveRuntimeBackend to the helper socket (dry-run default;
    approvals/consent/stop/history/status; structured 503 on helper/planner
-   unavailability). Still pending: helper start/stop from the UI (deferred: spawning
-   `--helper --socket` must preserve the app's TCC identity, generate/pass a token
-   without logging it, enforce single-instance and avoid duplicate sockets), relay
+   unavailability); helper lifecycle start/stop/status and BYOK config.json
+   edit/validate/reload are wired in the shell. Still pending: packaging/embedding
+   the helper-capable binary under the same TCC identity (the Tauri shell's
+   `--helper` guard exits honestly; point `GOLDENDIVE_HELPER_BIN` at the
+   helper-capable Goldendive binary or embed it in the app bundle), relay
    arm/disarm/confirm from the UI (deliberately stays in the harness/worker opt-in
    for now), multi-turn gd-agent Session loop, per-step live progress/event
    streaming while a blocking task runs, approval auto-expiry timer (expiry is
    enforced when `approve_task` runs and shown as remaining/expired), persisted
    TaskStore/history (currently in-memory bounded 32), ClockReport stream and
    additional event subscriptions (`state://`, `confirm://`, etc.).
-3. **Security wiring**: Keychain/BYOK key entry, egress allowlist enforcement,
-   SecurityGate verdicts surfaced in UI, real high-risk confirmation decisions.
+3. **Security wiring**: Keychain key entry and provider key injection (current
+   BYOK UI stores only env-var names and checks env presence; no raw keys), egress
+   allowlist enforcement, SecurityGate verdicts surfaced in UI, real high-risk
+   confirmation decisions.
 4. **Voice**: global voice key/hotkey, microphone capture/STT/TTS/waveform/barge-in,
    pause semantics; local model download/install/cancel.
 5. **Point/overlay/draw**: real per-display Point panels, canvas ink, draw elements,
@@ -368,7 +448,8 @@ These live outside `apps/desktop` and were intentionally left untouched (includi
   dependency on `gd-desktop`.
 - `docs/acceptance.md` §2.7/§2.9 and `docs/feature-inventory.md` H-01..H-04 /
   SD-49 / OS-32: record implemented shell invariants + tests vs pending native /
-  backend wiring; add the app test commands.
+  backend wiring; add the app test commands and map helper lifecycle/BYOK config
+  tests to the relevant inventory/scope entries.
 - `docs/scope.md` I-01 / H-02: note `apps/desktop` exists and what remains.
 - `AGENTS.md` §4 Frontend: add `cd apps/desktop && npm test && npm run build` and
   `cd apps/desktop/src-tauri && cargo test`.

@@ -35,18 +35,18 @@ impl DesktopTaskRuntime {
                 ControlError::new(
                     400,
                     "invalid_args",
-                    self.redactor.sanitize(&failure.message),
+                    self.redactor().sanitize(&failure.message),
                 )
             } else {
                 ControlError::new(
                     503,
                     "planner_unavailable",
-                    self.redactor.sanitize(&failure.message),
+                    self.redactor().sanitize(&failure.message),
                 )
             }
         })?;
         validate_task_plan(&plan).map_err(|message| {
-            ControlError::new(400, "invalid_args", self.redactor.sanitize(&message))
+            ControlError::new(400, "invalid_args", self.redactor().sanitize(&message))
         })?;
         if mode != Mode::DryRun {
             for step in &plan.steps {
@@ -54,7 +54,7 @@ impl DesktopTaskRuntime {
                     return Err(ControlError::new(
                         503,
                         "capability_unavailable",
-                        self.redactor.sanitize(reason),
+                        self.redactor().sanitize(reason),
                     ));
                 }
             }

@@ -6,7 +6,9 @@ import {
   SharingMode,
   WindowKind,
 } from "./panels";
+import type { HelperLifecycleStatus } from "./helperLifecycle";
 import type { PanelId, PanelSnapshot } from "./panelWindows";
+import type { ProviderConfigInput, ProviderConfigView } from "./providerConfig";
 import type {
   PendingApproval,
   SessionHistory,
@@ -279,6 +281,11 @@ export const TAURI_COMMANDS = [
   "task_status",
   "task_history",
   "list_pending_approval",
+  "helper_start",
+  "helper_stop",
+  "helper_status",
+  "provider_config_get",
+  "provider_config_save",
 ] as const;
 
 export const MOCK_DETAIL =
@@ -317,4 +324,9 @@ export interface DesktopBridge {
   getTaskHistory(): Promise<BridgeData<SessionHistory>>;
   listPendingApproval(): Promise<BridgeData<PendingApproval | null>>;
   subscribeSessionState(handler: (event: SessionStateEvent) => void): Promise<() => void>;
+  getHelperStatus(): Promise<BridgeData<HelperLifecycleStatus>>;
+  startHelper(socketPath?: string): Promise<BridgeData<HelperLifecycleStatus>>;
+  stopHelper(): Promise<BridgeData<HelperLifecycleStatus>>;
+  getProviderConfig(): Promise<BridgeData<ProviderConfigView>>;
+  saveProviderConfig(input: ProviderConfigInput): Promise<BridgeData<ProviderConfigView>>;
 }

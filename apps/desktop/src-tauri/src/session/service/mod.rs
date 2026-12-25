@@ -18,6 +18,7 @@ use gd_mcp::{
 use gd_protocol::Mode;
 use serde_json::{json, Map, Value};
 
+use crate::helper::SharedHelperAuth;
 use crate::probe;
 use crate::session::error::SessionError;
 use crate::session::planner::mode_from_str;
@@ -41,24 +42,28 @@ pub struct SessionService {
     plane: ControlPlane,
     state: Mutex<ServiceState>,
     submit_lock: Mutex<()>,
-    redactor: Redactor,
 }
 
 impl SessionService {
-    /// Real desktop service: helper socket from env/state paths, provider config
-    /// from the state config dir (model planner only when config + key exist).
+    /// Real desktop service with env/default helper socket semantics.
     pub fn from_environment() -> Self {
-        let socket = probe::default_helper_socket_path();
+        Self::from_environment_with_auth(SharedHelperAuth::new())
+    }
+
+    /// Real desktop service driven by the shared in-memory auth of a helper
+    /// started by this app (falling back to env/default socket when none is owned).
+    /// Provider config is re-read from the state config dir on each model-plan
+    /// attempt so BYOK saves take effect without restarting the app.
+    pub fn from_environment_with_auth(auth: SharedHelperAuth) -> Self {
         let token = probe::env_helper_token();
-        let config_path = gd_platform::StatePaths::current()
-            .map(|paths| paths.config_dir.join("config.json"))
-            .filter(|path| path.exists());
-        let mut secrets: Vec<String> = token.clone().into_iter().collect();
+        let config_path =
+            gd_platform::StatePaths::current().map(|paths| paths.config_dir.join("config.json"));
+        let mut secrets: Vec<String> = token.into_iter().collect();
         if let Some(path) = &config_path {
             secrets.extend(provider_key_env_values(path));
         }
         let mut runtime =
-            DesktopTaskRuntime::from_helper_socket(socket, token).with_redaction_secrets(secrets);
+            DesktopTaskRuntime::from_shared_helper_auth(auth).with_redaction_secrets(secrets);
         if let Some(path) = config_path {
             runtime = runtime.with_config_path(path);
         }
@@ -74,7 +79,6 @@ impl SessionService {
     }
 
     pub fn new(runtime: DesktopTaskRuntime) -> Self {
-        let redactor = runtime.redactor();
         let runtime = Arc::new(runtime);
         let plane = ControlPlane::new(runtime.clone() as Arc<dyn AgentTaskRuntime>);
         Self {
@@ -82,12 +86,15 @@ impl SessionService {
             plane,
             state: Mutex::new(ServiceState::default()),
             submit_lock: Mutex::new(()),
-            redactor,
         }
     }
 
     pub fn runtime(&self) -> &Arc<DesktopTaskRuntime> {
         &self.runtime
+    }
+
+    fn redactor(&self) -> Redactor {
+        self.runtime.redactor()
     }
 
     pub(super) fn lock_state(
@@ -129,7 +136,7 @@ impl SessionService {
         Err(SessionError::new(
             response.status,
             code,
-            self.redactor.sanitize(message),
+            self.redactor().sanitize(message),
         ))
     }
 
@@ -139,7 +146,11 @@ impl SessionService {
 
     pub fn submit_task(&self, request: SubmitTaskRequest) -> Result<SessionTaskView, SessionError> {
         let mode = mode_from_str(request.mode.as_deref()).map_err(|failure| {
-            SessionError::new(400, failure.code, self.redactor.sanitize(&failure.message))
+            SessionError::new(
+                400,
+                failure.code,
+                self.redactor().sanitize(&failure.message),
+            )
         })?;
         let drive_consent = request.drive_consent.unwrap_or(false);
         if mode == Mode::Drive && !drive_consent {
@@ -173,7 +184,7 @@ impl SessionService {
             SessionError::new(
                 error.status,
                 error.code,
-                self.redactor.sanitize(&error.message),
+                self.redactor().sanitize(&error.message),
             )
         })?;
         let _guard = self
@@ -214,7 +225,7 @@ impl SessionService {
                 if !self.lock_state()?.tasks.contains_key(requested) {
                     return Err(SessionError::not_found(format!(
                         "unknown task id: {}",
-                        self.redactor.sanitize(requested)
+                        self.redactor().sanitize(requested)
                     )));
                 }
             }
@@ -227,7 +238,7 @@ impl SessionService {
             if view.task_id != *requested && !self.lock_state()?.tasks.contains_key(requested) {
                 return Err(SessionError::not_found(format!(
                     "unknown task id: {}",
-                    self.redactor.sanitize(requested)
+                    self.redactor().sanitize(requested)
                 )));
             }
         }

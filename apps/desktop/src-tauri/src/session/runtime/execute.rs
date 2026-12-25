@@ -23,16 +23,16 @@ impl DesktopTaskRuntime {
         allow_approval: bool,
         drive_consent: bool,
     ) -> Result<TaskUpdate, ControlError> {
-        let Some(backend) = &self.backend else {
+        let Some(backend) = self.active_backend() else {
             return Err(helper_unavailable(
-                &self.redactor,
+                &self.redactor(),
                 "helper transport is unavailable",
             ));
         };
         let executor = backend.executor();
         let cancel = Arc::new(gd_core::CancelToken::new());
         self.register_cancel(task_id, cancel.clone());
-        let redactor = self.redactor.with_secrets(type_text_secrets(plan));
+        let redactor = self.redactor().with_secrets(type_text_secrets(plan));
         let approval: Box<dyn gd_safety::Approval> = if allow_approval {
             Box::new(ApprovedApproval)
         } else {

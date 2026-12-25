@@ -6,20 +6,31 @@
 //! limitations, and the in-process session service wires `/agent/task` through
 //! gd-mcp ControlPlane/LiveRuntimeBackend to the helper socket (dry-run default).
 
+pub mod helper;
 pub mod panel_specs;
 pub mod panel_windows;
 pub mod permissions;
 pub mod probe;
+pub mod provider_config;
 pub mod session;
 pub mod status;
 
+use std::sync::Arc;
+
+use tauri::Manager;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let helper_manager = Arc::new(helper::HelperManager::from_environment());
+    let session_service = Arc::new(session::SessionService::from_environment_with_auth(
+        helper_manager.shared_auth(),
+    ));
+    let provider_config = Arc::new(provider_config::ProviderConfigService::from_environment());
     tauri::Builder::default()
         .manage(panel_windows::PanelManager::default())
-        .manage(std::sync::Arc::new(
-            session::SessionService::from_environment(),
-        ))
+        .manage(session_service)
+        .manage(helper_manager)
+        .manage(provider_config)
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -50,6 +61,11 @@ pub fn run() {
             session::commands::task_status,
             session::commands::task_history,
             session::commands::list_pending_approval,
+            helper::commands::helper_start,
+            helper::commands::helper_stop,
+            helper::commands::helper_status,
+            provider_config::commands::provider_config_get,
+            provider_config::commands::provider_config_save,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
@@ -59,6 +75,10 @@ pub fn run() {
                 tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
             ) {
                 panel_windows::cleanup_panels(app_handle);
+                if let Some(manager) = app_handle.try_state::<Arc<helper::HelperManager>>() {
+                    // Stop only a helper started by this app; external helpers are left alone.
+                    manager.inner().stop_on_exit();
+                }
             }
         });
 }
