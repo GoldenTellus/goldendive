@@ -1,0 +1,227 @@
+/* goldendive desktop shell — dark Glisse theme. Uses --lg-* variables; no handwritten blur. */
+
+:root {
+  --gd-gold: #e7b653;
+  --gd-gold-soft: rgba(231, 182, 83, 0.14);
+  --gd-panel: rgba(16, 22, 34, 0.62);
+  --gd-panel-strong: rgba(12, 17, 27, 0.82);
+  --gd-border: rgba(235, 235, 245, 0.14);
+  --gd-text: #f2f4f8;
+  --gd-muted: rgba(225, 230, 242, 0.68);
+  --gd-bad: #ff8f8f;
+  --gd-bad-bg: rgba(255, 69, 58, 0.14);
+  --gd-warn: #ffd28a;
+  --gd-warn-bg: rgba(255, 159, 10, 0.13);
+  --gd-ok: #9beeb5;
+  --gd-ok-bg: rgba(48, 209, 88, 0.13);
+  --gd-info: #b5d9ff;
+  --gd-info-bg: rgba(10, 132, 255, 0.14);
+  --gd-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100vh;
+}
+
+body {
+  margin: 0;
+  color: var(--gd-text);
+  font: 13.5px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  background:
+    radial-gradient(1100px 600px at 18% -10%, rgba(44, 83, 140, 0.45), transparent 60%),
+    radial-gradient(900px 620px at 92% 8%, rgba(120, 86, 32, 0.22), transparent 58%),
+    linear-gradient(150deg, #0b1220 0%, #111c2e 48%, #090e18 100%);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  color: var(--gd-text);
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--lg-ring, #8ab4ff);
+  outline-offset: 2px;
+}
+
+.gd-app {
+  display: grid;
+  grid-template-columns: 238px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.gd-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 14px;
+  border-right: 1px solid var(--gd-border);
+  background: var(--lg-sidebar-glass, rgba(15, 20, 30, 0.66));
+}
+
+.gd-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 10px;
+}
+
+.gd-brand-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: #1c1405;
+  font-weight: 800;
+  font-size: 15px;
+  background: linear-gradient(145deg, #f4d289, #c9952f);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.gd-brand-name {
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  font-size: 15px;
+}
+
+.gd-brand-sub {
+  font-size: 11px;
+  color: var(--gd-muted);
+}
+
+.gd-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.gd-nav-group-label {
+  font-size: 10.5px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--gd-muted);
+  padding: 4px 9px;
+}
+
+.gd-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--gd-text);
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.gd-nav-item:hover {
+  background: var(--lg-hover, rgba(255, 255, 255, 0.08));
+}
+
+.gd-nav-item[aria-current="page"] {
+  background: var(--lg-selection, rgba(255, 255, 255, 0.14));
+  border-color: var(--gd-border);
+}
+
+.gd-nav-icon {
+  display: inline-flex;
+  color: var(--gd-muted);
+}
+
+.gd-nav-item[aria-current="page"] .gd-nav-icon {
+  color: var(--gd-gold);
+}
+
+.gd-nav-label {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.gd-nav-dot {
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--gd-gold);
+}
+
+.gd-sidebar-footer {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 8px 2px;
+  border-top: 1px solid var(--gd-border);
+  font-size: 11.5px;
+  color: var(--gd-muted);
+}
+
+.gd-main {
+  min-width: 0;
+  padding: 22px 28px 48px;
+}
+
+.gd-topbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.gd-page-title {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+}
+
+.gd-page-subtitle {
+  margin-top: 4px;
+  color: var(--gd-muted);
+  font-size: 12.5px;
+}
+
+.gd-topbar-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 3px;
+}
+
+.gd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(370px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.gd-grid-wide {
+  grid-column: 1 / -1;
+}
+
+.gd-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+

@@ -1,0 +1,38 @@
+import type { BackendSnapshot } from "../hooks/useBackend";
+import type { OnboardingState } from "../lib/onboarding";
+import type { DesktopSettings } from "../lib/settings";
+import type { ScreenId } from "../lib/screens";
+import { StatusSummary } from "../components/home/StatusSummary";
+import { HudPanel } from "../components/home/HudPanel";
+import { ConfirmCard } from "../components/home/ConfirmCard";
+import { EscMatrixPanel } from "../components/home/EscMatrixPanel";
+import { SharingPanel } from "../components/home/SharingPanel";
+
+export interface HomeScreenProps {
+  backend: BackendSnapshot;
+  onboarding: OnboardingState;
+  settings: DesktopSettings;
+  onUpdateSettings: (next: DesktopSettings) => void;
+  onNavigate: (screen: ScreenId) => void;
+  resumeNotice: boolean;
+}
+
+export function HomeScreen({ backend, onboarding, settings, onUpdateSettings, onNavigate, resumeNotice }: HomeScreenProps) {
+  const specsSource = backend.source === "tauri" ? "Tauri backend / gd-desktop::spec_for" : "frontend mirror (mock)";
+  return (
+    <div className="gd-grid">
+      <div className="gd-grid-wide">
+        <StatusSummary backend={backend} onboarding={onboarding} resumeNotice={resumeNotice} onNavigate={onNavigate} />
+      </div>
+      <HudPanel />
+      <ConfirmCard defaultSeconds={settings.confirmSeconds} defaultManualOnly={settings.confirmManualOnly} />
+      <EscMatrixPanel />
+      <SharingPanel
+        settings={settings}
+        onChange={onUpdateSettings}
+        backendSpecs={backend.specs}
+        specsSource={specsSource}
+      />
+    </div>
+  );
+}
