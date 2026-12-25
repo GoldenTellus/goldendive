@@ -214,10 +214,11 @@ final class AppCaptureOpsTests: XCTestCase {
         XCTAssertEqual(frame["app"] as? String, "Demo App")
         XCTAssertEqual(frame["pid"] as? Int, 123)
         XCTAssertEqual(frame["display_id"] as? Int, 1)
-        XCTAssertEqual(frame["hash"] as? String, FNV1a.hex(fixture.captureBackend.imageData))
+        let firstPNG = try XCTUnwrap(fixture.captureBackend.lastEncodedPNG)
+        XCTAssertEqual(frame["hash"] as? String, FNV1a.hex(firstPNG))
         XCTAssertEqual(
             frame["png"] as? String,
-            fixture.captureBackend.imageData.base64EncodedString()
+            firstPNG.base64EncodedString()
         )
         let text = frame["text"] as? [[String: Any]]
         XCTAssertEqual(text?.first?["text"] as? String, "hello")
@@ -245,7 +246,10 @@ final class AppCaptureOpsTests: XCTestCase {
         XCTAssertTrue(isJSONBool(saved["ok"], true))
         XCTAssertEqual(saved["path"] as? String, path)
         XCTAssertNil(saved["png"])
-        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)), fixture.captureBackend.imageData)
+        XCTAssertEqual(
+            try Data(contentsOf: URL(fileURLWithPath: path)),
+            try XCTUnwrap(fixture.captureBackend.lastEncodedPNG)
+        )
         try? FileManager.default.removeItem(atPath: path)
 
         let stream = reply(&fixture.session, #"{"id":4,"op":"frame","app":"Demo App","stream":true}"#)
@@ -259,7 +263,10 @@ final class AppCaptureOpsTests: XCTestCase {
 
         let hash = reply(&fixture.session, #"{"id":8,"op":"hash","app":"Demo App"}"#)
         XCTAssertTrue(isJSONBool(hash["ok"], true))
-        XCTAssertEqual(hash["hash"] as? String, FNV1a.hex(fixture.captureBackend.imageData))
+        XCTAssertEqual(
+            hash["hash"] as? String,
+            FNV1a.hex(try XCTUnwrap(fixture.captureBackend.lastEncodedPNG))
+        )
         XCTAssertEqual(hash["window"] as? Int, 77)
         let hashMissing = reply(&fixture.session, #"{"id":9,"op":"hash"}"#)
         XCTAssertEqual(hashMissing["code"] as? String, "invalid_args")

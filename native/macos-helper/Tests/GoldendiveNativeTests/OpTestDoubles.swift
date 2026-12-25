@@ -276,25 +276,30 @@ final class FakeCaptureBackend: ScreenCaptureBackend {
     var displayCalls: [DisplayCall] = []
     var error: CaptureError?
     var ocrLines: [OCRLine] = []
-    var imageData = Data("fake-image-bytes".utf8)
+    private(set) var lastImage: CGImage?
+
+    var lastEncodedPNG: Data? {
+        guard let lastImage else { return nil }
+        return try? CaptureCodec.encodeImage(lastImage, format: .png, quality: 0.75)
+    }
 
     func captureWindow(
         windowID: UInt32, frame: CGRect, backingScale: Double,
         options: CaptureRequestOptions
-    ) throws -> RawCapture {
+    ) throws -> CapturedImage {
         if let error { throw error }
         windowCalls.append(WindowCall(
             windowID: windowID, frame: frame, scale: backingScale, options: options
         ))
         let native = CGSize(width: frame.width * backingScale, height: frame.height * backingScale)
         let size = CaptureGeometry.scaledSize(native: native, maxWidth: options.maxWidth)
-        return make(width: Int(size.width), height: Int(size.height), options: options)
+        return make(width: Int(size.width), height: Int(size.height))
     }
 
     func captureDisplay(
         displayID: UInt32, bounds: CGRect, pixelWidth: Int, pixelHeight: Int,
         options: CaptureRequestOptions
-    ) throws -> RawCapture {
+    ) throws -> CapturedImage {
         if let error { throw error }
         displayCalls.append(DisplayCall(
             displayID: displayID, bounds: bounds, region: nil,
@@ -303,13 +308,13 @@ final class FakeCaptureBackend: ScreenCaptureBackend {
         let size = CaptureGeometry.scaledSize(
             native: CGSize(width: pixelWidth, height: pixelHeight), maxWidth: options.maxWidth
         )
-        return make(width: Int(size.width), height: Int(size.height), options: options)
+        return make(width: Int(size.width), height: Int(size.height))
     }
 
     func captureRegion(
         displayID: UInt32, bounds: CGRect, region: CGRect,
         pixelWidth: Int, pixelHeight: Int, options: CaptureRequestOptions
-    ) throws -> RawCapture {
+    ) throws -> CapturedImage {
         if let error { throw error }
         displayCalls.append(DisplayCall(
             displayID: displayID, bounds: bounds, region: region,
@@ -319,14 +324,13 @@ final class FakeCaptureBackend: ScreenCaptureBackend {
         let sy = bounds.height > 0 ? Double(pixelHeight) / Double(bounds.height) : 1
         let native = CGSize(width: region.width * sx, height: region.height * sy)
         let size = CaptureGeometry.scaledSize(native: native, maxWidth: options.maxWidth)
-        return make(width: Int(size.width), height: Int(size.height), options: options)
+        return make(width: Int(size.width), height: Int(size.height))
     }
 
-    private func make(width: Int, height: Int, options: CaptureRequestOptions) -> RawCapture {
-        RawCapture(
-            data: imageData, width: width, height: height,
-            hash: FNV1a.hex(imageData), ocr: options.ocr ? ocrLines : nil
-        )
+    private func make(width: Int, height: Int) -> CapturedImage {
+        let image = makeTestImage(width: max(1, width), height: max(1, height))
+        lastImage = image
+        return CapturedImage(image: image)
     }
 }
 
@@ -345,7 +349,9 @@ func opTestSession(
     screenRecording: Bool = true,
     openBackend: OpenBackend = StubOpenBackend(),
     appLocator: AppLocator = StubAppLocator(),
-    token: String? = nil
+    token: String? = nil,
+    maskProbe: SecureMaskProbe? = nil,
+    ocr: OCRRecognizing? = nil
 ) -> HelperSession {
     let appOps = AppOps(apps: apps, windows: windows, terminator: terminator, selfPID: 4242)
     let input = InputService(
@@ -353,7 +359,9 @@ func opTestSession(
         backend: inputBackend, session: sessionProbe
     )
     let capture = CaptureService(
-        displays: displays, windows: windows, apps: apps, backend: captureBackend
+        displays: displays, windows: windows, apps: apps, backend: captureBackend,
+        maskProbe: maskProbe ?? StubSecureMaskProbe(),
+        ocr: ocr ?? ClosureOCRRecognizer { _ in captureBackend.ocrLines }
     )
     return HelperSession(
         pid: 4242, version: "test-version", auth: HelperAuth(token: token),

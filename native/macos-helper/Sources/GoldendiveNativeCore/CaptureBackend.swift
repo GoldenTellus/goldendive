@@ -1,25 +1,33 @@
 import CoreGraphics
 import Foundation
-import ImageIO
 import ScreenCaptureKit
-import UniformTypeIdentifiers
-#if canImport(Vision)
-import Vision
-#endif
+
+/// Unencoded capture result. Secure-field masking is applied to this image
+/// before `CaptureCodec` encodes/hashes/OCRs it.
+public struct CapturedImage: @unchecked Sendable {
+    public let image: CGImage
+
+    public var width: Int { image.width }
+    public var height: Int { image.height }
+
+    public init(image: CGImage) {
+        self.image = image
+    }
+}
 
 public protocol ScreenCaptureBackend {
     func captureWindow(
         windowID: UInt32, frame: CGRect, backingScale: Double,
         options: CaptureRequestOptions
-    ) throws -> RawCapture
+    ) throws -> CapturedImage
     func captureDisplay(
         displayID: UInt32, bounds: CGRect, pixelWidth: Int, pixelHeight: Int,
         options: CaptureRequestOptions
-    ) throws -> RawCapture
+    ) throws -> CapturedImage
     func captureRegion(
         displayID: UInt32, bounds: CGRect, region: CGRect,
         pixelWidth: Int, pixelHeight: Int, options: CaptureRequestOptions
-    ) throws -> RawCapture
+    ) throws -> CapturedImage
 }
 
 private final class CaptureResultBox<T>: @unchecked Sendable {
@@ -48,7 +56,7 @@ public final class SystemScreenCaptureBackend: ScreenCaptureBackend {
     public func captureWindow(
         windowID: UInt32, frame: CGRect, backingScale: Double,
         options: CaptureRequestOptions
-    ) throws -> RawCapture {
+    ) throws -> CapturedImage {
         try checkPermission()
         let task = WindowCaptureTask(
             windowID: windowID, frame: frame, scale: backingScale, options: options
@@ -61,7 +69,7 @@ public final class SystemScreenCaptureBackend: ScreenCaptureBackend {
     public func captureDisplay(
         displayID: UInt32, bounds: CGRect, pixelWidth: Int, pixelHeight: Int,
         options: CaptureRequestOptions
-    ) throws -> RawCapture {
+    ) throws -> CapturedImage {
         try checkPermission()
         let task = DisplayCaptureTask(
             displayID: displayID, bounds: bounds, region: nil,
@@ -75,7 +83,7 @@ public final class SystemScreenCaptureBackend: ScreenCaptureBackend {
     public func captureRegion(
         displayID: UInt32, bounds: CGRect, region: CGRect,
         pixelWidth: Int, pixelHeight: Int, options: CaptureRequestOptions
-    ) throws -> RawCapture {
+    ) throws -> CapturedImage {
         try checkPermission()
         let task = DisplayCaptureTask(
             displayID: displayID, bounds: bounds, region: region,
@@ -112,7 +120,7 @@ public final class SystemScreenCaptureBackend: ScreenCaptureBackend {
         return try value.get()
     }
 
-    private static func captureWindowTask(_ task: WindowCaptureTask) async throws -> RawCapture {
+    private static func captureWindowTask(_ task: WindowCaptureTask) async throws -> CapturedImage {
         let content = try await shareableContent()
         guard let window = content.windows.first(where: { $0.windowID == task.windowID }) else {
             throw CaptureError.notFound(
@@ -134,10 +142,10 @@ public final class SystemScreenCaptureBackend: ScreenCaptureBackend {
         let image = try await captureWithRetry(
             filter: filter, config: config, label: "window \(task.windowID)"
         )
-        return try encode(image, options: task.options)
+        return CapturedImage(image: image)
     }
 
-    private static func captureDisplayTask(_ task: DisplayCaptureTask) async throws -> RawCapture {
+    private static func captureDisplayTask(_ task: DisplayCaptureTask) async throws -> CapturedImage {
         let content = try await shareableContent()
         guard let display = content.displays.first(where: { $0.displayID == task.displayID }) else {
             throw CaptureError.notFound(
@@ -160,8 +168,10 @@ public final class SystemScreenCaptureBackend: ScreenCaptureBackend {
             ), let cropped = image.cropping(to: crop) else {
                 throw CaptureError.invalidArgs("region must lie within display \(task.displayID)")
             }
-            let scaled = scaleDownIfNeeded(cropped, maxWidth: task.options.maxWidth)
-            return try encode(scaled, options: task.options)
+            let scaled = CaptureCodec.scaleDownIfNeeded(
+                cropped, maxWidth: task.options.maxWidth
+            )
+            return CapturedImage(image: scaled)
         }
         let target = CaptureGeometry.scaledSize(
             native: CGSize(width: task.pixelWidth, height: task.pixelHeight),
@@ -172,7 +182,7 @@ public final class SystemScreenCaptureBackend: ScreenCaptureBackend {
         let image = try await captureWithRetry(
             filter: filter, config: config, label: "display \(task.displayID)"
         )
-        return try encode(image, options: task.options)
+        return CapturedImage(image: image)
     }
 
     private static func shareableContent() async throws -> SCShareableContent {

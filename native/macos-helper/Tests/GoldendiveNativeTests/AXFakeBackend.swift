@@ -27,6 +27,7 @@ final class FakeAXBackend: AXReadingBackend {
     private var children: [String: [FakeAXElement]] = [:]
     var events: [String] = []
     var bulkCalls: [(element: String, names: [String])] = []
+    var applicationPIDs: [pid_t] = []
 
     init(application: FakeAXElement) {
         self.application = application
@@ -46,7 +47,8 @@ final class FakeAXBackend: AXReadingBackend {
     }
 
     func applicationElement(pid: pid_t) -> AnyObject {
-        application
+        applicationPIDs.append(pid)
+        return application
     }
 
     func setMessagingTimeout(_ element: AnyObject, seconds: Float) {

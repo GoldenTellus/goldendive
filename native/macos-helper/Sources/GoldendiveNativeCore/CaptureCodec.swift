@@ -6,59 +6,14 @@ import UniformTypeIdentifiers
 import Vision
 #endif
 
-extension SystemScreenCaptureBackend {
-    static func encode(
-        _ image: CGImage, options: CaptureRequestOptions
-    ) throws -> RawCapture {
-        let data = try encodeImage(image, format: options.format, quality: options.quality)
-        let ocr = options.ocr ? try recognizeText(image) : nil
-        return RawCapture(
-            data: data, width: image.width, height: image.height,
-            hash: FNV1a.hex(data), ocr: ocr
-        )
-    }
+public protocol OCRRecognizing {
+    func recognizeText(_ image: CGImage) throws -> [OCRLine]
+}
 
-    static func encodeImage(
-        _ image: CGImage, format: CaptureFormat, quality: Double
-    ) throws -> Data {
-        let data = NSMutableData()
-        let type: CFString = format == .png
-            ? UTType.png.identifier as CFString
-            : UTType.jpeg.identifier as CFString
-        guard let destination = CGImageDestinationCreateWithData(data, type, 1, nil) else {
-            throw CaptureError.failed("failed to create image encoder")
-        }
-        if format == .jpeg {
-            let clamped = max(0.1, min(1.0, quality))
-            let properties = [kCGImageDestinationLossyCompressionQuality: clamped] as CFDictionary
-            CGImageDestinationAddImage(destination, image, properties)
-        } else {
-            CGImageDestinationAddImage(destination, image, nil)
-        }
-        guard CGImageDestinationFinalize(destination) else {
-            throw CaptureError.failed("failed to finalize encoded image")
-        }
-        return data as Data
-    }
+public struct SystemOCRRecognizer: OCRRecognizing {
+    public init() {}
 
-    static func scaleDownIfNeeded(_ image: CGImage, maxWidth: Int?) -> CGImage {
-        guard let maxWidth, maxWidth > 0, image.width > maxWidth else { return image }
-        let target = CaptureGeometry.scaledSize(
-            native: CGSize(width: image.width, height: image.height), maxWidth: maxWidth
-        )
-        let width = max(1, Int(target.width))
-        let height = max(1, Int(target.height))
-        guard let context = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return image }
-        context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        return context.makeImage() ?? image
-    }
-
-    static func recognizeText(_ image: CGImage) throws -> [OCRLine] {
+    public func recognizeText(_ image: CGImage) throws -> [OCRLine] {
         #if canImport(Vision)
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
@@ -87,6 +42,63 @@ extension SystemScreenCaptureBackend {
         #else
         throw CaptureError.failed("text recognition is unavailable on this platform")
         #endif
+    }
+}
+
+/// Encodes an already-masked CGImage into the final RawCapture. Hash and OCR
+/// are computed from the masked image bytes so secure pixels cannot leak.
+public enum CaptureCodec {
+    public static func encode(
+        _ image: CGImage,
+        options: CaptureRequestOptions,
+        recognizer: OCRRecognizing = SystemOCRRecognizer()
+    ) throws -> RawCapture {
+        let data = try encodeImage(image, format: options.format, quality: options.quality)
+        let ocr = options.ocr ? try recognizer.recognizeText(image) : nil
+        return RawCapture(
+            data: data, width: image.width, height: image.height,
+            hash: FNV1a.hex(data), ocr: ocr
+        )
+    }
+
+    public static func encodeImage(
+        _ image: CGImage, format: CaptureFormat, quality: Double
+    ) throws -> Data {
+        let data = NSMutableData()
+        let type: CFString = format == .png
+            ? UTType.png.identifier as CFString
+            : UTType.jpeg.identifier as CFString
+        guard let destination = CGImageDestinationCreateWithData(data, type, 1, nil) else {
+            throw CaptureError.failed("failed to create image encoder")
+        }
+        if format == .jpeg {
+            let clamped = max(0.1, min(1.0, quality))
+            let properties = [kCGImageDestinationLossyCompressionQuality: clamped] as CFDictionary
+            CGImageDestinationAddImage(destination, image, properties)
+        } else {
+            CGImageDestinationAddImage(destination, image, nil)
+        }
+        guard CGImageDestinationFinalize(destination) else {
+            throw CaptureError.failed("failed to finalize encoded image")
+        }
+        return data as Data
+    }
+
+    public static func scaleDownIfNeeded(_ image: CGImage, maxWidth: Int?) -> CGImage {
+        guard let maxWidth, maxWidth > 0, image.width > maxWidth else { return image }
+        let target = CaptureGeometry.scaledSize(
+            native: CGSize(width: image.width, height: image.height), maxWidth: maxWidth
+        )
+        let width = max(1, Int(target.width))
+        let height = max(1, Int(target.height))
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return image }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage() ?? image
     }
 }
 

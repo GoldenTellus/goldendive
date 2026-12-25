@@ -41,7 +41,7 @@
 - 确认协议：60s 默认超时=拒绝（UI 可配 1–10s、悬停暂停；/agent/task approval_seconds 5–900 默认 300）、`withdrawn`、`confirmations=false` 特例、owner 直接任务特例、只读意图 `readonly_mode` 硬拒绝 `blocked_readonly`。
 - 高风险 denylist（macOS + 未来 Windows 列表；含 iPhone Mirroring）、密码框零输入、Keychain 注入、chatguard、WeChat 前台、锁屏/非控制台拒绝、自动暂停（锁屏/息屏/休眠/切换用户立即暂停关麦；唤醒不自动恢复；静默超时默认 5 分钟、0/1/3/5/10、仅实时活跃且无任务/输入/审批计时、环境低噪不重置、语音/转写重置、超时收起小岛、显式唤起恢复）。
 - 首次使用披露/接收方：逐字披露、接收方计算与变更重确认、布局变化复核、菜单栏显示、同意前零会话/零抓帧、首次 Demo dry-run。
-- **SecureFieldMask 帧级测试**：bounds 遮黑、无法判定/AX 关闭/iframe 超预算/SecureInput 开启整帧扣住不发送、Private 帧不含绘制层。
+- **SecureFieldMask 帧级测试**：bounds 遮黑、无法判定/AX 关闭/iframe 超预算/SecureInput 开启整帧扣住不发送、Private 帧不含绘制层（helper 侧已落 `native/macos-helper/Tests/GoldendiveNativeTests/{SecureFieldMaskPipelineTests,SystemSecureMaskProbeTests,SecureMaskGeometryTests}.swift`，覆盖所有抓帧 op 的 mask/withhold/clear、编码前像素/哈希/OCR 遮黑与 `denied: secure_frame_withheld:`）。
 - 双层执行安全：helper 请求鉴权、helper 侧 high-risk/密码拒绝、secure 字段遮盖、socket 权限/跨 UID 拒绝、路径越界/symlink 拒绝。
 - 证据链测试：WireCommand 每字段履约（`frame_ts/epoch/elapsed_credit_ms/readonly_mode/ax_only/single_window/after_click/private_click_seq/open_folder/image`；`dir_local/directory_token`）；能力位 `input.bound_type/ax.controls/ax.controls.confirm/ax.directory.window`；ActionResult 5 态；observed/via。
 - egress 白名单、只读意图（中英/硬拒绝/新指令解除）、Skypro 接管白名单（默认仅自身 PID+start+签名、系统级 opt-in、relay 前硬拒绝、默认关/审计）。
