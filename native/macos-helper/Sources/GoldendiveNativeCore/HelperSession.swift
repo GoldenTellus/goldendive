@@ -21,16 +21,16 @@ public struct HelperSession {
     public let pid: Int
     public let version: String
     public let auth: HelperAuth
-    private let permissions: PermissionProbing
-    private var axService: AXQueryService
-    private var state: HelperState
-    private let session: SessionProbing
+    let permissions: PermissionProbing
+    var axService: AXQueryService
+    var state: HelperState
+    let session: SessionProbing
     private let appOps: AppOps
     private let openOps: OpenOps
     private let axOps: AXLiveOps
-    private var input: InputService
+    var input: InputService
     private let capture: CaptureService
-    private let audio: AudioService
+    let audio: AudioService
 
     public init(
         pid: Int = Int(getpid()),
@@ -60,7 +60,7 @@ public struct HelperSession {
         self.session = session
         self.appOps = appOps ?? AppOps(apps: apps)
         self.openOps = OpenOps(apps: apps, backend: openBackend, locator: appLocator)
-        self.axOps = AXLiveOps(apps: apps, captures: ax.captures, live: axLive)
+        self.axOps = AXLiveOps(apps: apps, captures: ax.captures, live: axLive, authCards: ax.authCards)
         self.input = input ?? InputService(
             apps: apps, captures: ax.captures, live: axLive, session: session
         )
@@ -143,6 +143,40 @@ public struct HelperSession {
                     id: id, fields: request.fields, accessibility: status.accessibility
                 )
             )
+        case "ax.directory":
+            state.noteRequest()
+            return .reply(axService.handleDirectory(
+                id: id, scope: .general, fields: request.fields,
+                accessibility: status.accessibility
+            ))
+        case "ax.directory.local":
+            state.noteRequest()
+            return .reply(axService.handleDirectory(
+                id: id, scope: .local, fields: request.fields,
+                accessibility: status.accessibility
+            ))
+        case "ax.directory.window":
+            state.noteRequest()
+            return .reply(axService.handleDirectory(
+                id: id, scope: .window, fields: request.fields,
+                accessibility: status.accessibility
+            ))
+        case "open_folder":
+            state.noteRequest()
+            return .reply(axService.handleOpenFolder(
+                id: id, fields: request.fields, accessibility: status.accessibility
+            ))
+        case "ax.query", "ax.controls":
+            state.noteRequest()
+            return .reply(axService.handleControls(
+                id: id, op: request.op, fields: request.fields,
+                accessibility: status.accessibility
+            ))
+        case "ax.controls.table":
+            state.noteRequest()
+            return .reply(axService.handleControlsTable(
+                id: id, fields: request.fields, accessibility: status.accessibility
+            ))
         case "pid":
             state.noteRequest()
             return .reply(appOps.handlePid(id: id, fields: request.fields))
@@ -237,27 +271,7 @@ public struct HelperSession {
             state.noteRequest()
             return .reply(audio.handle(id: id, op: request.op, fields: request.fields))
         case "reset":
-            if let app = request.fields["app"], !(app is String), !(app is NSNull) {
-                state.noteRequest()
-                return .reply(Reply.failure(
-                    id: id, code: HelperErrorCode.invalidArgs, message: "app must be a string"
-                ))
-            }
-            let summary = state.reset()
-            axService.reset()
-            input.reset()
-            audio.reset()
-            return .reply(
-                Reply.success(
-                    id: id,
-                    payload: [
-                        "reset": true,
-                        "reset_count": summary.resetCount,
-                        "cleared_requests": summary.clearedRequests,
-                        "cleared_auth_failures": summary.clearedAuthFailures
-                    ]
-                )
-            )
+            return handleReset(id: id, fields: request.fields)
         case "shutdown", "bye":
             state.noteRequest()
             audio.shutdown()
@@ -274,24 +288,10 @@ public struct HelperSession {
         }
     }
 
-    private func statusPayload() -> [String: Any] {
-        let status = permissions.current()
-        return [
-            "pid": pid, "version": version,
-            "accessibility": status.accessibility,
-            "screenRecording": status.screenRecording,
-            "auth_required": auth.isRequired, "session": session.current().reason
-        ]
-    }
-
-    private func sanitizeOp(_ op: String) -> String {
-        let limit = 64
-        let bytes = op.utf8.prefix(limit).map { byte -> Character in
-            if byte >= 0x20, byte <= 0x7E { return Character(UnicodeScalar(byte)) }
-            return "?"
-        }
-        var rendered = String(bytes)
-        if rendered.isEmpty { rendered = "<invalid>" }
-        return op.utf8.count > limit ? rendered + "..." : rendered
+    /// Trusted host/server hook: register a single-use authorization card
+    /// minted from microphone evidence + sentence-ending + final transcript.
+    /// No helper JSONL op can mint or accept claims without a registered card.
+    public func registerAuthorizationCard(_ card: AXAuthorizationCard) throws {
+        try axService.authCards.register(card)
     }
 }

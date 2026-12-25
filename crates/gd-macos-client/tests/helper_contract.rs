@@ -128,6 +128,39 @@ fn helper_client_ax_request_matches_fixture_shape() {
 }
 
 #[test]
+fn helper_client_directory_and_controls_match_fixture_shape() {
+    let fixture = contract();
+    let dir_request: Value =
+        serde_json::from_str(&fixture_line(&fixture, "requests", "ax_directory_with_app")).unwrap();
+    let dir_reply = reply_for(&fixture, "directory_success", 1);
+    let (fake, sent) = transport(vec![dir_reply]);
+    let mut client = MacosHelperClient::new(fake);
+    let reply = client.ax_directory("Finder").unwrap();
+    let sent = sent_value(&sent);
+    assert_eq!(sent["op"], dir_request["op"]);
+    assert_eq!(sent["app"], dir_request["app"]);
+    assert_eq!(sent["id"], 1);
+    assert!(reply.ok);
+    assert_eq!(reply.payload["directory_token"], json!("dir_test"));
+
+    let controls_request: Value =
+        serde_json::from_str(&fixture_line(&fixture, "requests", "ax_controls_with_app")).unwrap();
+    let controls_reply = reply_for(&fixture, "controls_success", 1);
+    let (fake, sent) = transport(vec![controls_reply]);
+    let mut client = MacosHelperClient::new(fake);
+    let reply = client.ax_controls("Finder").unwrap();
+    let sent = sent_value(&sent);
+    assert_eq!(sent["op"], controls_request["op"]);
+    assert_eq!(sent["app"], controls_request["app"]);
+    assert!(reply.ok);
+    assert_eq!(reply.payload["controls_table"], json!("ui_c1"));
+    assert_eq!(
+        reply.payload["candidates"][0]["pick_id"],
+        json!("pick_c1-2")
+    );
+}
+
+#[test]
 fn helper_client_maps_transport_errors() {
     let (fake, _) = transport(vec!["not json".into()]);
     let mut client = MacosHelperClient::new(fake);

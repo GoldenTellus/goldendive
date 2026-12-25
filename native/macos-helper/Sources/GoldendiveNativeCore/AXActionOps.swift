@@ -49,11 +49,16 @@ public struct AXLiveOps {
     let apps: RunningApps
     let captures: AXCaptureStore
     let live: AXLiveBackend
+    let authCards: AXAuthCardRegistry
 
-    public init(apps: RunningApps, captures: AXCaptureStore, live: AXLiveBackend) {
+    public init(
+        apps: RunningApps, captures: AXCaptureStore, live: AXLiveBackend,
+        authCards: AXAuthCardRegistry = AXAuthCardRegistry()
+    ) {
         self.apps = apps
         self.captures = captures
         self.live = live
+        self.authCards = authCards
     }
 
     public func handleAct(id: UInt64, fields: [String: Any], accessibility: Bool) -> Reply {
@@ -70,9 +75,17 @@ public struct AXLiveOps {
                 rawApp.trimmingCharacters(in: .whitespacesAndNewlines), using: apps
             )
             let target = try resolveTarget(pid: app.pid, parsed: parsed)
+            var authCardID: String?
+            if let rawCard = fields["auth_card_id"], !(rawCard is NSNull) {
+                guard let card = rawCard as? String, !card.isEmpty else {
+                    throw HelperOpError.invalidArgs("auth_card_id must be a non-empty string")
+                }
+                authCardID = card
+            }
             guard let rawAction = fields["action"] ?? fields["name"] ?? fields["act"] else {
                 return try performAct(
-                    id: id, app: app, target: target, action: "AXPress"
+                    id: id, app: app, target: target, action: "AXPress",
+                    authCardID: authCardID
                 )
             }
             guard let actionString = rawAction as? String else {
@@ -83,7 +96,10 @@ public struct AXLiveOps {
                     "unknown action: \(HelperText.sanitize(actionString, limit: 40))"
                 )
             }
-            return try performAct(id: id, app: app, target: target, action: action)
+            return try performAct(
+                id: id, app: app, target: target, action: action,
+                authCardID: authCardID
+            )
         } catch let error as HelperOpError {
             return error.reply(id: id)
         } catch {
@@ -139,7 +155,8 @@ public struct AXLiveOps {
     }
 
     private func performAct(
-        id: UInt64, app: AppInfo, target: AXResolvedTarget, action: String
+        id: UInt64, app: AppInfo, target: AXResolvedTarget, action: String,
+        authCardID: String? = nil
     ) throws -> Reply {
         let element = target.element
         if element.isMenuBarItem {
@@ -149,6 +166,14 @@ public struct AXLiveOps {
         }
         if element.isSecure {
             throw HelperOpError.denied("secure fields are never actioned")
+        }
+        if let intent = AXDangerousIntentDetector.detect(
+            title: element.title, label: element.label, role: element.role
+        ) {
+            let targetToken = "\(target.captureID):\(target.index)"
+            _ = try authCards.consume(
+                cardID: authCardID, intent: intent, target: targetToken
+            )
         }
         if action == "AXFocus" {
             guard try live.setFocused(element) else {
@@ -179,88 +204,6 @@ public struct AXLiveOps {
             "action": action, "via": action == "AXShowMenu" ? "ax-menu" : "ax-press",
             "effect": "unverifiable"
         ])
-    }
-
-    public struct ParsedIndex {
-        public let captureID: String?
-        public let token: String?
-        public let index: Int?
-    }
-
-    public static func parseIndexFields(
-        _ fields: [String: Any], requireTarget: Bool
-    ) throws -> ParsedIndex {
-        var captureID: String?
-        if let rawCapture = fields["capture_id"] {
-            guard let value = rawCapture as? String, !value.isEmpty else {
-                throw HelperOpError.invalidArgs("capture_id must be a non-empty string")
-            }
-            captureID = value
-        }
-        var token: String?
-        if let rawToken = fields["token"] {
-            guard let value = rawToken as? String, !value.isEmpty else {
-                throw HelperOpError.invalidArgs("token must be a non-empty string")
-            }
-            token = value
-        }
-        var index: Int?
-        if let rawIndex = fields["index"] {
-            if let value = JSONSupport.int(rawIndex) {
-                guard value >= 1 else { throw HelperOpError.invalidArgs("index must be >= 1") }
-                index = value
-            } else if let string = rawIndex as? String, AXCaptureToken.parse(string) != nil {
-                token = string
-            } else {
-                throw HelperOpError.invalidArgs("index must be a positive integer or token")
-            }
-        }
-        if let rawTarget = fields["target"] {
-            if let value = JSONSupport.int(rawTarget) {
-                guard value >= 1 else {
-                    throw HelperOpError.invalidArgs("target index must be >= 1")
-                }
-                if let existing = index, existing != value {
-                    throw HelperOpError.invalidArgs("index and target disagree")
-                }
-                index = value
-            } else if let string = rawTarget as? String, AXCaptureToken.parse(string) != nil {
-                if let existing = token, existing != string {
-                    throw HelperOpError.invalidArgs("token and target disagree")
-                }
-                token = string
-            } else {
-                throw HelperOpError.invalidArgs("target must be an element index or capture token")
-            }
-        }
-        if requireTarget, index == nil, token == nil {
-            throw HelperOpError.invalidArgs("element index or token is required")
-        }
-        return ParsedIndex(captureID: captureID, token: token, index: index)
-    }
-
-    static func parseWant(_ raw: Any?) throws -> (id: String?, text: String?) {
-        guard let object = raw as? [String: Any] else {
-            throw HelperOpError.invalidArgs("want must be an object with id or text")
-        }
-        var id: String?
-        var text: String?
-        if let rawID = object["id"] {
-            guard let value = rawID as? String else {
-                throw HelperOpError.invalidArgs("want.id must be a string")
-            }
-            id = value.isEmpty ? nil : value
-        }
-        if let rawText = object["text"] {
-            guard let value = rawText as? String else {
-                throw HelperOpError.invalidArgs("want.text must be a string")
-            }
-            text = value.isEmpty ? nil : value
-        }
-        guard id != nil || text != nil else {
-            throw HelperOpError.invalidArgs("want requires id or text")
-        }
-        return (id, text)
     }
 
     static func mapError(_ error: Error) -> HelperOpError {

@@ -86,6 +86,59 @@ impl<T: HelperTransport> MacosHelperClient<T> {
         args.insert("app".into(), Value::String(app.into()));
         self.call("ax", args)
     }
+    pub fn ax_directory(&mut self, app: &str) -> Result<HelperReply, PlatformError> {
+        let mut args = Map::new();
+        args.insert("app".into(), Value::String(app.into()));
+        self.call("ax.directory", args)
+    }
+    pub fn ax_directory_local(&mut self, app: &str) -> Result<HelperReply, PlatformError> {
+        let mut args = Map::new();
+        args.insert("app".into(), Value::String(app.into()));
+        self.call("ax.directory.local", args)
+    }
+    pub fn ax_directory_window(
+        &mut self,
+        app: &str,
+        window_id: Option<u32>,
+        direction: Option<&str>,
+    ) -> Result<HelperReply, PlatformError> {
+        let mut args = Map::new();
+        args.insert("app".into(), Value::String(app.into()));
+        if let Some(window_id) = window_id {
+            args.insert("window_id".into(), Value::from(window_id));
+        }
+        if let Some(direction) = direction {
+            args.insert("direction".into(), Value::String(direction.into()));
+        }
+        self.call("ax.directory.window", args)
+    }
+    pub fn ax_query(&mut self, app: &str) -> Result<HelperReply, PlatformError> {
+        let mut args = Map::new();
+        args.insert("app".into(), Value::String(app.into()));
+        self.call("ax.query", args)
+    }
+    pub fn ax_controls(&mut self, app: &str) -> Result<HelperReply, PlatformError> {
+        let mut args = Map::new();
+        args.insert("app".into(), Value::String(app.into()));
+        self.call("ax.controls", args)
+    }
+    pub fn ax_controls_table(&mut self, app: &str) -> Result<HelperReply, PlatformError> {
+        let mut args = Map::new();
+        args.insert("app".into(), Value::String(app.into()));
+        self.call("ax.controls.table", args)
+    }
+    pub fn open_folder(
+        &mut self,
+        token: &str,
+        gesture: Option<&str>,
+    ) -> Result<HelperReply, PlatformError> {
+        let mut args = Map::new();
+        args.insert("token".into(), Value::String(token.into()));
+        if let Some(gesture) = gesture {
+            args.insert("gesture".into(), Value::String(gesture.into()));
+        }
+        self.call("open_folder", args)
+    }
 }
 
 #[cfg(test)]
@@ -156,5 +209,52 @@ mod tests {
         let reply = c.ax("Safari").unwrap();
         assert!(!reply.ok);
         assert_eq!(reply.code.as_deref(), Some("needs_focus"));
+    }
+
+    #[test]
+    fn directory_controls_and_open_folder_ops_match_helper_contract() {
+        let lines = [
+            r#"{"id":1,"ok":true,"rows":[],"directory_token":"dir_a"}"#,
+            r#"{"id":2,"ok":true,"rows":[],"directory_token":"dir_local-a"}"#,
+            r#"{"id":3,"ok":true,"rows":[],"direction":"left"}"#,
+            r#"{"id":4,"ok":true,"candidates":[]}"#,
+            r#"{"id":5,"ok":true,"candidates":[]}"#,
+            r#"{"id":6,"ok":true,"tables":[]}"#,
+            r#"{"id":7,"ok":true,"opened":true,"effect":"unverifiable"}"#,
+        ];
+        let (t, sent) = transport(&lines);
+        let mut c = MacosHelperClient::new(t);
+        c.ax_directory("Finder").unwrap();
+        c.ax_directory_local("Finder").unwrap();
+        c.ax_directory_window("Finder", Some(7), Some("left"))
+            .unwrap();
+        c.ax_query("Finder").unwrap();
+        c.ax_controls("Finder").unwrap();
+        c.ax_controls_table("Finder").unwrap();
+        c.open_folder("dir_a", Some("double")).unwrap();
+        let sent = sent.lock().unwrap();
+        let values: Vec<Value> = sent
+            .iter()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(
+            values
+                .iter()
+                .map(|v| v["op"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            vec![
+                "ax.directory",
+                "ax.directory.local",
+                "ax.directory.window",
+                "ax.query",
+                "ax.controls",
+                "ax.controls.table",
+                "open_folder"
+            ]
+        );
+        assert_eq!(values[2]["window_id"], 7);
+        assert_eq!(values[2]["direction"], "left");
+        assert_eq!(values[6]["token"], "dir_a");
+        assert_eq!(values[6]["gesture"], "double");
     }
 }

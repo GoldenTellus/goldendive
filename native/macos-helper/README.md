@@ -30,7 +30,13 @@ All C-01 ops are implemented on real macOS APIs:
 | `ax` | Read-only bounded AX tree; stores snapshot metadata for `element`/`act`/`click`/`scroll`. Secure fields/subtrees are never listed or read (`AXValue` is never read). See [`ax`](#ax-read-only). |
 | `query` | Bounded AX read filtered by `role`, `title`, `label`, `id`, `text`/`query`, `match` (`contains` default / `exact`), `limit` (1–150, default 50). Returns matching existing snapshot indices and stores a capture. |
 | `element` | Resolves an index/token from an `ax`/`query` capture (fresh AX re-walk with staleness check) or `want {id?, text?}`; returns live centre `x`/`y` (global points), `label`, `role`, `n`, `capture_id`, `table`. |
-| `act` | Performs a whitelisted AX action (`AXPress`, `AXConfirm`, `AXShowMenu`, `AXShowDefaultUI`, `AXShowAlternateUI`, `AXPick`, `AXCancel`, `AXIncrement`, `AXDecrement`, `AXOpen`, `AXRaise`, `AXScroll*`, or `focus`) on a snapshot element. Menu bar items are refused. |
+| `act` | Performs a whitelisted AX action (`AXPress`, `AXConfirm`, `AXShowMenu`, `AXShowDefaultUI`, `AXShowAlternateUI`, `AXPick`, `AXCancel`, `AXIncrement`, `AXDecrement`, `AXOpen`, `AXRaise`, `AXScroll*`, or `focus`) on a snapshot element. Menu bar items are refused. Consume/delete targets require a registered single-use authorization card (`auth_card_id`), never a selection ordinal. |
+| `ax.directory` | Bounded Finder directory rows (`name`, `kind`, `path`, `n`, `token`) for the selected window with `dir_<UUID>` row/capture tokens bound to the current directory fingerprint + capture. Supports `window_id`/`window`/`wid`, `window_title`, `name`/`names` (1–3), `limit` (1–80, default 80). Secure rows are skipped. See [AX directory and controls](#ax-directory-folder-actions-and-controls). |
+| `ax.directory.local` | Finder-only local ordinary directory scope: issues `dir_local-<UUID>` tokens. Rejects non-Finder apps and iCloud/CloudStorage/Drive/network paths (`directory_not_local`), path traversal/control characters (`invalid_args`), and validates row containment/existence/type; non-local rows are skipped with `truncated:true`. |
+| `ax.directory.window` | Narrows a directory query by `app`, `window_id`/`window`/`wid`, `window_title`, `direction` (`left`/`right`/`top`/`bottom`, rows on that side of the window centre; rows without frames excluded when set), and `name`/`names` (1–3). Bounded (80 rows) and returns `scope:"window"`. |
+| `open_folder` | Binds a directory row token (or `directory_token` + `row`/`name`) + gesture (`open` default / `double` / `shortcut`) + route (`background` default / `drive`). Revalidates the directory fingerprint + row before acting (fail-closed `stale`); consumes all tokens for the capture so nothing replays. Local rows open via native AX action/menu without activation; cloud/Drive rows may activate the app but must re-check frontmost (`needs_focus` on mismatch). Result unknown => `opened:false`, `directory_status:"pending"`, `effect:"unverifiable"`, `observed:true`, `replay:false`; never retries. |
+| `ax.query`, `ax.controls` | Visible controls from a fresh AX snapshot (or an unconsumed `capture_id` with owner check), at most **3 candidates per turn**, 350 ms budget (`timeout` on exceed), 45 s candidate expiry. Candidates carry `pick_id` (`pick_<capture>-<n>`), `ordinal`, `n`, role/title/label/frame metadata; secrets/secure subtrees are never listed and `AXValue` is never read. Selection fields (`choice`/`pick_id`/`ordinal`/`candidate`) consume the turn/capture and require re-query; stale candidates/captures fail `stale`. |
+| `ax.controls.table` | Bounded table metadata from the same snapshot path: tables with `role`, `title`, `row_count`, `column_count`, `headers`, and rows/cells metadata (`controls_table` `ui_<capture>`); secure fields/subtrees never listed, no `AXValue` reads. |
 | `pid` | Frontmost app when `app` is omitted; otherwise the running app matching `app` (bundle id or name). Returns `pid`, `app`, `bundle_id`, `frontmost`. Never launches an app. |
 | `windows` | Lists windows via `CGWindowListCopyWindowInfo`: default on-screen layer-0 windows ≥ 50×50 (`all:true` includes other layers/sizes, `onscreen:false` includes off-screen, optional `app` filter). Each row has `id`, `windowId`, `pid`, `app`, `title`, `x`, `y`, `width`, `height`, `layer`, `onscreen`, `alpha`, `scale`, `display_id`. |
 | `window` | Explicit `window` id, or the main window of `app` (or frontmost when omitted). Returns the same fields as a `windows` row. |
@@ -125,6 +131,115 @@ returned `n` values can be used by `element`/`act`/`click`/`scroll`.
 
 `act` action names are canonicalized (`press` → `AXPress`, `focus` → special
 `AXFocus`). Unknown actions are `invalid_args`; a missing AX action is `failed`.
+
+## AX directory, folder actions and controls
+
+### Directory rows and tokens (`ax.directory*`)
+
+- `ax.directory` returns the first backend window matching `app` (default `Finder`),
+  `window_id`/`window`/`wid`, `window_title`, optional `direction` only for
+  `ax.directory.window`, optional name filter (`name` or `names` 1–3 exact
+  case-insensitive) and `limit` 1–80 (default 80). Rows are validated path
+  components (no `/`, `\`, control characters, `.`/`..`, blank), sorted in
+  backend order and 1-based `n`. Secure rows are skipped before tokenization.
+- Each query uses a monotonic directory capture (`capture_id` `dN`, `table`
+  `tdN`) and returns:
+  `scope` (`general`/`local`/`window`), `app`, `pid`, `window_id`,
+  `window_title`, `path`, `path_scope`, `local_only`, `rows:[{n,name,kind,path,
+  token,x?,y?,w?,h?}]`, `count`, `total`, `truncated`, `capture_id`, `table`,
+  `directory_token`, `token_ttl_ms` (45 000) and optional `direction`/`names`.
+- `directory_token` is the capture token; each row also has its own `token`.
+  Tokens are `dir_<UUID>` for general/window queries and `dir_local-<UUID>` for
+  `ax.directory.local`. Tokens expire after 45 s (configurable in tests) and are
+  kept in a bounded store.
+- `ax.directory.local` additionally requires the resolved app to be Finder
+  (`directory_local_requires_finder`) and validates the directory with
+  `AXLocalPathProbing`: absolute path, no control characters, no `.`/`..`
+  components, no `//`/trailing slash/scheme; path scope must be `.local` (iCloud
+  `Library/Mobile Documents`, `Library/CloudStorage`, Google Drive/OneDrive/
+  Dropbox, `/Network` and non-local volumes are rejected with
+  `denied: directory_not_local: ...`). Rows must remain contained in the
+  directory; non-local/missing/type-mismatched rows are skipped and mark
+  `truncated:true`. Directory must exist and be a directory; symlinks are
+  rejected fail-closed.
+- Row cap: source rows beyond 80 are ignored (matching AX list children cap) and
+  `truncated:true`; all AX tree caps remain 150 elements/24 depth/1200 visited/
+  80 children. Secure rows/subtrees and `AXValue` are never read or listed.
+
+### Folder action (`open_folder`)
+
+- Input: row `token` (preferred) or `directory_token` plus `row` (1-based) or
+  `name`; `gesture` (`open` default, `double`, `shortcut`); `route`
+  (`background` default, `drive`) or legacy `mode`. Row must be kind `folder`;
+  secure rows are never tokenized or openable.
+- Before acting, the helper re-reads the directory from the backend, revalidates
+  window/path/title, recomputes the fingerprint over validated non-secure rows
+  and re-checks the bound row + local scope. Any mismatch, unreadable directory,
+  expired/unknown token or local scope change fails closed with `stale`.
+- Tokens for the capture are consumed before the one action attempt, so a
+  second call with the same row/capture token is `stale` (explicit no-replay).
+- Local ordinary folders: one native AX action (`AXOpen` if available else
+  `AXPress` on the row) — no pointer injection, no app activation.
+- Cloud/Drive/network rows: the helper may activate the app, then polls
+  frontmost up to 5×40 ms; if the target is not frontmost it returns
+  `needs_focus` and never acts. If frontmost, it performs one native AX action.
+- Result is always observation-first: `opened` (best-effort), `directory_status`
+  (`opened`/`pending`), `effect:"unverifiable"`, `observed:true`, `replay:false`,
+  `via` (`ax-menu` / `app-activate+ax-menu`), `row`, `path`, `path_scope`,
+  `gesture`, `route`, `capture_id`, `table`, `token_consumed:true`. Unknown
+  results return `opened:false`/`pending` and are never retried or replayed.
+
+### Visible controls (`ax.query`, `ax.controls`, `ax.controls.table`)
+
+- Query uses a fresh bounded AX snapshot (same reader/secure gate/no-`AXValue`
+  path as `ax`) or an explicit unconsumed `capture_id` whose owner app matches
+  (`app` resolves to the capture pid; unknown/foreign/consumed capture ->
+  `stale`).
+- Visible controls are control-role elements with non-zero frame; secure roles/
+  identifiers and secure subtrees are excluded fail-closed. At most **3**
+  candidates per turn are returned in deterministic `(y,x,n)` order with
+  `pick_id` (`pick_<capture>-<n>`), `ordinal` 1–3, `n`, role/title/label/id/help,
+  `enabled`, `x/y/w/h` and `dangerous` intent when detected. Response includes
+  `query_id`/`turn_id`, `capture_id`, `table`, `controls_table` (`ui_<capture>`),
+  `candidates`, schema-compatible `elements`, `count`, `total_controls`,
+  `truncated`, `budget_ms:350`, `candidate_ttl_ms:45000`.
+- Budget: the query is aborted with `timeout` when elapsed time exceeds 350 ms.
+  Candidates expire after 45 s (`stale`). Selection (`choice`/`pick_id`/`pick`,
+  `ordinal`/`candidate`, optional `turn_id`/`query_id`) consumes the turn and
+  marks the capture consumed; any reuse or stale pick fails `stale` and the
+  caller must re-query. A selection response includes `requery_required:true`
+  and `selection_is_authorization:false`.
+- `ax.controls.table` returns bounded table metadata (`role`, `title`,
+  `row_count`, `column_count`, `headers`, `rows:[{n,title,label,cells:[...]}]`)
+  using the same snapshot/budget/secure rules; tables/rows/cells are capped.
+- **Selection is never authorization.** Consume/delete candidates (keyword
+  detector over title/label, e.g. delete/remove/trash/删除/清空/consume/购买)
+  require `auth_card_id` referencing a single-use card registered in-process by
+  the trusted host/server (`HelperSession.registerAuthorizationCard`; there is
+  no helper JSONL op to mint a card). A card must carry microphone evidence, a
+  sentence-ending final transcript (`AXAuthorizationPolicy`), matching intent
+  and target (`pick_id` for controls; `<capture_id>:<n>` for `act`), and is
+  consumed atomically; reuse/expiry/mismatch fails `denied`
+  (`auth_card_required` / `auth_card_reused` / `auth_card_expired` /
+  `auth_card_mismatch`). Ordinal/pick/boolean claims alone always fail closed
+  with an explicit `selection or ordinal is not authorization` refusal. `act`
+  applies the same card check to dangerous targets.
+
+### Limitations
+
+- Real Finder directory/E2E/TCC validation remains owner-gated. The production
+  `SystemAXDirectoryBackend` is best-effort: it derives rows from live `AXRow`
+  elements, reads the window `AXDocument` URL string (not `AXValue`) for the
+  folder path, and opens via native `AXOpen`/`AXPress` (no pointer, no retry).
+  Complex Finder views, web/iframe controls, localized role heuristics, cloud
+  provider sync state and activation timing beyond the bounded polls are not
+  covered by automated tests.
+- The helper has no microphone/STT access; production card minting must happen
+  in the trusted server/UI path (final transcript + microphone evidence +
+  sentence-ending) and register cards with the helper. Until that IPC hook is
+  wired, dangerous targets fail closed by default.
+- All new XCTest coverage uses fake AX/directory/probe/clock backends; no real
+  TCC permission prompts, Finder launches or cloud activations occur in tests.
 
 ## Input semantics and safety
 
@@ -569,7 +684,7 @@ Prerequisites: macOS 14+ arm64 and Xcode/Swift 6.3 (`swift --version`);
 ```sh
 cd native/macos-helper
 make build          # swift build -> .build/debug/GoldendiveNative
-make test           # swift test (183 unit tests)
+make test           # swift test (235 unit tests)
 make smoke          # builds + runs scripts/smoke.py against the binary
 make release        # swift build -c release
 ```
@@ -610,8 +725,23 @@ printf '%s\n' '{"id":1,"op":"health","auth":"dev-token"}' \
     text strokes, click/drag/scroll plans.
   - `AXModel.swift`, `AXText.swift`, `AXTreeBuilder.swift`, `AXReadBackend.swift`,
     `AXReader.swift`, `AXReaderWalk.swift`, `AXReadSupport.swift`,
-    `AXOperation.swift`, `AXQueryOps.swift` — bounded read-only AX tree,
-    secure gate, query/element store (`AXCaptureStore.swift`).
+    `AXOperation.swift`, `AXQueryOps.swift`, `AXSnapshotSupport.swift` — bounded
+    read-only AX tree, secure gate, query/element store (`AXCaptureStore.swift`).
+  - `AXDirectoryModels.swift`, `AXDirectoryBuilder.swift`,
+    `AXDirectoryFilters.swift`, `AXDirectoryState.swift`,
+    `AXDirectoryBackend.swift`, `AXDirectoryOps.swift`,
+    `AXDirectoryActionOps.swift`, `AXDirectoryActionSupport.swift`,
+    `AXLocalPathProbe.swift` — directory rows/tokens, local ordinary path
+    classification, window narrowing, `open_folder` revalidation/no-replay.
+  - `AXControlsModels.swift`, `AXControlsBuilder.swift`, `AXControlsState.swift`,
+    `AXControlsOps.swift`, `AXControlsSelectionOps.swift`, `AXAuthorization.swift`,
+    `AXAuthorizationRegistry.swift` — visible controls candidates/budget/expiry/
+    table metadata, re-query selection and single-use authorization cards for
+    consume/delete.
+  - `AXActionParsing.swift` — snapshot index/token parsing helpers for
+    `element`/`act`/`click`/`scroll`.
+  - `HelperSessionSupport.swift` — reset/status/sanitize helpers extracted from
+    the dispatcher.
   - `AppResolver.swift`, `AppBackends.swift`, `AppOps.swift`, `DisplayOps.swift`
     — app/window inventory, quit, CoreGraphics display/mirror metadata.
   - `AXLiveBackend.swift`, `SystemAXLiveHelpers.swift`, `AXActionOps.swift`,
@@ -637,7 +767,7 @@ printf '%s\n' '{"id":1,"op":"health","auth":"dev-token"}' \
     dispatch/validation.
 - `Sources/GoldendiveNative/main.swift` — delegates to `runHelperEntry()`
   (stdio by default; socket with `--socket`/`--serve-socket`).
-- `Tests/GoldendiveNativeTests/` — XCTest unit tests (211 total) covering
+- `Tests/GoldendiveNativeTests/` — XCTest unit tests (235 total) covering
   framing, parsing, auth, replies, dispatch, AX builder/security/caps/query/
   element/act with fake backends, capture/display/region/window payloads with
   fake backends, SecureFieldMask pixel masking/withhold/probe tests with stub
@@ -648,7 +778,10 @@ printf '%s\n' '{"id":1,"op":"health","auth":"dev-token"}' \
   concurrency/shutdown behavior, plus 48 audio/TTS tests
   (`AudioPcmTests`, `AudioCaptureServiceTests`, `AudioPlaybackServiceTests`,
   `SpeechServiceTests`, `AudioOpsTests`) using `AudioTestDoubles.swift` fakes
-  (no hardware/TCC/speech access).
+  (no hardware/TCC/speech access), plus directory/controls/auth card suites
+  (`AXDirectoryTests`, `AXDirectoryLocalTests`, `AXDirectoryWindowTests`,
+  `AXDirectoryOpenTests`, `AXControlsTests`, `AXControlsAuthTests`,
+  `AXAuthCardTests`) with fake directory/probe/clock/AX backends.
 - `scripts/smoke.py` — spawns the binary and asserts JSONL behavior
   end-to-end, including permission fail-closed, capture shape/max_width
   scaling, typetarget shape when granted, non-hardware audio status/voices/
