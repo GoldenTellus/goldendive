@@ -82,7 +82,7 @@ pkill -x "$VHID_BRIDGE_NAME" 2>/dev/null || true
 
 echo "=== [3/5] Removing goldendive UUID support directories, randomized sockets, and logs ==="
 if is_valid_uuid_endpoint_file "$UUID_EP" && [[ -f "$UUID_EP" && ! -L "$UUID_EP" ]]; then
-  SOCK_PATH="$(tr -d '[:space:]' < "$UUID_EP" 2>/dev/null || true)"
+  SOCK_PATH="$(tr -d '\r\n' < "$UUID_EP" 2>/dev/null || true)"
   if is_valid_bridge_sock_path "$SOCK_PATH" && [[ -S "$SOCK_PATH" && ! -L "$SOCK_PATH" ]]; then
     rm -f -- "$SOCK_PATH" 2>/dev/null || true
   fi

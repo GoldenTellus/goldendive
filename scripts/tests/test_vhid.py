@@ -171,6 +171,11 @@ def test_cli_safety():
     status = SCRIPTS / "vhid_status.sh"
     install_text = install.read_text()
     launchd_text = (SCRIPTS / "lib" / "vhid_launchd.sh").read_text()
+    for sh in SCRIPTS.rglob("*.sh"):
+        check("tr -d '[:space:]'" not in sh.read_text(),
+              f"{sh} must not strip interior spaces from endpoint paths")
+    check("SDInstallBridgeLabel" in status.read_text() and "launchctl print" in status.read_text(),
+          "vhid_status must detect UUID-named bridge via launchd label")
     for needle in ("TOKEN_FILE", "od -An -N32 -tx1 /dev/urandom", "chmod 600"):
         check(needle in install_text, f"installer missing bridge auth token step: {needle}")
     check("--auth-token-file" in launchd_text, "bridge plist missing --auth-token-file")
