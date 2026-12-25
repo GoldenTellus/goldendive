@@ -48,6 +48,7 @@ impl PathGuard {
         let home = self.home()?;
         match normalize_input(raw, &home)? {
             Normalized::Absolute(path) => {
+                ensure_within(&path, &home)?;
                 let canonical = canonicalize_existing(&path)?;
                 ensure_within(&canonical, &home)?;
                 ensure_not_forbidden(&canonical)?;
