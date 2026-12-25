@@ -14,15 +14,23 @@ fn request(program: &'static str, args: &[&str], timeout_ms: u64, cap: usize) ->
 #[test]
 fn system_runner_passes_argv_without_shell_and_reports_spawn_errors() {
     let runner = SystemRunner;
+    #[cfg(unix)]
+    let (program, args) = ("/bin/echo", vec!["hello", "world"]);
+    #[cfg(windows)]
+    let (program, args) = ("cmd.exe", vec!["/C", "echo hello world"]);
     let output = runner
-        .run(&request("/bin/echo", &["hello", "world"], 5_000, 1024))
+        .run(&request(program, &args, 5_000, 1024))
         .expect("echo");
     assert_eq!(output.status, 0);
     assert_eq!(output.stdout.trim(), "hello world");
     assert!(output.stderr.is_empty());
     assert!(!output.stdout_truncated && !output.stderr_truncated);
 
-    let missing = runner.run(&request("/nonexistent-gd-runner", &[], 5_000, 1024));
+    #[cfg(unix)]
+    let missing_program = "/nonexistent-gd-runner";
+    #[cfg(windows)]
+    let missing_program = "Z:\\nonexistent-gd-runner.exe";
+    let missing = runner.run(&request(missing_program, &[], 5_000, 1024));
     assert!(matches!(missing, Err(RunnerError::Spawn(_))));
 }
 
