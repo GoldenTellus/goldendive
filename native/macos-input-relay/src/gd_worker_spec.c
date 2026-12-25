@@ -3,10 +3,12 @@
 
 #include "gd_worker.h"
 #include "gd_input_filter.h"
+#include "gd_sender_identity.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 typedef struct {
     char *k;
@@ -178,6 +180,19 @@ int gd_worker_parse_whitelist(const char *spec, gd_sender_identity *id) {
     if (require_team) flags |= GD_SENDER_REQUIRE_TEAM_ID;
     id->identity_flags = flags;
     return gd_sender_identity_valid(id) ? 0 : -1;
+}
+
+int gd_worker_add_self_whitelist(gd_active_engine *e) {
+    if (!e) return -1;
+    gd_sender_identity self;
+    if (gd_sender_identity_query(getpid(), &self) != 0) return -1;
+    if (!gd_sender_identity_valid(&self)) return -1;
+    self.identity_flags |= GD_SENDER_REQUIRE_VALID_SIGNATURE;
+    if (self.team_id[0] != '\0' &&
+        (self.identity_flags & GD_IDENTITY_FLAG_ADHOC) == 0) {
+        self.identity_flags |= GD_SENDER_REQUIRE_TEAM_ID;
+    }
+    return gd_active_add_sender(e, &self);
 }
 
 int gd_worker_parse_safety(const char *spec, gd_safety_input *in) {

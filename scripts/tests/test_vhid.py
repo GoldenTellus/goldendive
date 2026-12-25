@@ -147,19 +147,20 @@ source "{COMMON}"
 p="$(find_bridge_binary "{scripts_dir}" "{root}")"
 printf '%s\\n' "$p"
 """
-        res = run(["bash", "-c", script])
+        env = dict(os.environ, VHID_BRIDGE_INCLUDE_SYSTEM="0")
+        res = run(["bash", "-c", script], env=env)
         check(res.returncode == 0 and res.stdout.strip() == str(app_bin),
               f"expected app candidate, got rc={res.returncode} out={res.stdout!r} err={res.stderr!r}")
         # Only a symlink present -> must not resolve.
         app_bin.unlink()
-        res = run(["bash", "-c", script])
+        res = run(["bash", "-c", script], env=env)
         check(res.returncode != 0, "symlinked bridge binary must be rejected")
         # Plain sibling candidate resolves.
         plain = scripts_dir / "GoldendiveHIDBridge"
         link.unlink()
         plain.write_text("#!/bin/sh\n")
         plain.chmod(0o755)
-        res = run(["bash", "-c", script])
+        res = run(["bash", "-c", script], env=env)
         check(res.returncode == 0 and res.stdout.strip() == str(plain),
               f"expected plain candidate, got rc={res.returncode} out={res.stdout!r}")
 

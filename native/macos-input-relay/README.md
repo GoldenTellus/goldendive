@@ -170,7 +170,10 @@ never read or logged**. The target window logs only event type/keycode/coords.
 ## Active relay runtime + worker CLI
 
 `macos-input-relay-worker` runs the active mode. It is a separate binary so
-the probe CLI stays read-only/visible by default.
+the probe CLI stays read-only/visible by default. The single-binary app also
+exposes the same worker CLI in-process as
+`Goldendive.app/Contents/MacOS/Goldendive --relay-worker ...` (same bundle/TCC
+identity, dispatched before AppKit initializes).
 
 ### Active pipeline
 
@@ -251,12 +254,28 @@ scroll/sysdef`), `tap`, `gen`, `keycode`, `f40/f41/f42/f45/f51/f87/f91/f92/
 f101`, `flags`, `x/y`, `scroll_dy/scroll_dx`, `hold_ms`, `ime`, `unicode`,
 `ts_usec`, plus optional `sender_pid/sender_start_sec/sender_start_usec/
 sender_id/sender_team/sender_flags` (identity is still matched against the
-whitelist; missing/mismatched sender is rejected). `--simulate-safety` accepts
+whitelist; missing/mismatched sender is rejected). `--whitelist-self` (default
+on; disable with `--no-whitelist-self`) queries the current process identity
+via `gd_sender_identity_query(getpid(), ...)` (PID + start time + SecCode
+identifier/Team ID/flags) and adds it to the whitelist for self-relay/T1.
+`--simulate-safety` accepts
 `available,secure_input,password,secure_field,locked,high_risk,confirmed`.
 Other flags: `--foreground-pid`, `--front-most-window`, `--cursor-x/y`,
 `--converge-sync`/`--async-cursor`, `--no-warp`, `--warp-threshold`,
 `--generation`, `--audit-max-bytes`, `--allow-simulate-inject`,
 `--require-confirmation`, `--no-safety`, `--no-audit`, `--no-control`.
+
+Inside the single-binary app, pass the same options after `--relay-worker`:
+
+```sh
+/Applications/Goldendive.app/Contents/MacOS/Goldendive --relay-worker --status --json
+/Applications/Goldendive.app/Contents/MacOS/Goldendive --relay-worker --run --once --dry-run --json ...
+/Applications/Goldendive.app/Contents/MacOS/Goldendive --relay-worker --run --json --duration-ms 30000
+```
+
+The app passes its own `argv[0]` and the remaining args after `--relay-worker`
+to `gd_worker_entry_main()`. `--helper` and normal app launch are unchanged;
+`--relay-worker` runs before `NSApplication.shared`/AppKit initialization.
 
 Safety guard: non-dry `--simulate` opens the real bridge and requires
 `--allow-simulate-inject`; use it only with a mock socket/manifest. Never run
@@ -265,27 +284,38 @@ without `--dry-run`/`--simulate` requires Input Monitoring + Accessibility +
 Screen Recording + VHID bridge ready; if any is missing it does not arm
 consuming taps and retries every 1s.
 
-### Wiring into the app later
+### Wiring into the app
 
-The worker is a reference runtime; the signed app/native helper can link the
-same modules directly:
+The worker is linked into the single-binary app as a static library:
 
-1. Build the engine with `gd_active_config_init` / `gd_active_engine_init`,
-   add whitelist identities from `gd_sender_identity_query` (app PID + start +
-   SecCode/Team ID), and set `gd_active_set_safety_policy` with an app-provided
-   query (secure-field/password/high-risk/confirmation state) or
-   `gd_active_runtime_safety_query`.
-2. Provide `gd_bridge_sink` backed by `gd_bridge_client` (AUTH/STATUS/heartbeat)
-   or the app's existing bridge transport; keep report emission bounded/off the
-   200Hz physical hot path if bridging over IPC adds latency.
-3. Own the 5-tap registration via `gd_active_taps` on a dedicated run loop,
-   refresh foreground/window context and VHID IDs from `gd_runtime_*`, and call
-   `gd_active_runtime_process` for each event (or use `gd_active_taps_run`).
-4. Expose `status`/`disarm`/`resume`/`reset`/`quit` on the app control socket
-   and persist audit JSONL under the per-user log directory; wire lock-screen
-   and TCC-revocation disarm to `gd_active_force_lock`/tap suspend.
-5. Keep the feature default-off until the app UI opt-in and T1–T8 owner runs
-   pass; the probe and worker never modify TCC, drivers, daemons or settings.
+1. `make -C native/macos-input-relay worker-lib` builds
+   `libGoldendiveWorker.a` from the same `WORKER_SRCS` list with
+   `-DGD_WORKER_NO_MAIN`; `gd_worker_entry_main()` is exported from
+   `include/gd_worker_entry.h` and no second `main` symbol is linked.
+2. `scripts/package-local.sh` compiles/links that archive into
+   `Goldendive.app/Contents/MacOS/Goldendive` for the host architecture
+   (override with `ARCH=...`), preserving ad-hoc signing, Info.plist and the
+   no-`Contents/Helpers` check.
+3. `native/macos-app-harness/main.swift` imports the header and, when
+   `--relay-worker` is present, builds worker argv from its own `argv[0]` plus
+   the arguments after `--relay-worker`, calls `gd_worker_entry_main()`, and
+   exits with its code before `NSApplication.shared` is touched. Normal launch
+   still shows the harness; `--helper` is unchanged.
+4. The harness UI includes a read-only "Check relay worker" button that spawns
+   this executable with `--relay-worker --status --json`; live relay remains
+   default-off (nothing auto-arms consuming taps at app launch).
+
+Still to wire for a shipped live relay UI:
+
+1. Opt-in controls/confirmation and app-owned bridge transport ownership
+   (`gd_bridge_sink` heartbeats/off-hot-path emission); keep the worker's
+   `gd_bridge_client` path or replace it with the app transport.
+2. App-provided SafetyGate high-risk/confirmed inputs, lock-screen and
+   TCC-revocation disarm hooks (`gd_active_force_lock`/tap suspend), and
+   per-user log-directory/audit policy.
+3. Owner T1–T8 live checks under the app's TCC identity and UI opt-in before
+   changing the default-off live relay policy; the probe and worker never
+   modify TCC, drivers, daemons or settings.
 
 ## Permissions / owner run steps (ZCode context)
 
@@ -354,11 +384,12 @@ learning, same-window detection, force-lock, control/counters/audit and
 SafetyGate policy hook are now implemented in this module and covered by
 pure/mocked tests. Remaining gaps:
 
-- **Not wired into the shipped app**: the signed goldendive app/native helper
-  still needs to link the worker/engine, provide the app's whitelist identity
-  source, bridge transport/connection ownership, SafetyGate high-risk/confirmed
-  action inputs, lock-screen/TCC-revocation disarm hooks, and log-directory
-  policy. The worker is a runnable reference binary, not yet launched by the app.
+- **Partially wired into the app**: the single-binary app now embeds the worker
+  as `Goldendive --relay-worker ...` (in-process, before AppKit) and exposes a
+  read-only harness status check; live relay is still default-off, and the app
+  still needs UI opt-in, bridge transport ownership, SafetyGate
+  high-risk/confirmed inputs, lock-screen/TCC-revocation disarm hooks, and
+  per-user log-directory policy.
 - **Not ported**: mirror chrome drag handling; full 200Hz physical hot-path
   benchmark (E/P core split, pointer-check median/p95, sleep assertion); TCC
   dual-protection; license/installer flows; pinned-URL Karabiner install and

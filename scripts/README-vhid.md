@@ -30,7 +30,7 @@ This repository task never installed the driver or started LaunchDaemons.
 ## Build before installing
 
 ```sh
-./scripts/package-local.sh      # optional: creates dist/local/Goldendive.app + helper
+./scripts/package-local.sh      # optional: creates dist/local/Goldendive.app + helper + relay worker
 ./scripts/build_vhid.sh         # compiles bridge; stages into app if present; ad-hoc signs
 ```
 

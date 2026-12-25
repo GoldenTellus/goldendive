@@ -116,7 +116,11 @@ find_bridge_binary() {
   [[ -n "$root" ]] && cands+=("$root/dist/local/Goldendive.app/Contents/MacOS/${VHID_BRIDGE_NAME}")
   cands+=(
     "$dir/../dist/local/Goldendive.app/Contents/MacOS/${VHID_BRIDGE_NAME}"
-    "/Applications/Goldendive.app/Contents/MacOS/${VHID_BRIDGE_NAME}"
+  )
+  if [[ "${VHID_BRIDGE_INCLUDE_SYSTEM:-1}" == "1" ]]; then
+    cands+=("/Applications/Goldendive.app/Contents/MacOS/${VHID_BRIDGE_NAME}")
+  fi
+  cands+=(
     "$dir/../${VHID_BRIDGE_NAME}"
     "$dir/${VHID_BRIDGE_NAME}"
     "$dir/../MacOS/${VHID_BRIDGE_NAME}"

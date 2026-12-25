@@ -1,35 +1,65 @@
 import AppKit
 import AVFoundation
 import CoreGraphics
+import Darwin
 import Foundation
 import GoldendiveNativeCore
+
+// `Goldendive --relay-worker ...` runs the active 5-tap input relay worker
+// in-process under this executable's bundle/TCC identity, before AppKit
+// initializes any application state or window. The worker receives this
+// executable's argv[0] plus the arguments following `--relay-worker`.
+private func relayWorkerArguments(_ arguments: [String]) -> [String]? {
+    guard let index = arguments.firstIndex(of: "--relay-worker") else { return nil }
+    let program = arguments.first ?? "Goldendive"
+    return [program] + Array(arguments[(index + 1)...])
+}
+
+private func runRelayWorkerEntry(_ arguments: [String]) -> Int32 {
+    var argv: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) }
+    argv.append(nil)
+    defer {
+        for pointer in argv {
+            if let pointer { free(pointer) }
+        }
+    }
+    return argv.withUnsafeMutableBufferPointer { buffer in
+        gd_worker_entry_main(Int32(buffer.count - 1), buffer.baseAddress)
+    }
+}
 
 // `Goldendive --helper` serves the JSONL helper protocol from this same
 // executable, before AppKit initializes any application state or window.
 if CommandLine.arguments.dropFirst().contains("--helper") {
     runHelperEntry()
 }
+if let workerArgs = relayWorkerArguments(CommandLine.arguments) {
+    exit(runRelayWorkerEntry(workerArgs))
+}
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow!
-    private let status = NSTextField(labelWithString: "P0 local harness: ad-hoc signed app with embedded --helper mode")
-    private let detail = NSTextField(wrappingLabelWithString: "Click Check helper to spawn this executable with --helper and verify the JSONL health reply.")
+    private let status = NSTextField(labelWithString: "P0 local harness: ad-hoc signed app with embedded --helper and --relay-worker modes")
+    private let detail = NSTextField(wrappingLabelWithString: "Click Check helper to verify --helper JSONL health, or Check relay worker to run --relay-worker --status --json (read-only; live relay stays off).")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let rect = NSRect(x: 200, y: 200, width: 560, height: 220)
+        let rect = NSRect(x: 200, y: 200, width: 720, height: 220)
         window = NSWindow(contentRect: rect, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "goldendive P0 Local Harness"
-        let view = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 220))
-        status.frame = NSRect(x: 24, y: 150, width: 512, height: 24)
-        detail.frame = NSRect(x: 24, y: 72, width: 512, height: 68)
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 720, height: 220))
+        status.frame = NSRect(x: 24, y: 150, width: 672, height: 24)
+        detail.frame = NSRect(x: 24, y: 72, width: 672, height: 68)
         let button = NSButton(title: "Check helper", target: self, action: #selector(checkHelper))
         button.frame = NSRect(x: 24, y: 24, width: 140, height: 32)
         let extras = NSButton(title: "Request mic + input monitoring", target: self, action: #selector(requestExtras))
         extras.frame = NSRect(x: 176, y: 24, width: 260, height: 32)
+        let relay = NSButton(title: "Check relay worker", target: self, action: #selector(checkRelayWorker))
+        relay.frame = NSRect(x: 448, y: 24, width: 160, height: 32)
         view.addSubview(status)
         view.addSubview(detail)
         view.addSubview(button)
         view.addSubview(extras)
+        view.addSubview(relay)
         window.contentView = view
         window.center()
         window.makeKeyAndOrderFront(nil)
@@ -56,6 +86,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let result = Self.runHealth(executablePath: helperPath)
+            DispatchQueue.main.async {
+                self?.status.stringValue = result.0
+                self?.detail.stringValue = result.1
+            }
+        }
+    }
+
+    @objc private func checkRelayWorker() {
+        status.stringValue = "Checking relay worker..."
+        let workerPath = Self.currentExecutablePath()
+        guard FileManager.default.isExecutableFile(atPath: workerPath) else {
+            status.stringValue = "FAIL: relay worker executable not found at \(workerPath)"
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = Self.runRelayStatus(executablePath: workerPath)
             DispatchQueue.main.async {
                 self?.status.stringValue = result.0
                 self?.detail.stringValue = result.1
@@ -116,8 +162,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let ok = reply.contains("\"ok\":true")
         return (ok ? "OK: helper health reply received" : "FAIL: helper health error", "health: \(reply)")
     }
-}
 
+    private static func runRelayStatus(executablePath: String) -> (String, String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executablePath)
+        process.arguments = ["--relay-worker", "--status", "--json"]
+        let stdout = Pipe()
+        process.standardOutput = stdout
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            return ("FAIL: relay worker launch error", "\(error)")
+        }
+        let data = stdout.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard process.terminationStatus == 0,
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return ("FAIL: relay worker status error", "rc=\(process.terminationStatus) \(text.prefix(240))")
+        }
+        let bridge = obj["bridge"] as? [String: Any] ?? [:]
+        let preflight = obj["preflight"] as? [String: Any] ?? [:]
+        let ready = bridge["ready"] as? Bool ?? false
+        let bridgeDetail = bridge["detail"] as? String ?? "unknown"
+        let mode = obj["mode"] as? String ?? "status"
+        let summary = "mode=\(mode) bridge_ready=\(ready) detail=\(bridgeDetail) "
+            + "listen=\(preflight["listen"] ?? false) post=\(preflight["post"] ?? false) "
+            + "screen=\(preflight["screen_recording"] ?? false) ax=\(preflight["ax_trusted"] ?? false)"
+        return ("OK: relay worker status received", summary)
+    }
+}
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
