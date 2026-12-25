@@ -215,6 +215,9 @@ export const mockBridge: DesktopBridge = {
   async subscribeSessionState() {
     return () => {};
   },
+  async subscribeSessionStep() {
+    return () => {};
+  },
   async getHelperStatus() {
     return { data: createMockHelperLifecycleStatus(), source: "mock" };
   },

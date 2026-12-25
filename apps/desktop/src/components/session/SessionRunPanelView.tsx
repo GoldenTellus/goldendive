@@ -13,6 +13,7 @@ import {
 } from "../../lib/session";
 import { Card, EmptyState, FieldValue, Notice, Row, StatusPill } from "../ui";
 import { SessionApprovalCard } from "./SessionApprovalCard";
+import { SessionLiveSteps } from "./SessionLiveSteps";
 import { SessionTaskDetail } from "./SessionTaskDetail";
 
 export interface SessionRunPanelViewProps {
@@ -201,6 +202,8 @@ export function SessionRunPanelView({ state, onSubmit, onApprove, onStop, classN
           onApprove={(approvalId, approved) => void onApprove(approvalId, approved)}
         />
       ) : null}
+
+      {state.liveSteps.length > 0 ? <SessionLiveSteps steps={state.liveSteps} /> : null}
 
       {state.currentTask ? (
         <SessionTaskDetail task={state.currentTask} />

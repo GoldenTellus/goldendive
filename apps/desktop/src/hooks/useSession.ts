@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createBridge, isTauriRuntime, type DesktopBridge } from "../lib/bridge";
 import type { BridgeData } from "../lib/bridgeTypes";
-import type { SessionPanelState, SubmitTaskInput } from "../lib/session";
+import type { SessionPanelState, SessionStepEvent, SubmitTaskInput } from "../lib/session";
+import { liveStepsReducer } from "../lib/sessionSteps";
 import { createMockSessionPanelState } from "../lib/sessionMock";
 
 export interface SessionSnapshot extends SessionPanelState {
+  liveSteps: SessionStepEvent[];
   refresh: () => Promise<void>;
   submit: (input: SubmitTaskInput) => Promise<boolean>;
   approve: (approvalId: string, approved: boolean) => Promise<boolean>;
@@ -85,12 +87,17 @@ export function useSession(overrideBridge?: DesktopBridge): SessionSnapshot {
   );
 
   const submit = useCallback(
-    (input: SubmitTaskInput) =>
-      runAction(
+    (input: SubmitTaskInput) => {
+      setState((prev) => ({
+        ...prev,
+        liveSteps: liveStepsReducer(prev.liveSteps, { type: "reset" }),
+      }));
+      return runAction(
         "submitting",
         () => bridge.submitTask(input),
         (task) => (task ? { currentTask: task } : {}),
-      ),
+      );
+    },
     [bridge, runAction],
   );
 
@@ -118,6 +125,7 @@ export function useSession(overrideBridge?: DesktopBridge): SessionSnapshot {
     mounted.current = true;
     let cancelled = false;
     let unlisten: (() => void) | undefined;
+    let unlistenStep: (() => void) | undefined;
     void bridge
       .subscribeSessionState((event) => {
         if (cancelled || !mounted.current) return;
@@ -138,11 +146,26 @@ export function useSession(overrideBridge?: DesktopBridge): SessionSnapshot {
         if (cancelled) fn();
         else unlisten = fn;
       });
+    void bridge
+      .subscribeSessionStep((event) => {
+        if (cancelled || !mounted.current) return;
+        setState((prev) => ({
+          ...prev,
+          source: "tauri",
+          loading: false,
+          liveSteps: liveStepsReducer(prev.liveSteps, { type: "append", event }),
+        }));
+      })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlistenStep = fn;
+      });
     void refresh();
     return () => {
       cancelled = true;
       mounted.current = false;
       unlisten?.();
+      unlistenStep?.();
     };
   }, [bridge, refresh]);
 

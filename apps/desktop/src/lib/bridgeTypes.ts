@@ -14,6 +14,7 @@ import type {
   SessionHistory,
   SessionRunStatus,
   SessionStateEvent,
+  SessionStepEvent,
   SessionTask,
   StopTaskResult,
   SubmitTaskInput,
@@ -324,6 +325,7 @@ export interface DesktopBridge {
   getTaskHistory(): Promise<BridgeData<SessionHistory>>;
   listPendingApproval(): Promise<BridgeData<PendingApproval | null>>;
   subscribeSessionState(handler: (event: SessionStateEvent) => void): Promise<() => void>;
+  subscribeSessionStep(handler: (event: SessionStepEvent) => void): Promise<() => void>;
   getHelperStatus(): Promise<BridgeData<HelperLifecycleStatus>>;
   startHelper(socketPath?: string): Promise<BridgeData<HelperLifecycleStatus>>;
   stopHelper(): Promise<BridgeData<HelperLifecycleStatus>>;

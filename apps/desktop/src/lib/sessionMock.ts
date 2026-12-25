@@ -71,5 +71,6 @@ export function createMockSessionPanelState(): SessionPanelState {
     history: [],
     historyLimit: SESSION_HISTORY_LIMIT,
     busy: "idle",
+    liveSteps: [],
   };
 }

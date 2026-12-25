@@ -79,5 +79,6 @@ describe("session pure helpers", () => {
     expect((await mockBridge.getTaskHistory()).data.entries).toEqual([]);
     expect((await mockBridge.listPendingApproval()).data).toBeNull();
     expect(typeof (await mockBridge.subscribeSessionState(() => {}))).toBe("function");
+    expect(typeof (await mockBridge.subscribeSessionStep(() => {}))).toBe("function");
   });
 });

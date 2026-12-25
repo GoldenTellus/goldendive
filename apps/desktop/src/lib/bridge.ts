@@ -37,10 +37,12 @@ import {
 import {
   SESSION_HISTORY_LIMIT,
   SESSION_STATE_EVENT,
+  SESSION_STEP_EVENT,
   type PendingApproval,
   type SessionHistory,
   type SessionRunStatus,
   type SessionStateEvent,
+  type SessionStepEvent,
   type SessionTask,
   type StopTaskResult,
   type SubmitTaskInput,
@@ -375,6 +377,15 @@ export function createTauriBridge(
       const listen = listenFn ?? defaultListen;
       try {
         return await listen<SessionStateEvent>(SESSION_STATE_EVENT, (event) => handler(event.payload));
+      } catch {
+        // Missing capability / non-Tauri runtime: commands still return state.
+        return () => {};
+      }
+    },
+    subscribeSessionStep: async (handler: (event: SessionStepEvent) => void) => {
+      const listen = listenFn ?? defaultListen;
+      try {
+        return await listen<SessionStepEvent>(SESSION_STEP_EVENT, (event) => handler(event.payload));
       } catch {
         // Missing capability / non-Tauri runtime: commands still return state.
         return () => {};
