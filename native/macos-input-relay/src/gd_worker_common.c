@@ -74,6 +74,13 @@ int gd_worker_setup_engine(const gd_worker_opts *o, gd_active_engine *e,
                 return -1;
             }
         }
+        if (o->high_risk) {
+            sin.high_risk = 1;
+            if (!o->simulate_safety ||
+                strstr(o->simulate_safety, "confirmed=") == NULL) {
+                sin.action_confirmed = 0; // high-risk fails closed by default
+            }
+        }
         gd_active_runtime_set_sim_safety(rt, &sin);
         gd_active_set_window_context(e, o->foreground_pid,
                                      o->frontmost_window_id);
@@ -131,7 +138,16 @@ void gd_worker_fill_status(gd_status_snapshot *s, const gd_worker_opts *o,
         s->rebuilds = gd_active_taps_rebuilds(taps);
         s->disabled_count = gd_active_taps_disabled_count(taps);
     }
-    if (rt) s->prereqs_ready = gd_active_prereqs_ready(rt->engine);
+    if (rt) {
+        s->prereqs_ready = gd_active_prereqs_ready(rt->engine);
+        if (rt->engine) {
+            s->safety_require_confirmation =
+                rt->engine->safety.require_confirmation ? 1 : 0;
+        }
+    } else if (o) {
+        s->safety_require_confirmation = o->require_confirmation ? 1 : 0;
+    }
+    if (o) s->safety_high_risk = o->high_risk ? 1 : 0;
     if (a) {
         s->audit_enabled = a->enabled;
         s->audit_lines = a->lines_written;

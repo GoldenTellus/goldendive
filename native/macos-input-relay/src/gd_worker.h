@@ -38,6 +38,8 @@ typedef struct {
     int no_control;
     int no_safety;
     int require_confirmation;
+    int high_risk;
+    int no_taps; // test/diagnostic: run control loop without creating taps
     int whitelist_self;
     const char *whitelists[GD_WORKER_MAX_WHITELIST];
     int whitelist_count;

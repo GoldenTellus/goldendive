@@ -32,12 +32,18 @@ void gd_worker_usage(void) {
         "      [--allow-same-uid] [--whitelist SPEC]... [--whitelist-self]\n"
         "      [--simulate EVENT]... [--simulate-safety SPEC]\n"
         "      [--allow-simulate-inject] [--no-safety] [--require-confirmation]\n"
+        "      [--high-risk] [--no-taps]\n"
         "      [--foreground-pid PID] [--front-most-window WID]\n"
         "      [--cursor-x X] [--cursor-y Y] [--converge-sync|--async-cursor]\n"
         "      [--no-warp] [--warp-threshold PX] [--generation N]\n"
         "\n"
         "Safety: default passthrough unless sender identity is whitelisted and the\n"
         "event shape is eligible; --run only consumes input after SR+AX+VHID ready.\n"
+        "Control: status|disarm|resume|reset|quit|high-risk on|off|\n"
+        "require-confirmation on|off|confirm (one-shot 3s confirmation).\n"
+        "--high-risk marks whitelisted relay candidates high-risk (fail-closed until\n"
+        "confirmed). --no-taps runs the live control/audit loop without creating\n"
+        "any event taps (diagnostics/tests only).\n"
         "Privacy: only keycodes/use codes/field numbers are logged; never text,\n"
         "passwords or bridge tokens.\n",
         stdout);
@@ -115,6 +121,8 @@ int gd_worker_parse_args(int argc, char **argv, gd_worker_opts *o, char *err,
         if (is_flag(argc, argv, &i, "--no-control")) { o->no_control = 1; continue; }
         if (is_flag(argc, argv, &i, "--no-safety")) { o->no_safety = 1; continue; }
         if (is_flag(argc, argv, &i, "--require-confirmation")) { o->require_confirmation = 1; continue; }
+        if (is_flag(argc, argv, &i, "--high-risk")) { o->high_risk = 1; continue; }
+        if (is_flag(argc, argv, &i, "--no-taps")) { o->no_taps = 1; continue; }
         if (is_flag(argc, argv, &i, "--converge-sync")) { o->converge_sync = 1; continue; }
         if (is_flag(argc, argv, &i, "--async-cursor")) { o->converge_sync = 0; continue; }
         if (is_flag(argc, argv, &i, "--no-warp")) { o->warp_fallback = 0; continue; }

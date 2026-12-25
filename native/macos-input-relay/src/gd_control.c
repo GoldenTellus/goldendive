@@ -187,6 +187,26 @@ static int dispatch(const gd_control_ops *ops, const char *cmd, char *out,
         if (quit) *quit = 1;
         return ops->quit ? ops->quit(ops->user) : 0;
     }
+    if (strcmp(cmd, "high-risk on") == 0 || strcmp(cmd, "set-risk on") == 0) {
+        return ops->set_high_risk ? ops->set_high_risk(ops->user, 1) : -1;
+    }
+    if (strcmp(cmd, "high-risk off") == 0 ||
+        strcmp(cmd, "set-risk off") == 0) {
+        return ops->set_high_risk ? ops->set_high_risk(ops->user, 0) : -1;
+    }
+    if (strcmp(cmd, "require-confirmation on") == 0) {
+        return ops->set_require_confirmation
+                   ? ops->set_require_confirmation(ops->user, 1)
+                   : -1;
+    }
+    if (strcmp(cmd, "require-confirmation off") == 0) {
+        return ops->set_require_confirmation
+                   ? ops->set_require_confirmation(ops->user, 0)
+                   : -1;
+    }
+    if (strcmp(cmd, "confirm") == 0) {
+        return ops->confirm ? ops->confirm(ops->user) : -1;
+    }
     return -2;
 }
 

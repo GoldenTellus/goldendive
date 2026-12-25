@@ -22,7 +22,11 @@ gd_safety_verdict gd_safety_evaluate(const gd_safety_policy *p,
     if (in->secure_event_input) return GD_SAFETY_DENY_SECURE_INPUT;
     if (in->focused_is_password) return GD_SAFETY_DENY_PASSWORD;
     if (in->focused_is_secure_field) return GD_SAFETY_DENY_SECURE_FIELD;
-    if (in->high_risk) return GD_SAFETY_DENY_HIGH_RISK;
+    // High-risk fails closed: unconfirmed high-risk relay is denied, while a
+    // one-shot confirmation permits the single candidate it was issued for.
+    if (in->high_risk && !in->action_confirmed) {
+        return GD_SAFETY_DENY_HIGH_RISK;
+    }
     if (p->require_confirmation && !in->action_confirmed) {
         return GD_SAFETY_DENY_UNCONFIRMED;
     }

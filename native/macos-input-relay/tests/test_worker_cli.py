@@ -7,11 +7,13 @@ import re
 import secrets
 import shutil
 import socket
+import stat
 import struct
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 WORKER = sys.argv[1] if len(sys.argv) > 1 else ".build/macos-input-relay-worker"
 MAGIC = 0x53445648
@@ -50,7 +52,12 @@ def test_status():
     for k in ("listen", "post", "screen_recording", "ax_trusted"):
         assert k in d["preflight"]
     assert "ready" in d["bridge"] and "detail" in d["bridge"]
-    assert d["engine"]["safety"]["enabled"] is True
+    safety = d["engine"]["safety"]
+    assert safety["enabled"] is True and safety["fail_closed"] is True
+    assert safety["require_confirmation"] is False
+    assert safety["high_risk"] is False
+    assert safety["confirmation_pending"] is False
+    assert safety["confirmation_remaining_ms"] == 0
     assert d["engine"]["force_lock"]["state"] == "unlocked"
     no_token_leak(p.stdout + p.stderr)
     print("[PASS] worker --status JSON")
@@ -190,13 +197,54 @@ def test_safety():
                  "--simulate-safety", "available=1,locked=1", "--simulate", ev])
     assert d["results"][0]["reason"] == "safety_screen_locked"
 
+    # High-risk fails closed until explicitly confirmed.
+    d, _ = jrun(["--run", "--once", "--dry-run", "--json", "--whitelist", WL,
+                 "--simulate-safety", "available=1,high_risk=1,confirmed=0",
+                 "--simulate", ev])
+    r = d["results"][0]
+    assert r["decision"] == "safety_deny" and r["reason"] == "safety_high_risk"
+    assert r["safety"] == "deny_high_risk" and r["consumed"] is True
+    assert d["reports"]["keyboards"] == 0
+
+    d, _ = jrun(["--run", "--once", "--dry-run", "--json", "--whitelist", WL,
+                 "--simulate-safety", "available=1,high_risk=1,confirmed=1",
+                 "--simulate", ev])
+    assert d["results"][0]["decision"] == "relay"
+
+    # --high-risk flag defaults to unconfirmed (fail-closed), but does not
+    # affect non-whitelisted passthrough candidates.
+    d, _ = jrun(["--run", "--once", "--dry-run", "--json", "--whitelist", WL,
+                 "--high-risk", "--simulate", ev])
+    assert d["results"][0]["reason"] == "safety_high_risk"
+    d, _ = jrun(["--run", "--once", "--dry-run", "--json", "--whitelist", WL,
+                 "--high-risk", "--simulate-safety", "available=1,confirmed=1",
+                 "--simulate", ev])
+    assert d["results"][0]["decision"] == "relay"
+    d, _ = jrun(["--run", "--once", "--dry-run", "--json", "--whitelist", WL,
+                 "--high-risk", "--simulate-safety", "available=1,confirmed=0",
+                 "--simulate", "type=keydown,tap=3,f41=4242,keycode=0x00"])
+    assert d["results"][0]["decision"] == "pass_normalize"
+    assert d["results"][0]["reason"] == "non_whitelisted_sender"
+
+    # --require-confirmation denies unconfirmed relay candidates.
+    d, _ = jrun(["--run", "--once", "--dry-run", "--json", "--whitelist", WL,
+                 "--require-confirmation",
+                 "--simulate-safety", "available=1,confirmed=0",
+                 "--simulate", ev])
+    assert d["results"][0]["reason"] == "safety_unconfirmed"
+    d, _ = jrun(["--run", "--once", "--dry-run", "--json", "--whitelist", WL,
+                 "--require-confirmation",
+                 "--simulate-safety", "available=1,confirmed=1",
+                 "--simulate", ev])
+    assert d["results"][0]["decision"] == "relay"
+
     # Explicit opt-out is recorded as disabled policy.
     d, _ = jrun(["--run", "--once", "--dry-run", "--json", "--whitelist", WL,
                  "--no-safety", "--simulate-safety", "available=1,password=1",
                  "--simulate", ev])
     assert d["results"][0]["decision"] == "relay"
     assert d["status"]["engine"]["safety"]["enabled"] is False
-    print("[PASS] SafetyGate password/lock/unavailable denial")
+    print("[PASS] SafetyGate password/lock/unavailable/high-risk/confirm denial")
 
 
 def test_audit():
@@ -273,7 +321,8 @@ class MockBridge:
             self.handle(conn)
 
     def handle(self, conn):
-        conn.settimeout(2.0)
+        # Keep idle worker connections alive across control/TTL tests.
+        conn.settimeout(30.0)
         try:
             first = True
             while True:
@@ -417,6 +466,167 @@ def test_mock_bridge_bad_token():
         shutil.rmtree(work, ignore_errors=True)
 
 
+def ctl_request(sock_path, cmd, timeout=2.0):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(timeout)
+        s.connect(sock_path)
+        s.sendall((json.dumps({"cmd": cmd}) + "\n").encode())
+        data = b""
+        while b"\n" not in data:
+            chunk = s.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+    line = data.split(b"\n", 1)[0].decode()
+    return json.loads(line)
+
+
+def wait_control(sock_path, proc, timeout=5.0):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            out, err = proc.communicate()
+            raise AssertionError(f"worker exited rc={proc.returncode} early\n"
+                                 f"stdout={out}\nstderr={err}")
+        if os.path.exists(sock_path):
+            try:
+                st = ctl_request(sock_path, "status", timeout=0.5)
+                if st.get("detail") == "control_only_no_taps":
+                    return st
+            except (OSError, ValueError, socket.timeout):
+                pass
+        time.sleep(0.05)
+    raise AssertionError("control socket/status timeout")
+
+
+def stop_proc(proc):
+    if proc is None or proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=2)
+
+
+def test_control_live_no_taps():
+    work = tempfile.mkdtemp(prefix="gdctl", dir="/tmp")
+    os.chmod(work, 0o700)
+    token_bytes = secrets.token_bytes(32)
+    bridge = None
+    proc = None
+    try:
+        sock_path, manifest = make_mock(work, token_bytes)
+        bridge = MockBridge(sock_path, token_bytes)
+        common = ["--run", "--json", "--manifest", manifest,
+                  "--allow-same-uid", "--no-taps"]
+
+        # Unsafe audit permissions fail closed before any control/taps start.
+        bad_audit = os.path.join(work, "bad-audit.jsonl")
+        with open(bad_audit, "w"):
+            pass
+        os.chmod(bad_audit, 0o644)
+        p = run(common + ["--audit", bad_audit, "--duration-ms", "1000"],
+                expect_rc=2)
+        assert "audit_open_failed" in p.stdout
+
+        ctl = os.path.join(work, "ctl.sock")
+        audit = os.path.join(work, "audit.jsonl")
+        args = [WORKER] + common + [
+            "--whitelist-self", "--duration-ms", "15000",
+            "--audit", audit, "--control-socket", ctl,
+        ]
+        proc = subprocess.Popen(args, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True)
+        st = wait_control(ctl, proc)
+        assert st["ok"] is True and st["mode"] == "run"
+        assert st["detail"] == "control_only_no_taps"
+        assert st["bridge"]["ready"] is True
+        assert st["taps"]["complete"] is False
+        st_sock = os.lstat(ctl)
+        assert stat.S_ISSOCK(st_sock.st_mode)
+        assert (st_sock.st_mode & 0o777) == 0o600
+        assert st["audit"]["enabled"] is True and st["audit"]["path"] == audit
+        safety = st["engine"]["safety"]
+        assert safety["require_confirmation"] is False
+        assert safety["high_risk"] is False
+        assert safety["confirmation_pending"] is False
+        assert st["engine"]["force_lock"]["state"] == "unlocked"
+
+        assert ctl_request(ctl, "require-confirmation on")["ok"] is True
+        assert ctl_request(ctl, "status")["engine"]["safety"][
+            "require_confirmation"] is True
+        assert ctl_request(ctl, "require-confirmation off")["ok"] is True
+        assert ctl_request(ctl, "status")["engine"]["safety"][
+            "require_confirmation"] is False
+
+        assert ctl_request(ctl, "high-risk on")["ok"] is True
+        assert ctl_request(ctl, "status")["engine"]["safety"][
+            "high_risk"] is True
+        assert ctl_request(ctl, "confirm")["ok"] is True
+        st = ctl_request(ctl, "status")
+        safety = st["engine"]["safety"]
+        assert safety["confirmation_pending"] is True
+        assert 0 < safety["confirmation_remaining_ms"] <= 3000
+
+        # One-shot confirmation TTL (3s) expires without allowing anything.
+        time.sleep(3.2)
+        st = ctl_request(ctl, "status")
+        assert st["engine"]["safety"]["confirmation_pending"] is False
+        assert st["engine"]["safety"]["confirmation_remaining_ms"] == 0
+
+        # disarm force-locks and clears pending confirmation.
+        assert ctl_request(ctl, "disarm")["ok"] is True
+        st = ctl_request(ctl, "status")
+        assert st["engine"]["force_lock"]["state"] == "locked"
+        assert st["engine"]["safety"]["confirmation_pending"] is False
+        assert st["engine"]["safety"]["confirmation_remaining_ms"] == 0
+
+        # confirm + reset clears pending confirmation; resume releases force-lock.
+        assert ctl_request(ctl, "confirm")["ok"] is True
+        assert ctl_request(ctl, "status")["engine"]["safety"][
+            "confirmation_pending"] is True
+        assert ctl_request(ctl, "reset")["ok"] is True
+        assert ctl_request(ctl, "status")["engine"]["safety"][
+            "confirmation_pending"] is False
+        assert ctl_request(ctl, "resume")["ok"] is True
+        assert ctl_request(ctl, "status")["engine"]["force_lock"][
+            "state"] == "unlocked"
+
+        assert ctl_request(ctl, "high-risk off")["ok"] is True
+        st = ctl_request(ctl, "status")
+        assert st["engine"]["safety"]["high_risk"] is False
+        bad = ctl_request(ctl, "high-risk maybe")
+        assert bad["ok"] is False and bad["error"] == "unknown_cmd"
+
+        assert ctl_request(ctl, "quit")["ok"] is True
+        out, err = proc.communicate(timeout=5)
+        assert proc.returncode == 0, (proc.returncode, out, err)
+        final = json.loads(out.strip())
+        assert final["ok"] is True
+        fs = final["status"]
+        assert fs["mode"] == "run"
+        assert fs["detail"] == "control_only_no_taps"
+        assert fs["engine"]["safety"]["require_confirmation"] is False
+        assert fs["engine"]["safety"]["high_risk"] is False
+        assert fs["engine"]["safety"]["confirmation_pending"] is False
+        assert fs["audit"]["enabled"] is True and fs["audit"]["path"] == audit
+        assert not os.path.exists(ctl)
+        st_audit = os.stat(audit)
+        assert stat.S_ISREG(st_audit.st_mode)
+        assert (st_audit.st_mode & 0o777) == 0o600
+        assert (os.stat(work).st_mode & 0o777) == 0o700
+        no_token_leak(out + err)
+        print("[PASS] live/mock control commands (no taps): high-risk, "
+              "confirm, disarm/reset, audit 0600, socket 0600")
+    finally:
+        stop_proc(proc)
+        if bridge:
+            bridge.close()
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def main():
     test_status()
     test_whitelist_self_flag()
@@ -427,6 +637,7 @@ def main():
     test_audit()
     test_mock_bridge()
     test_mock_bridge_bad_token()
+    test_control_live_no_taps()
     print("test_worker_cli: PASS")
 
 

@@ -79,10 +79,14 @@ int gd_worker_live_run(const gd_worker_opts *o) {
             gd_worker_default_audit_path(audit_path, sizeof(audit_path),
                                          (int)geteuid());
         }
-        if (audit_path[0] &&
-            gd_audit_open(&audit, audit_path, o->audit_max_bytes) == 0) {
-            rt.audit = &audit;
+        // Live relay requires an owner-only audit log; fail closed rather than
+        // running un-audited if the path is missing, unsafe or unwritable.
+        if (audit_path[0] == '\0' ||
+            gd_audit_open(&audit, audit_path, o->audit_max_bytes) != 0) {
+            gd_bridge_client_close(&bridge);
+            return fail(o, "audit_open_failed");
         }
+        rt.audit = &audit;
     }
     gd_active_runtime_read_screen(&rt);
     snprintf(rt.tag, sizeof(rt.tag), "%s", "live");
@@ -113,6 +117,9 @@ int gd_worker_live_run(const gd_worker_opts *o) {
     ctx.taps = NULL;
     ctx.control_path = control_path;
     ctx.quit = 0;
+    gd_worker_policy_init(&ctx.policy, o->require_confirmation, o->high_risk);
+    engine.safety.require_confirmation = o->require_confirmation ? 1 : 0;
+    gd_active_set_safety_query(&engine, gd_worker_live_safety_query, &ctx);
     gd_control_ops ops;
     gd_worker_control_ops_init(&ops, &ctx);
 
@@ -140,6 +147,17 @@ int gd_worker_live_run(const gd_worker_opts *o) {
         if (ctx.quit) break;
         uint64_t now = now_usec();
         if (end && now >= end) break;
+        if (o->no_taps) {
+            // Diagnostics/tests: serve control commands and audit without
+            // creating any event taps or touching input.
+            snprintf(ctx.detail, sizeof(ctx.detail), "control_only_no_taps");
+            gd_active_runtime_refresh(&rt, now, 1);
+            if (control) (void)gd_control_server_poll(control, &ops);
+            gd_active_tick(&engine, &sink, now);
+            if (o->once) break;
+            usleep(20000);
+            continue;
+        }
         gd_active_runtime_refresh(&rt, now, 1);
         int prereqs = rt.listen_access && rt.post_access &&
                       rt.screen_capture_access && engine.backend_ready;
@@ -213,6 +231,14 @@ int gd_worker_live_run(const gd_worker_opts *o) {
     final_snap.rebuilds = tap_rebuilds;
     final_snap.disabled_count = tap_disabled;
     final_snap.bridge_ready = gd_bridge_client_ready(&bridge);
+    final_snap.safety_require_confirmation =
+        ctx.policy.require_confirmation ? 1 : 0;
+    final_snap.safety_high_risk = ctx.policy.high_risk ? 1 : 0;
+    uint64_t final_now = now_usec();
+    final_snap.safety_confirmation_pending =
+        gd_worker_policy_confirmation_pending(&ctx.policy, final_now);
+    final_snap.safety_confirmation_remaining_ms =
+        gd_worker_policy_confirmation_remaining_ms(&ctx.policy, final_now);
     if (final_snap.audit_path[0] == '\0' && audit_path[0]) {
         snprintf(final_snap.audit_path, sizeof(final_snap.audit_path), "%s",
                  audit_path);

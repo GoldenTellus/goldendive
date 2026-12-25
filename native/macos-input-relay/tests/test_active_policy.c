@@ -9,6 +9,7 @@
 #include "gd_force_lock.h"
 #include "gd_safety_policy.h"
 #include "gd_same_window.h"
+#include "gd_worker_policy.h"
 
 #include <assert.h>
 #include <fcntl.h>
@@ -184,7 +185,10 @@ static void test_safety_policy(void) {
     assert(gd_safety_policy_check(&p, NULL) == GD_SAFETY_DENY_SECURE_FIELD);
     g_safety_in.focused_is_secure_field = 0;
     g_safety_in.high_risk = 1;
+    g_safety_in.action_confirmed = 0;
     assert(gd_safety_policy_check(&p, NULL) == GD_SAFETY_DENY_HIGH_RISK);
+    g_safety_in.action_confirmed = 1; // one-shot confirmation permits candidate
+    assert(gd_safety_policy_check(&p, NULL) == GD_SAFETY_ALLOW);
     g_safety_in.high_risk = 0;
     p.require_confirmation = 1;
     g_safety_in.action_confirmed = 0;
@@ -205,6 +209,105 @@ static void test_safety_policy(void) {
     p.enabled = 0;
     assert(gd_safety_policy_check(&p, NULL) == GD_SAFETY_ALLOW);
     puts("[PASS] SafetyGate policy interface (fail-closed)");
+}
+
+static void test_worker_policy(void) {
+    gd_worker_policy p;
+    gd_safety_input in;
+    gd_safety_policy sp;
+
+    gd_worker_policy_init(&p, 0, 0);
+    assert(!p.require_confirmation && !p.high_risk);
+    memset(&in, 0, sizeof(in));
+    in.available = 1;
+    in.action_confirmed = 1; // hostile/naive base value must not persist
+    assert(gd_worker_policy_apply(&p, &in, 1000) == 0);
+    assert(in.action_confirmed == 0 && in.high_risk == 0);
+    gd_safety_policy_init(&sp);
+    assert(gd_safety_evaluate(&sp, &in) == GD_SAFETY_ALLOW);
+
+    // require_confirmation: deny until confirm, confirm is one-shot.
+    gd_worker_policy_set_require_confirmation(&p, 1);
+    sp.require_confirmation = 1;
+    memset(&in, 0, sizeof(in));
+    in.available = 1;
+    assert(gd_worker_policy_apply(&p, &in, 1000) == 0);
+    assert(gd_safety_evaluate(&sp, &in) == GD_SAFETY_DENY_UNCONFIRMED);
+    gd_worker_policy_confirm(&p, 1000);
+    assert(gd_worker_policy_apply(&p, &in, 1500) == 1);
+    assert(in.action_confirmed == 1);
+    assert(gd_safety_evaluate(&sp, &in) == GD_SAFETY_ALLOW);
+    assert(p.confirmations_consumed == 1);
+    memset(&in, 0, sizeof(in));
+    in.available = 1;
+    assert(gd_worker_policy_apply(&p, &in, 1600) == 0);
+    assert(in.action_confirmed == 0);
+    assert(gd_safety_evaluate(&sp, &in) == GD_SAFETY_DENY_UNCONFIRMED);
+    gd_worker_policy_set_require_confirmation(&p, 0);
+    sp.require_confirmation = 0;
+
+    // high_risk: fail-closed until confirm; confirm allows once then denies.
+    gd_worker_policy_set_high_risk(&p, 1);
+    memset(&in, 0, sizeof(in));
+    in.available = 1;
+    assert(gd_worker_policy_apply(&p, &in, 2000) == 0);
+    assert(in.high_risk == 1 && in.action_confirmed == 0);
+    assert(gd_safety_evaluate(&sp, &in) == GD_SAFETY_DENY_HIGH_RISK);
+    gd_worker_policy_confirm(&p, 2000);
+    assert(gd_worker_policy_apply(&p, &in, 2500) == 1);
+    assert(gd_safety_evaluate(&sp, &in) == GD_SAFETY_ALLOW);
+    memset(&in, 0, sizeof(in));
+    in.available = 1;
+    assert(gd_worker_policy_apply(&p, &in, 2600) == 0);
+    assert(gd_safety_evaluate(&sp, &in) == GD_SAFETY_DENY_HIGH_RISK);
+
+    // TTL: valid just before 3s, expired at 3s; expired confirm never allows.
+    gd_worker_policy_confirm(&p, 1000000);
+    assert(gd_worker_policy_confirmation_pending(
+               &p, 1000000 + GD_WORKER_CONFIRM_TTL_USEC - 1) == 1);
+    assert(gd_worker_policy_confirmation_remaining_ms(
+               &p, 1000000 + 500000) == 2500);
+    memset(&in, 0, sizeof(in));
+    in.available = 1;
+    assert(gd_worker_policy_apply(&p, &in,
+                                  1000000 + GD_WORKER_CONFIRM_TTL_USEC) == 0);
+    assert(in.action_confirmed == 0);
+    assert(gd_safety_evaluate(&sp, &in) == GD_SAFETY_DENY_HIGH_RISK);
+    assert(p.confirmations_expired == 1);
+
+    // disarm/reset clear pending confirmation.
+    gd_worker_policy_confirm(&p, 2000000);
+    assert(gd_worker_policy_confirmation_pending(&p, 2000100) == 1);
+    gd_worker_policy_clear_confirm(&p);
+    assert(gd_worker_policy_confirmation_pending(&p, 2000200) == 0);
+    memset(&in, 0, sizeof(in));
+    in.available = 1;
+    assert(gd_worker_policy_apply(&p, &in, 2000300) == 0);
+    assert(gd_safety_evaluate(&sp, &in) == GD_SAFETY_DENY_HIGH_RISK);
+
+    // Unavailable gate: confirm/high-risk never fake allow or consume confirm.
+    gd_worker_policy_confirm(&p, 3000000);
+    memset(&in, 0, sizeof(in));
+    in.available = 0;
+    assert(gd_worker_policy_apply(&p, &in, 3000100) == -1);
+    assert(in.action_confirmed == 0 && in.high_risk == 1);
+    assert(gd_safety_evaluate(&sp, &in) == GD_SAFETY_DENY_UNAVAILABLE);
+    assert(gd_worker_policy_confirmation_pending(&p, 3000200) == 1);
+
+    // Password/secure/lock denials always precede confirmation/high-risk.
+    memset(&in, 0, sizeof(in));
+    in.available = 1;
+    in.action_confirmed = 1;
+    in.high_risk = 1;
+    in.focused_is_password = 1;
+    assert(gd_safety_evaluate(&sp, &in) == GD_SAFETY_DENY_PASSWORD);
+    in.focused_is_password = 0;
+    in.screen_locked = 1;
+    assert(gd_safety_evaluate(&sp, &in) == GD_SAFETY_DENY_SCREEN_LOCKED);
+    in.screen_locked = 0;
+    in.secure_event_input = 1;
+    assert(gd_safety_evaluate(&sp, &in) == GD_SAFETY_DENY_SECURE_INPUT);
+    puts("[PASS] worker high-risk/confirm one-shot TTL/clear/unavailable policy");
 }
 
 static void test_audit(void) {
@@ -282,6 +385,11 @@ typedef struct {
     int resume_calls;
     int reset_calls;
     int quit_calls;
+    int high_risk_calls;
+    int high_risk_value;
+    int require_confirmation_calls;
+    int require_confirmation_value;
+    int confirm_calls;
 } ctl_state;
 
 static int ctl_status(void *user, char *out, size_t cap) {
@@ -295,6 +403,22 @@ static int ctl_disarm(void *user) { ((ctl_state *)user)->disarm_calls++; return 
 static int ctl_resume(void *user) { ((ctl_state *)user)->resume_calls++; return 0; }
 static int ctl_reset(void *user) { ((ctl_state *)user)->reset_calls++; return 0; }
 static int ctl_quit(void *user) { ((ctl_state *)user)->quit_calls++; return 0; }
+static int ctl_set_high_risk(void *user, int on) {
+    ctl_state *s = (ctl_state *)user;
+    s->high_risk_calls++;
+    s->high_risk_value = on;
+    return 0;
+}
+static int ctl_set_require_confirmation(void *user, int on) {
+    ctl_state *s = (ctl_state *)user;
+    s->require_confirmation_calls++;
+    s->require_confirmation_value = on;
+    return 0;
+}
+static int ctl_confirm(void *user) {
+    ((ctl_state *)user)->confirm_calls++;
+    return 0;
+}
 
 static int ctl_child_request(const char *path, const char *req,
                              const char *expect) {
@@ -344,6 +468,9 @@ static void test_control(void) {
     ops.resume = ctl_resume;
     ops.reset = ctl_reset;
     ops.quit = ctl_quit;
+    ops.set_high_risk = ctl_set_high_risk;
+    ops.set_require_confirmation = ctl_set_require_confirmation;
+    ops.confirm = ctl_confirm;
     ops.user = &stt;
 
     fflush(NULL);
@@ -361,6 +488,52 @@ static void test_control(void) {
     }
     assert(poll_child(srv, &ops, pid) == 0);
     assert(stt.disarm_calls == 1);
+
+    pid = fork();
+    assert(pid >= 0);
+    if (pid == 0) {
+        _exit(ctl_child_request(path, "{\"cmd\":\"high-risk on\"}",
+                                "\"high-risk on\""));
+    }
+    assert(poll_child(srv, &ops, pid) == 0);
+    assert(stt.high_risk_calls == 1 && stt.high_risk_value == 1);
+
+    pid = fork();
+    assert(pid >= 0);
+    if (pid == 0) {
+        _exit(ctl_child_request(path, "{\"cmd\":\"high-risk off\"}",
+                                "\"high-risk off\""));
+    }
+    assert(poll_child(srv, &ops, pid) == 0);
+    assert(stt.high_risk_calls == 2 && stt.high_risk_value == 0);
+
+    pid = fork();
+    assert(pid >= 0);
+    if (pid == 0) {
+        _exit(ctl_child_request(path, "{\"cmd\":\"require-confirmation on\"}",
+                                "\"require-confirmation on\""));
+    }
+    assert(poll_child(srv, &ops, pid) == 0);
+    assert(stt.require_confirmation_calls == 1 &&
+           stt.require_confirmation_value == 1);
+
+    pid = fork();
+    assert(pid >= 0);
+    if (pid == 0) {
+        _exit(ctl_child_request(path, "{\"cmd\":\"require-confirmation off\"}",
+                                "\"require-confirmation off\""));
+    }
+    assert(poll_child(srv, &ops, pid) == 0);
+    assert(stt.require_confirmation_calls == 2 &&
+           stt.require_confirmation_value == 0);
+
+    pid = fork();
+    assert(pid >= 0);
+    if (pid == 0) {
+        _exit(ctl_child_request(path, "{\"cmd\":\"confirm\"}", "\"confirm\""));
+    }
+    assert(poll_child(srv, &ops, pid) == 0);
+    assert(stt.confirm_calls == 1);
 
     pid = fork();
     assert(pid >= 0);
@@ -402,6 +575,7 @@ int main(void) {
     test_same_window();
     test_dev_learn();
     test_safety_policy();
+    test_worker_policy();
     test_audit();
     test_control();
     puts("test_active_policy: PASS");

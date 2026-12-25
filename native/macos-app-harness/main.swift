@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import ApplicationServices
 import CoreGraphics
 import Darwin
 import Foundation
@@ -9,13 +10,13 @@ import GoldendiveNativeCore
 // in-process under this executable's bundle/TCC identity, before AppKit
 // initializes any application state or window. The worker receives this
 // executable's argv[0] plus the arguments following `--relay-worker`.
-private func relayWorkerArguments(_ arguments: [String]) -> [String]? {
+func relayWorkerArguments(_ arguments: [String]) -> [String]? {
     guard let index = arguments.firstIndex(of: "--relay-worker") else { return nil }
     let program = arguments.first ?? "Goldendive"
     return [program] + Array(arguments[(index + 1)...])
 }
 
-private func runRelayWorkerEntry(_ arguments: [String]) -> Int32 {
+func runRelayWorkerEntry(_ arguments: [String]) -> Int32 {
     var argv: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) }
     argv.append(nil)
     defer {
@@ -38,159 +39,117 @@ if let workerArgs = relayWorkerArguments(CommandLine.arguments) {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var window: NSWindow!
-    private let status = NSTextField(labelWithString: "P0 local harness: ad-hoc signed app with embedded --helper and --relay-worker modes")
-    private let detail = NSTextField(wrappingLabelWithString: "Click Check helper to verify --helper JSONL health, or Check relay worker to run --relay-worker --status --json (read-only; live relay stays off).")
+    var window: NSWindow!
+    let status = NSTextField(labelWithString: "P0 local harness: ad-hoc signed app with embedded --helper and --relay-worker modes")
+    let detail = NSTextField(wrappingLabelWithString: "Live relay is off by default. Use Check helper or Check relay worker for read-only checks; enabling live relay requires explicit confirmation and readiness checks.")
+    let liveStatus = NSTextField(wrappingLabelWithString: "Live relay: STOPPED (default off — explicit opt-in required)")
+    let readiness = NSTextField(labelWithString: "")
+    let enableLive = NSButton(checkboxWithTitle: "Enable live relay (anti-detect)", target: nil, action: nil)
+    let highRisk = NSButton(checkboxWithTitle: "Require confirmation for high-risk relay", target: nil, action: nil)
+    let confirmButton = NSButton(title: "Confirm next relay", target: nil, action: nil)
+    let relaySession = RelayLiveSession()
+    var timer: Timer?
+    var startRequestID = 0
+    var blockedNotice: String?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let rect = NSRect(x: 200, y: 200, width: 720, height: 220)
+        configureSessionCallbacks()
+        buildWindow()
+        registerHooks()
+        updateReadiness()
+        startPeriodicTimer()
+    }
+
+    func buildWindow() {
+        let rect = NSRect(x: 200, y: 200, width: 760, height: 500)
         window = NSWindow(contentRect: rect, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "goldendive P0 Local Harness"
-        let view = NSView(frame: NSRect(x: 0, y: 0, width: 720, height: 220))
-        status.frame = NSRect(x: 24, y: 150, width: 672, height: 24)
-        detail.frame = NSRect(x: 24, y: 72, width: 672, height: 68)
-        let button = NSButton(title: "Check helper", target: self, action: #selector(checkHelper))
-        button.frame = NSRect(x: 24, y: 24, width: 140, height: 32)
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 760, height: 500))
+        status.frame = NSRect(x: 24, y: 456, width: 712, height: 24)
+        status.font = NSFont.boldSystemFont(ofSize: 13)
+        detail.frame = NSRect(x: 24, y: 366, width: 712, height: 82)
+        liveStatus.frame = NSRect(x: 24, y: 318, width: 712, height: 44)
+        liveStatus.font = NSFont.systemFont(ofSize: 12)
+        enableLive.frame = NSRect(x: 24, y: 282, width: 290, height: 24)
+        enableLive.state = .off
+        enableLive.target = self
+        enableLive.action = #selector(toggleLiveRelay)
+        enableLive.toolTip = "Starts the embedded relay worker after explicit confirmation. Off until you opt in."
+        highRisk.frame = NSRect(x: 320, y: 282, width: 416, height: 24)
+        highRisk.state = .off
+        highRisk.target = self
+        highRisk.action = #selector(highRiskToggled)
+        highRisk.toolTip = "When on, whitelisted relay candidates are denied until Confirm next relay (one-shot, 3s TTL)."
+        readiness.frame = NSRect(x: 24, y: 250, width: 712, height: 20)
+        readiness.font = NSFont.systemFont(ofSize: 11)
+        confirmButton.frame = NSRect(x: 320, y: 202, width: 180, height: 32)
+        confirmButton.target = self
+        confirmButton.action = #selector(confirmNextRelay)
+        confirmButton.isEnabled = false
+
+        let helper = NSButton(title: "Check helper", target: self, action: #selector(checkHelper))
+        helper.frame = NSRect(x: 24, y: 130, width: 140, height: 32)
         let extras = NSButton(title: "Request mic + input monitoring", target: self, action: #selector(requestExtras))
-        extras.frame = NSRect(x: 176, y: 24, width: 260, height: 32)
+        extras.frame = NSRect(x: 176, y: 130, width: 260, height: 32)
         let relay = NSButton(title: "Check relay worker", target: self, action: #selector(checkRelayWorker))
-        relay.frame = NSRect(x: 448, y: 24, width: 160, height: 32)
-        view.addSubview(status)
-        view.addSubview(detail)
-        view.addSubview(button)
-        view.addSubview(extras)
-        view.addSubview(relay)
+        relay.frame = NSRect(x: 448, y: 130, width: 180, height: 32)
+
+        let footer = NSTextField(wrappingLabelWithString: "Live relay is default-off and never auto-arms at launch. Stop sends disarm + quit to the worker; app quit stops the worker. Screen lock, session resign, screen/system sleep, or loss of Input Monitoring / Accessibility / Screen Recording / Post Events disarms and stops the worker and requires explicit re-opt-in.")
+        footer.frame = NSRect(x: 24, y: 36, width: 712, height: 70)
+        footer.font = NSFont.systemFont(ofSize: 11)
+        footer.textColor = .secondaryLabelColor
+
+        for subview in [status, detail, liveStatus, enableLive, highRisk, readiness, confirmButton, helper, extras, relay, footer] {
+            view.addSubview(subview)
+        }
         window.contentView = view
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    @objc private func requestExtras() {
-        status.stringValue = "Requesting microphone + input monitoring..."
-        AVCaptureDevice.requestAccess(for: .audio) { granted in
-            DispatchQueue.main.async { [weak self] in
-                self?.detail.stringValue = "microphone access granted: \(granted)"
-            }
+    func configureSessionCallbacks() {
+        relaySession.onPhaseChange = { [weak self] phase, message in
+            self?.handlePhaseChange(phase, message)
         }
-        let listening = CGRequestListenEventAccess()
-        detail.stringValue = "input monitoring request returned: \(listening)"
-    }
-
-    @objc private func checkHelper() {
-        status.stringValue = "Checking helper..."
-        let helperPath = Self.currentExecutablePath()
-        guard FileManager.default.isExecutableFile(atPath: helperPath) else {
-            status.stringValue = "FAIL: helper executable not found at \(helperPath)"
-            return
+        relaySession.onStatus = { [weak self] reply in
+            self?.handleStatus(reply.raw)
         }
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result = Self.runHealth(executablePath: helperPath)
-            DispatchQueue.main.async {
-                self?.status.stringValue = result.0
-                self?.detail.stringValue = result.1
-            }
+        relaySession.onStatusError = { [weak self] error in
+            self?.detail.stringValue = "Live relay status unavailable: \(error)"
         }
     }
 
-    @objc private func checkRelayWorker() {
-        status.stringValue = "Checking relay worker..."
-        let workerPath = Self.currentExecutablePath()
-        guard FileManager.default.isExecutableFile(atPath: workerPath) else {
-            status.stringValue = "FAIL: relay worker executable not found at \(workerPath)"
-            return
-        }
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result = Self.runRelayStatus(executablePath: workerPath)
-            DispatchQueue.main.async {
-                self?.status.stringValue = result.0
-                self?.detail.stringValue = result.1
-            }
-        }
+    func registerHooks() {
+        let distributed = DistributedNotificationCenter.default()
+        distributed.addObserver(self, selector: #selector(handleScreenLocked(_:)), name: NSNotification.Name("com.apple.screenIsLocked"), object: nil)
+        distributed.addObserver(self, selector: #selector(handleScreenUnlocked(_:)), name: NSNotification.Name("com.apple.screenIsUnlocked"), object: nil)
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(self, selector: #selector(handleSessionResign(_:)), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(handleScreensSleep(_:)), name: NSWorkspace.screensDidSleepNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(handleSystemSleep(_:)), name: NSWorkspace.willSleepNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(handleSessionActive(_:)), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(handleSessionActive(_:)), name: NSWorkspace.didWakeNotification, object: nil)
     }
 
-    private static func currentExecutablePath() -> String {
-        if let path = Bundle.main.executablePath, !path.isEmpty {
-            return path
+    func startPeriodicTimer() {
+        let t = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            self?.periodicCheck()
         }
-        let arg0 = ProcessInfo.processInfo.arguments.first ?? ""
-        if arg0.contains("/") {
-            return URL(fileURLWithPath: arg0).standardizedFileURL.path
-        }
-        return arg0
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
     }
 
-    private static func readLine(from handle: FileHandle) -> String? {
-        var bytes = Data()
-        while true {
-            let chunk = handle.readData(ofLength: 1)
-            if chunk.isEmpty {
-                return bytes.isEmpty ? nil : String(data: bytes, encoding: .utf8)
-            }
-            if chunk[0] == 0x0A {
-                return String(data: bytes, encoding: .utf8)
-            }
-            bytes.append(chunk)
-        }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        true
     }
 
-    private static func runHealth(executablePath: String) -> (String, String) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executablePath)
-        process.arguments = ["--helper"]
-        let stdin = Pipe()
-        let stdout = Pipe()
-        process.standardInput = stdin
-        process.standardOutput = stdout
-        process.standardError = FileHandle.nullDevice
-        var env = ProcessInfo.processInfo.environment
-        env.removeValue(forKey: "GOLDENDIVE_HELPER_TOKEN")
-        process.environment = env
-        do {
-            try process.run()
-        } catch {
-            return ("FAIL: launch error", "\(error)")
-        }
-        guard let request = "{\"id\":1,\"op\":\"health\"}\n".data(using: .utf8) else {
-            process.terminate()
-            return ("FAIL: helper request", "could not encode health request")
-        }
-        stdin.fileHandleForWriting.write(request)
-        let reply = readLine(from: stdout.fileHandleForReading) ?? "<no reply>"
-        process.terminate()
-        process.waitUntilExit()
-        let ok = reply.contains("\"ok\":true")
-        return (ok ? "OK: helper health reply received" : "FAIL: helper health error", "health: \(reply)")
-    }
-
-    private static func runRelayStatus(executablePath: String) -> (String, String) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executablePath)
-        process.arguments = ["--relay-worker", "--status", "--json"]
-        let stdout = Pipe()
-        process.standardOutput = stdout
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-        } catch {
-            return ("FAIL: relay worker launch error", "\(error)")
-        }
-        let data = stdout.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard process.terminationStatus == 0,
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return ("FAIL: relay worker status error", "rc=\(process.terminationStatus) \(text.prefix(240))")
-        }
-        let bridge = obj["bridge"] as? [String: Any] ?? [:]
-        let preflight = obj["preflight"] as? [String: Any] ?? [:]
-        let ready = bridge["ready"] as? Bool ?? false
-        let bridgeDetail = bridge["detail"] as? String ?? "unknown"
-        let mode = obj["mode"] as? String ?? "status"
-        let summary = "mode=\(mode) bridge_ready=\(ready) detail=\(bridgeDetail) "
-            + "listen=\(preflight["listen"] ?? false) post=\(preflight["post"] ?? false) "
-            + "screen=\(preflight["screen_recording"] ?? false) ax=\(preflight["ax_trusted"] ?? false)"
-        return ("OK: relay worker status received", summary)
+    func applicationWillTerminate(_ notification: Notification) {
+        timer?.invalidate()
+        timer = nil
+        DistributedNotificationCenter.default().removeObserver(self)
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        relaySession.shutdownSync()
     }
 }
 let app = NSApplication.shared

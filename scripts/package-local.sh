@@ -20,7 +20,7 @@ case "$ARCH" in
   *) echo "unsupported ARCH: $ARCH (expected arm64 or x86_64)" >&2; exit 1 ;;
 esac
 CORE_DIR="$ROOT/native/macos-helper/Sources/GoldendiveNativeCore"
-HARNESS_SRC="$ROOT/native/macos-app-harness/main.swift"
+HARNESS_DIR="$ROOT/native/macos-app-harness"
 RELAY_DIR="$ROOT/native/macos-input-relay"
 WORKER_HEADER="$RELAY_DIR/include/gd_worker_entry.h"
 APP_BIN="$APP/Contents/MacOS/Goldendive"
@@ -45,6 +45,8 @@ echo "==> Building relay worker static library ($ARCH; reuses worker Makefile so
 make -C "$RELAY_DIR" worker-lib BUILD="$RELAY_BUILD" ARCH="$ARCH" MIN_MACOS="$MIN_MACOS"
 
 echo "==> Compiling single-binary harness + embedded helper/relay worker (AppKit)"
+HARNESS_SOURCES=("$HARNESS_DIR"/*.swift)
+[ "${#HARNESS_SOURCES[@]}" -gt 0 ] || { echo "harness sources missing: $HARNESS_DIR" >&2; exit 1; }
 swiftc -O -target "$SWIFT_TARGET" -I "$BUILD_DIR" -L "$BUILD_DIR" -lGoldendiveNativeCore \
   -L "$RELAY_BUILD" -lGoldendiveWorker \
   -import-objc-header "$WORKER_HEADER" \
@@ -52,7 +54,7 @@ swiftc -O -target "$SWIFT_TARGET" -I "$BUILD_DIR" -L "$BUILD_DIR" -lGoldendiveNa
   -framework ApplicationServices -framework CoreGraphics \
   -framework Foundation -framework CoreFoundation \
   -framework Security -framework IOKit -framework Carbon \
-  "$HARNESS_SRC" \
+  "${HARNESS_SOURCES[@]}" \
   -o "$APP_BIN"
 chmod +x "$APP_BIN"
 
@@ -95,6 +97,8 @@ WORKER_STATUS="$("$APP_BIN" --relay-worker --status --json 2>/dev/null)" || {
   echo "embedded --relay-worker --status --json failed" >&2; exit 1; }
 grep -q '"schema":"goldendive.input-relay.status.v1"' <<<"$WORKER_STATUS" || { echo "relay worker status missing schema" >&2; exit 1; }
 grep -q '"ok":true' <<<"$WORKER_STATUS" || { echo "relay worker status missing ok:true" >&2; exit 1; }
+grep -q '"require_confirmation":false' <<<"$WORKER_STATUS" || { echo "relay worker status missing require_confirmation field" >&2; exit 1; }
+grep -q '"confirmation_pending":false' <<<"$WORKER_STATUS" || { echo "relay worker status missing confirmation_pending field" >&2; exit 1; }
 WORKER_DRY="$("$APP_BIN" --relay-worker --run --once --dry-run --json \
   --whitelist 'pid=4242,start_sec=1,start_usec=2,id=com.example.sender' \
   --simulate 'type=keydown,tap=3,f41=4242,keycode=0x00,sender_pid=4242,sender_start_sec=1,sender_start_usec=2,sender_id=com.example.sender' \

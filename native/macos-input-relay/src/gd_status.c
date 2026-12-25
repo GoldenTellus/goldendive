@@ -192,7 +192,16 @@ void gd_status_write_json(FILE *out, const gd_status_snapshot *s,
         write_degraged(out, &e->degraded);
         fputs(",\"safety\":{\"enabled\":", out);
         json_bool(out, e->safety.enabled);
-        fputs(",\"last\":", out);
+        fputs(",\"fail_closed\":", out);
+        json_bool(out, e->safety.fail_closed);
+        fputs(",\"require_confirmation\":", out);
+        json_bool(out, s->safety_require_confirmation);
+        fputs(",\"high_risk\":", out);
+        json_bool(out, s->safety_high_risk);
+        fputs(",\"confirmation_pending\":", out);
+        json_bool(out, s->safety_confirmation_pending);
+        fprintf(out, ",\"confirmation_remaining_ms\":%llu,\"last\":",
+                (unsigned long long)s->safety_confirmation_remaining_ms);
         json_str(out, gd_safety_verdict_name(e->last_safety_verdict));
         fprintf(out, "},\"cursor\":{\"x\":%.2f,\"y\":%.2f,\"pending\":%d},",
                 e->cursor_x, e->cursor_y, e->cursor_pending);
