@@ -33,6 +33,7 @@ use crate::session::runtime::state::{PendingSubmission, RuntimeState};
 use crate::session::runtime::update::{
     denied_update, helper_unavailable, safety_confirm_steps, timed_out_update,
 };
+use crate::session::stream::SessionEventSink;
 
 pub use state::PendingMeta;
 
@@ -45,6 +46,7 @@ pub struct DesktopTaskRuntime {
     model_config_path: Option<PathBuf>,
     injected_model: Option<Arc<dyn ModelLinePlanner>>,
     redactor: Redactor,
+    event_sink: Mutex<Option<Arc<dyn SessionEventSink>>>,
     state: Mutex<RuntimeState>,
     submission: Mutex<Option<PendingSubmission>>,
     next_approval: AtomicU64,
@@ -80,6 +82,7 @@ impl DesktopTaskRuntime {
             model_config_path: None,
             injected_model: None,
             redactor,
+            event_sink: Mutex::new(None),
             state: Mutex::new(RuntimeState::default()),
             submission: Mutex::new(None),
             next_approval: AtomicU64::new(1),
@@ -106,6 +109,7 @@ impl DesktopTaskRuntime {
             model_config_path: None,
             injected_model: None,
             redactor: Redactor::default(),
+            event_sink: Mutex::new(None),
             state: Mutex::new(RuntimeState::default()),
             submission: Mutex::new(None),
             next_approval: AtomicU64::new(1),
@@ -131,6 +135,7 @@ impl DesktopTaskRuntime {
             model_config_path: None,
             injected_model: None,
             redactor: Redactor::default(),
+            event_sink: Mutex::new(None),
             state: Mutex::new(RuntimeState::default()),
             submission: Mutex::new(None),
             next_approval: AtomicU64::new(1),
@@ -159,6 +164,20 @@ impl DesktopTaskRuntime {
 
     pub fn helper_health(&self) -> HelperHealth {
         (self.probe)()
+    }
+
+    /// Attach a progress sink (Tauri `session://step` emitter in production).
+    pub fn set_event_sink(&self, sink: Arc<dyn SessionEventSink>) {
+        if let Ok(mut slot) = self.event_sink.lock() {
+            *slot = Some(sink);
+        }
+    }
+
+    pub(super) fn event_sink(&self) -> Option<Arc<dyn SessionEventSink>> {
+        self.event_sink
+            .lock()
+            .ok()
+            .and_then(|slot| slot.as_ref().map(Arc::clone))
     }
 
     pub fn redactor(&self) -> Redactor {

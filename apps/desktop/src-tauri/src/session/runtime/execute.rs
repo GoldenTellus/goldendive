@@ -11,6 +11,7 @@ use crate::session::runtime::update::{
     ApprovedApproval, ApprovedConsent,
 };
 use crate::session::runtime::DesktopTaskRuntime;
+use crate::session::stream::TaskEventSink;
 use crate::session::util::block_on;
 
 impl DesktopTaskRuntime {
@@ -39,7 +40,13 @@ impl DesktopTaskRuntime {
             Box::new(gd_safety::DenyAllApproval)
         };
         let consent = drive_consent.then_some(ApprovedConsent);
+        let event_sink = self
+            .event_sink()
+            .map(|sink| TaskEventSink::new(task_id, sink));
         let opts = gd_core::RunOptions {
+            events: event_sink
+                .as_ref()
+                .map(|sink| sink as &dyn gd_core::EventSink),
             platform: platform_from_current(),
             cancel: Some(cancel.as_ref()),
             approval: Some(approval.as_ref()),
