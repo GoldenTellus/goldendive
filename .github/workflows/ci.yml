@@ -60,6 +60,14 @@ jobs:
       - name: Bridge protocol smoke
         run: python3 scripts/tests/test_vhid_bridge.py
 
+  native-input-relay:
+    name: native input relay + T1-T8 probe
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test input relay/probe (x86_64 cross-target for runner)
+        run: make -C native/macos-input-relay test ARCH=x86_64
+
   security-supply-chain:
     name: security (cargo audit + deny)
     runs-on: ubuntu-latest
