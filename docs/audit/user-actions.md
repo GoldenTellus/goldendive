@@ -75,6 +75,7 @@
 - [ ] macOS 14/15/26 兼容矩阵：在三个版本上分别跑兼容层回归（`slsCaptureOpts` 0x4 vs 0x5、音量/亮度键、SystemDefined、抓屏/权限），记录结果并回填 acceptance §2.3/§2.9；需要真实设备/虚拟机与系统授权。
 - [ ] KPI 采样：按 acceptance §1 的 7 组合（整屏/私密 × guide/dry-run/background/drive），每组 ≥100 有效样本；真机、签名测试客户端、隔离目录；离线/模拟/真机分开报告。
 - [ ] 指针采样：pointer-check median/P95 与 vhid-off 差值，≥100 样本/模式（acceptance §1 / scope I-03）。
+- [ ] 基准工具（已可运行，真机结果仍需你执行）：方法学与记录格式见 `docs/benchmarks/README.md` / `docs/benchmarks/results/TEMPLATE.json`；helper 延迟用 `./scripts/bench/run-helper.sh --json --out docs/benchmarks/results/<date>-<machine>-helper.json`（或 `goldendive bench`），离线模拟用 `goldendive bench --offline --json`（标记 `offline/simulated`，不得当真机 KPI），检查单用 `goldendive bench kpi --dry-run --json`（`status: pending_owner_device`）。真机 KPI/pointer-check/32 E2E 结果回填 `docs/benchmarks/results/`，不得伪造或复用上游数字。
 
 ## 9. 仓库管理与分支保护
 

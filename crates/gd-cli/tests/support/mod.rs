@@ -4,6 +4,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[cfg(unix)]
+pub mod bench_helper;
+
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
 pub struct TempDir {

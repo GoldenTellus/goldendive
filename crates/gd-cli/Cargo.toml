@@ -17,6 +17,7 @@ path = "src/lib.rs"
 [dependencies]
 gd-config = { path = "../gd-config" }
 gd-core = { path = "../gd-core" }
+gd-macos-client = { path = "../gd-macos-client" }
 gd-mcp = { path = "../gd-mcp" }
 gd-platform = { path = "../gd-platform" }
 gd-trace = { path = "../gd-trace" }

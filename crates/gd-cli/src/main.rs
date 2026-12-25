@@ -9,6 +9,14 @@ fn main() {
                 println!("{out}");
             }
         }
+        Err(gd_cli::CliError::Report {
+            exit_code, output, ..
+        }) => {
+            if !output.is_empty() {
+                println!("{output}");
+            }
+            std::process::exit(exit_code);
+        }
         Err(err) => {
             let json = args.iter().any(|arg| arg == "--json");
             if json {
