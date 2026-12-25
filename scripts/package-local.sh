@@ -14,7 +14,6 @@ VERSION="0.1.0"
 CORE_DIR="$ROOT/native/macos-helper/Sources/GoldendiveNativeCore"
 HARNESS_SRC="$ROOT/native/macos-app-harness/main.swift"
 
-source "$HOME/.cargo/env" 2>/dev/null || true
 
 BUILD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/goldendive-package.XXXXXX")"
 trap 'rm -rf "$BUILD_DIR"' EXIT
