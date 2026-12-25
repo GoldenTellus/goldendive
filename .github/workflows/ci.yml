@@ -62,6 +62,23 @@ jobs:
       - name: Bridge protocol smoke
         run: python3 scripts/tests/test_vhid_bridge.py
 
+  desktop-shell:
+    name: desktop shell (npm + tauri rust)
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install frontend dependencies
+        run: npm ci --prefix apps/desktop
+      - name: Frontend tests + build
+        run: |
+          npm test --prefix apps/desktop
+          npm run build --prefix apps/desktop
+      - name: Tauri Rust tests
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+
   native-input-relay:
     name: native input relay + T1-T8 probe
     runs-on: macos-15-intel
