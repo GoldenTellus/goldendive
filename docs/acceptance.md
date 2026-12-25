@@ -91,7 +91,7 @@
 - 语音前置：early（STABLE_MS=600/控制台不提前/改口撤回）、clarify（TTL 60s/真实词冲突/首轮零工具）、cutoff（MAX_CONTINUES=3）、屏幕窗口上下文 MAX=8。
 - Observer/playbooks/resident/standby：triggers/8000 字/优先级、resident 15min/方向+量、standby 150s、agent-memory 8。
 - 原生 core.* 工具：10 工具 action/参数/readback、Apple Events、文件路径限制、sh 受控。
-- 记忆/任务：TaskStore tasks/notes/history、history/guide history/VoiceContext、fastbrain 四表（TTL/配额/脱敏/加密/GC）、memory 撤销、routines、主目标/16px/checkpoint/清除撤销。
+- 记忆/任务：TaskStore tasks/notes/history、history/guide history/VoiceContext、fastbrain 四表（TTL/配额/脱敏/加密/GC）、memory 撤销、routines、主目标/16px/checkpoint/清除撤销（测试：`crates/gd-live/tests/sqlite_memory*.rs`）。
 - 策略：Registry + 2048 策略（读棋盘/expectimax/每步核验/停止条件/不入例程/provider 无关）。
 - 发现/插件：4 工具渐进流程、核心目录（core/canvas/desk/point/providers）、插件加载/示例插件、catalog 版本/guide。
 - 自配置/预检：5 个 self-config 工具、permission preflight；服务监督（端口 18790+100、2→60 退避、0.3s 重启、SIGTERM 3s、清理 helper）。

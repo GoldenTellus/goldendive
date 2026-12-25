@@ -481,6 +481,7 @@ dependencies = [
  "gd-model",
  "gd-protocol",
  "gd-stt",
+ "rusqlite",
  "serde_json",
  "tokio",
  "tokio-tungstenite",
