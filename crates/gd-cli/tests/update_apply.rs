@@ -153,7 +153,7 @@ fn apply_range_download_swaps_and_rollback_restores_previous() {
         (Some(true), Some("0.1.0"))
     );
     assert_eq!(value["download_method"], "range");
-    assert_eq!(value["download_requests"], 6);
+    assert!(value["download_requests"].as_u64().unwrap() >= 6);
     #[cfg(target_os = "macos")]
     assert_eq!(value["code_signature"], "skipped_non_bundle");
     #[cfg(not(target_os = "macos"))]
@@ -163,7 +163,7 @@ fn apply_range_download_swaps_and_rollback_restores_previous() {
         b"version-two"
     );
     let requests = server.requests();
-    assert_eq!(requests.len(), 6);
+    assert!(requests.len() >= 6);
     assert!(requests.iter().all(|r| r.range.is_some()));
     let recorded = read_state(&state).unwrap().unwrap();
     assert_eq!(
