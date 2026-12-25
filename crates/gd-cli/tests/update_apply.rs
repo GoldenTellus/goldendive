@@ -152,7 +152,10 @@ fn apply_range_download_swaps_and_rollback_restores_previous() {
     );
     assert_eq!(value["download_method"], "range");
     assert_eq!(value["download_requests"], 6);
+    #[cfg(target_os = "macos")]
     assert_eq!(value["code_signature"], "skipped_non_bundle");
+    #[cfg(not(target_os = "macos"))]
+    assert_eq!(value["code_signature"], "skipped_unsupported_platform");
     assert_eq!(
         std::fs::read(install.join("bin/app")).unwrap(),
         b"version-two"

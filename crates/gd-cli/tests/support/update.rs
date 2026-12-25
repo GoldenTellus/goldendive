@@ -5,9 +5,11 @@ pub mod fakes;
 pub mod harness;
 pub mod server;
 pub use fakes::{expected_hook_order, AllowAll, FailOnceSwap, NoCodeSign, RecordingHook};
+#[cfg(unix)]
+pub use harness::mode;
 pub use harness::{
-    apply_cli, dl, fast_http, mode, range_server, rollback_cli, seed_install, seed_state,
-    update_cli, write_manifest,
+    apply_cli, dl, fast_http, range_server, rollback_cli, seed_install, seed_state, update_cli,
+    write_manifest,
 };
 pub use server::{range_response, RequestInfo, ResponseSpec, TestServer};
 
