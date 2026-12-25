@@ -25,9 +25,9 @@ extension CaptureService {
             throw HelperOpError.permission("screen recording permission is not granted")
         }
         let target = try resolveWindowTarget(fields: fields, explicitID: explicitWindow)
-        let capture = try backend.captureWindow(
+        let capture = try captureWindowMasked(
             windowID: target.window.id, frame: target.window.frame,
-            backingScale: target.window.scale, options: options
+            backingScale: target.window.scale, pid: target.window.pid, options: options
         )
         var payload = try CaptureEncoding.payload(capture: capture, options: options, path: path)
         payload["window"] = Int(target.window.id)
@@ -54,7 +54,7 @@ extension CaptureService {
             throw HelperOpError.permission("screen recording permission is not granted")
         }
         let display = try resolveDisplay(requestedID)
-        let capture = try backend.captureDisplay(
+        let capture = try captureDisplayMasked(
             displayID: display.id, bounds: display.bounds,
             pixelWidth: display.pixelWidth, pixelHeight: display.pixelHeight,
             options: options
@@ -100,7 +100,7 @@ extension CaptureService {
             }
             display = candidate
         }
-        let capture = try backend.captureRegion(
+        let capture = try captureRegionMasked(
             displayID: display.id, bounds: display.bounds, region: region,
             pixelWidth: display.pixelWidth, pixelHeight: display.pixelHeight,
             options: options

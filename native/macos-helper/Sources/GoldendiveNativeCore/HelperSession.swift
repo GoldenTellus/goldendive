@@ -47,7 +47,8 @@ public struct HelperSession {
         audio: AudioService? = nil,
         session: SessionProbing = SystemSessionProbe(),
         openBackend: OpenBackend = SystemOpenBackend(),
-        appLocator: AppLocator = SystemAppLocator()
+        appLocator: AppLocator = SystemAppLocator(),
+        secureMaskProbe: SecureMaskProbe = SystemSecureMaskProbe()
     ) {
         let ax = axService
         self.pid = pid
@@ -61,10 +62,9 @@ public struct HelperSession {
         self.openOps = OpenOps(apps: apps, backend: openBackend, locator: appLocator)
         self.axOps = AXLiveOps(apps: apps, captures: ax.captures, live: axLive)
         self.input = input ?? InputService(
-            apps: apps, captures: ax.captures, live: axLive,
-            session: session
+            apps: apps, captures: ax.captures, live: axLive, session: session
         )
-        self.capture = capture ?? CaptureService(apps: apps)
+        self.capture = capture ?? CaptureService(apps: apps, maskProbe: secureMaskProbe)
         self.audio = audio ?? AudioService(session: session)
     }
 
@@ -239,13 +239,9 @@ public struct HelperSession {
         case "reset":
             if let app = request.fields["app"], !(app is String), !(app is NSNull) {
                 state.noteRequest()
-                return .reply(
-                    Reply.failure(
-                        id: id,
-                        code: HelperErrorCode.invalidArgs,
-                        message: "app must be a string"
-                    )
-                )
+                return .reply(Reply.failure(
+                    id: id, code: HelperErrorCode.invalidArgs, message: "app must be a string"
+                ))
             }
             let summary = state.reset()
             axService.reset()
@@ -265,9 +261,7 @@ public struct HelperSession {
         case "shutdown", "bye":
             state.noteRequest()
             audio.shutdown()
-            return .shutdown(
-                Reply.success(id: id, payload: ["shutdown": true, "pid": pid])
-            )
+            return .shutdown(Reply.success(id: id, payload: ["shutdown": true, "pid": pid]))
         default:
             state.noteRequest()
             return .reply(
@@ -283,12 +277,10 @@ public struct HelperSession {
     private func statusPayload() -> [String: Any] {
         let status = permissions.current()
         return [
-            "pid": pid,
-            "version": version,
+            "pid": pid, "version": version,
             "accessibility": status.accessibility,
             "screenRecording": status.screenRecording,
-            "auth_required": auth.isRequired,
-            "session": session.current().reason
+            "auth_required": auth.isRequired, "session": session.current().reason
         ]
     }
 

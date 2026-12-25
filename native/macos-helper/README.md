@@ -190,6 +190,26 @@ returned `n` values can be used by `element`/`act`/`click`/`scroll`.
   encoded PNG bytes of a fresh window capture.
 - `frame` default format is PNG; `screenshot`/`fullscreen`/`region`/`display_frame`
   accept PNG/JPEG and `quality` 0–1. `max_width` is 1–8192.
+- SecureFieldMask (scope B-04/B-05, SD-27): every op that returns frame bytes,
+  a hash or OCR (`frame`, `hash`, `screenshot`, `fullscreen`, `region`,
+  `display_frame`) runs an injectable `SecureMaskProbe` before capture. The
+  production `SystemSecureMaskProbe` checks `IsSecureEventInputEnabled()`,
+  requires `AXIsProcessTrusted()`, then bounded-traverses the focused element
+  subtree for secure patterns (`AXSecurity` role/subrole/identifier). Focused
+  secure bounds (global points) are mapped into captured pixels and filled
+  black with 4pt padding/outward pixel rounding on the CGImage before
+  `CaptureCodec` encodes, hashes or runs Vision OCR. Fail-closed cases — AX not
+  trusted, AX error/probe failure, focused secure field without usable bounds,
+  web/iframe or element node/depth/children budget exceeded, secure event
+  input enabled, or a display capture with no frontmost app — withhold the
+  whole frame with `code:"denied"` and error
+  `denied: secure_frame_withheld: <reason>`; no pixels, hash, OCR or file are
+  produced. AX trusted with no secure focused element returns the frame
+  unchanged. Limitation: this is a focused-element probe with best-effort
+  bounded subtree traversal (not a guarantee for background windows, and
+  coordinate mapping assumes AX global frames match the captured window/display/
+  region; rotated/occluded displays and focus changes between probe and capture
+  are edge cases). Never logs pixel or secure-field content.
 
 ## Audio capture, playback and system TTS
 
@@ -602,8 +622,12 @@ printf '%s\n' '{"id":1,"op":"health","auth":"dev-token"}' \
     `TypeOps.swift`, `KeyOps.swift`, `TypingTarget.swift` — CGEvent/AX input,
     secure/ambiguity refusal, focus guard.
   - `CaptureModels.swift`, `CaptureBackend.swift`, `CaptureCodec.swift`,
-    `CaptureOps.swift`, `CaptureDisplayOps.swift` — ScreenCaptureKit/
-    CoreGraphics/ImageIO capture, display/region ops, Vision OCR, path writing.
+    `CaptureOps.swift`, `CaptureDisplayOps.swift`, `CaptureSecurePipeline.swift`,
+    `SecureMaskModels.swift`, `SecureMaskGeometry.swift`, `SecureMaskImage.swift`,
+    `SystemSecureMaskProbe.swift`, `SystemSecureMaskProbeAX.swift` —
+    ScreenCaptureKit/CoreGraphics/ImageIO capture, CGImage secure-field masking
+    before encode/hash/OCR, fail-closed AX probe, display/region ops, Vision
+    OCR, path writing.
   - `AudioModels.swift`, `AudioRingBuffer.swift`, `AudioCapture.swift`,
     `AudioPlayback.swift`, `SpeechSynthesis.swift`, `AVFoundationBackends.swift`,
     `AudioOps.swift` — mono PCM16 models/validation, pure conversion/downmix/
@@ -613,15 +637,18 @@ printf '%s\n' '{"id":1,"op":"health","auth":"dev-token"}' \
     dispatch/validation.
 - `Sources/GoldendiveNative/main.swift` — delegates to `runHelperEntry()`
   (stdio by default; socket with `--socket`/`--serve-socket`).
-- `Tests/GoldendiveNativeTests/` — XCTest unit tests (183 total) covering
+- `Tests/GoldendiveNativeTests/` — XCTest unit tests (211 total) covering
   framing, parsing, auth, replies, dispatch, AX builder/security/caps/query/
   element/act with fake backends, capture/display/region/window payloads with
-  fake backends, input plans/key mapping/typetarget/secure refusal/focus guard,
-  path symlink/traversal refusal, socket launch/path/permissions/auth/stale/
-  single-instance/oversized/concurrency/shutdown behavior, plus 48 audio/TTS
-  tests (`AudioPcmTests`, `AudioCaptureServiceTests`,
-  `AudioPlaybackServiceTests`, `SpeechServiceTests`, `AudioOpsTests`) using
-  `AudioTestDoubles.swift` fakes (no hardware/TCC/speech access).
+  fake backends, SecureFieldMask pixel masking/withhold/probe tests with stub
+  probes and fake AX backends (`SecureFieldMaskPipelineTests`,
+  `SystemSecureMaskProbeTests`, `SecureMaskGeometryTests`), input plans/key
+  mapping/typetarget/secure refusal/focus guard, path symlink/traversal
+  refusal, socket launch/path/permissions/auth/stale/single-instance/oversized/
+  concurrency/shutdown behavior, plus 48 audio/TTS tests
+  (`AudioPcmTests`, `AudioCaptureServiceTests`, `AudioPlaybackServiceTests`,
+  `SpeechServiceTests`, `AudioOpsTests`) using `AudioTestDoubles.swift` fakes
+  (no hardware/TCC/speech access).
 - `scripts/smoke.py` — spawns the binary and asserts JSONL behavior
   end-to-end, including permission fail-closed, capture shape/max_width
   scaling, typetarget shape when granted, non-hardware audio status/voices/

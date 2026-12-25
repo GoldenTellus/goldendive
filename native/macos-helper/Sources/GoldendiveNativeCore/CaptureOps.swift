@@ -6,17 +6,23 @@ public struct CaptureService {
     let windows: WindowListing
     let apps: RunningApps
     let backend: ScreenCaptureBackend
+    let maskProbe: SecureMaskProbe
+    let ocr: OCRRecognizing
 
     public init(
         displays: DisplayCatalog = SystemDisplayCatalog(),
         windows: WindowListing = SystemWindowListing(),
         apps: RunningApps = SystemRunningApps(),
-        backend: ScreenCaptureBackend = SystemScreenCaptureBackend()
+        backend: ScreenCaptureBackend = SystemScreenCaptureBackend(),
+        maskProbe: SecureMaskProbe = SystemSecureMaskProbe(),
+        ocr: OCRRecognizing = SystemOCRRecognizer()
     ) {
         self.displays = displays
         self.windows = windows
         self.apps = apps
         self.backend = backend
+        self.maskProbe = maskProbe
+        self.ocr = ocr
     }
 
     public func handleDisplays(id: UInt64, fields: [String: Any]) -> Reply {
@@ -64,9 +70,9 @@ public struct CaptureService {
                 rawApp.trimmingCharacters(in: .whitespacesAndNewlines), using: apps
             )
             let window = try resolveWindow(app: app, explicitID: explicitWindow)
-            let capture = try backend.captureWindow(
+            let capture = try captureWindowMasked(
                 windowID: window.id, frame: window.frame,
-                backingScale: window.scale, options: options
+                backingScale: window.scale, pid: window.pid, options: options
             )
             var payload = try CaptureEncoding.payload(
                 capture: capture, options: options, path: path
@@ -104,9 +110,9 @@ public struct CaptureService {
                 rawApp.trimmingCharacters(in: .whitespacesAndNewlines), using: apps
             )
             let window = try resolveWindow(app: app, explicitID: explicitWindow)
-            let capture = try backend.captureWindow(
+            let capture = try captureWindowMasked(
                 windowID: window.id, frame: window.frame, backingScale: window.scale,
-                options: CaptureRequestOptions(format: .png)
+                pid: window.pid, options: CaptureRequestOptions(format: .png)
             )
             var payload: [String: Any] = [
                 "hash": capture.hash,
