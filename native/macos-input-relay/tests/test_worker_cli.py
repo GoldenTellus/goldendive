@@ -534,7 +534,7 @@ def test_control_live_no_taps():
         ctl = os.path.join(work, "ctl.sock")
         audit = os.path.join(work, "audit.jsonl")
         args = [WORKER] + common + [
-            "--whitelist-self", "--duration-ms", "15000",
+            "--whitelist-self", "--duration-ms", "60000",
             "--audit", audit, "--control-socket", ctl,
         ]
         proc = subprocess.Popen(args, stdout=subprocess.PIPE,
