@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 use crate::jsonrpc::{
     error, parse_request, parse_request_value, success, RpcError, INVALID_PARAMS, METHOD_NOT_FOUND,
 };
-use crate::registry::{dispatch, ToolHandler, ToolResult};
+use crate::registry::{dispatch_with_identity, CallIdentity, ToolHandler, ToolResult};
 use crate::tools;
 
 pub const DEFAULT_PROTOCOL_VERSION: &str = "2025-03-26";
@@ -32,8 +32,13 @@ impl<'a> McpServer<'a> {
 
     /// Handle one JSON-RPC line. Notifications return None (no response).
     pub fn handle_line(&self, line: &str) -> Option<String> {
+        self.handle_line_with_identity(line, &CallIdentity::default())
+    }
+
+    /// Handle one JSON-RPC line with a per-request caller identity (client token).
+    pub fn handle_line_with_identity(&self, line: &str, identity: &CallIdentity) -> Option<String> {
         let response = match parse_request(line) {
-            Ok((id, request)) => self.dispatch_request(id, &request),
+            Ok((id, request)) => self.dispatch_request(id, &request, identity),
             Err(e) => Some(error(None, &e)),
         };
         response.map(|v| v.to_string())
@@ -41,13 +46,27 @@ impl<'a> McpServer<'a> {
 
     /// Handle an already-parsed JSON-RPC request value.
     pub fn handle_value(&self, value: Value) -> Option<Value> {
+        self.handle_value_with_identity(value, &CallIdentity::default())
+    }
+
+    /// Handle an already-parsed JSON-RPC request value with caller identity.
+    pub fn handle_value_with_identity(
+        &self,
+        value: Value,
+        identity: &CallIdentity,
+    ) -> Option<Value> {
         match parse_request_value(value) {
-            Ok((id, request)) => self.dispatch_request(id, &request),
+            Ok((id, request)) => self.dispatch_request(id, &request, identity),
             Err(e) => Some(error(None, &e)),
         }
     }
 
-    fn dispatch_request(&self, id: Option<Value>, request: &Value) -> Option<Value> {
+    fn dispatch_request(
+        &self,
+        id: Option<Value>,
+        request: &Value,
+        identity: &CallIdentity,
+    ) -> Option<Value> {
         let method = request["method"].as_str().unwrap_or_default();
         let params = &request["params"];
         if method.starts_with("notifications/") {
@@ -59,7 +78,7 @@ impl<'a> McpServer<'a> {
             "initialize" => Some(success(id, self.initialize(params))),
             "ping" => Some(success(id, json!({}))),
             "tools/list" => Some(success(id, self.tools_list())),
-            "tools/call" => match self.tools_call(params) {
+            "tools/call" => match self.tools_call(params, identity) {
                 Ok(result) => Some(success(id, tool_result_json(&result))),
                 Err(e) => Some(error(id, &e)),
             },
@@ -99,7 +118,7 @@ impl<'a> McpServer<'a> {
         json!({"tools": list})
     }
 
-    fn tools_call(&self, params: &Value) -> Result<ToolResult, RpcError> {
+    fn tools_call(&self, params: &Value, identity: &CallIdentity) -> Result<ToolResult, RpcError> {
         let Some(name) = params.get("name").and_then(Value::as_str) else {
             return Err(RpcError::new(
                 INVALID_PARAMS,
@@ -116,7 +135,7 @@ impl<'a> McpServer<'a> {
                 ))
             }
         };
-        Ok(dispatch(self.handler, name, args))
+        Ok(dispatch_with_identity(self.handler, name, args, identity))
     }
 }
 

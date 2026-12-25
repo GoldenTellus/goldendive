@@ -14,7 +14,9 @@ pub mod runtime;
 pub mod serve;
 pub mod status;
 pub mod stop;
+pub mod token;
 pub mod traces;
+pub mod trust;
 pub mod update;
 
 use serde_json::json;
@@ -172,6 +174,8 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
         "mcp" => mcp::run(rest),
         "run" => run::run(rest),
         "stop" => stop::run(rest),
+        "token" => token::run(rest),
+        "trust" => trust::run(rest),
         "update" => update::run(rest),
         other => Err(CliError::UnknownCommand(other.into())),
     }
@@ -189,6 +193,8 @@ fn command_help(topic: &str) -> Option<String> {
         "mcp" => mcp::help(),
         "run" => run::help(),
         "stop" => stop::help(),
+        "token" => token::help(),
+        "trust" => trust::help(),
         "update" => update::help(),
         "help" | "--help" | "-h" => usage(),
         _ => return None,
@@ -199,7 +205,7 @@ pub fn usage() -> String {
     [
         "goldendive — unified desktop AI agent",
         "usage: goldendive <command> [options]",
-        "commands: status, doctor, serve, mcp, run, stop, traces, logs, queue, models, update",
+        "commands: status, doctor, serve, mcp, run, stop, traces, logs, queue, models, token, trust, update",
         "         help [command], version",
         "exit codes: 0 ok, 1 runtime/io, 2 invalid args, 3 unavailable, 4 conflict, 5 unauthorized",
         "all commands accept --json where applicable; use 'goldendive help <command>' for details",
@@ -233,7 +239,7 @@ mod tests {
     fn help_flag_works_for_every_command_and_exit_codes_are_stable() {
         for cmd in [
             "status", "doctor", "serve", "mcp", "run", "stop", "traces", "logs", "queue", "models",
-            "update",
+            "token", "trust", "update",
         ] {
             let out = run(&[cmd.into(), "--help".into()]).unwrap();
             assert!(out.contains("usage: goldendive"), "{cmd}: {out}");

@@ -1,11 +1,13 @@
 //! Unified MCP tool catalog (16 tools), transports and handlers (scope A-04/A-05).
 #![forbid(unsafe_code)]
 
+pub mod client_tokens;
 pub mod clock;
 pub mod control_plane;
 pub mod endpoint;
 mod endpoint_mcp;
 pub mod handler;
+mod handler_scope;
 mod handler_tools;
 pub mod health;
 pub mod helper_backend;
@@ -34,6 +36,14 @@ pub mod tools;
 pub mod transport;
 pub mod validate;
 
+pub use client_tokens::{
+    app_not_allowed_result, app_scope_for_tool, authenticate_request, client_identity,
+    client_label, extract_bearer, hash_secret, http_error_json, is_high_risk_app, normalize_apps,
+    validate_app, AppError, AppScope, AuthDecision, AuthFailure, BearerExtract, ClientGrant,
+    CreatedToken, PublicToken, RevokedToken, TokenError, TokenStore, TrustAllowlist, TrustStore,
+    TrustUpdate, HIGH_RISK_APPS, MAX_APP_CHARS, MAX_TOKENS, MAX_TOKEN_NAME_CHARS, TOKENS_FILE,
+    TOKEN_SCOPE_DENIED, TOKEN_SECRET_PREFIX, TRUST_FILE,
+};
 pub use control_plane::{
     guides_from_catalog, handle_control_request, is_control_path, is_task_tool_allowed,
     parse_approve_request, parse_stop_request, parse_task_request, providers_from_config,
@@ -64,7 +74,9 @@ pub use policy::{
     AuthPolicy, AuthPolicyError, BearerToken, HttpPolicy, SessionPolicy, MCP_TOKEN_ENV,
 };
 pub use rate_limit::{RateLimitConfig, RateLimiter};
-pub use registry::{dispatch, ToolError, ToolHandler, ToolResult};
+pub use registry::{
+    dispatch, dispatch_with_identity, CallIdentity, ToolError, ToolHandler, ToolResult,
+};
 pub use runtime::{ActRequest, ObserveRequest, RuntimeBackend, TaskRequest};
 pub use server::{tool_result_json, McpServer};
 pub use session::{McpSessionStore, SessionConfig, SessionError, SessionInfo};

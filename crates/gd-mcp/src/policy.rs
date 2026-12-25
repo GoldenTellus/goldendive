@@ -2,6 +2,7 @@
 use std::fmt;
 use std::time::Duration;
 
+use crate::client_tokens::TokenStore;
 use crate::origin::OriginPolicy;
 use crate::rate_limit::RateLimitConfig;
 
@@ -129,6 +130,10 @@ pub struct HttpPolicy {
     pub max_requests_per_connection: usize,
     /// Require bearer auth on `/health` and `/status` too (off by default for local probes).
     pub protect_health: bool,
+    /// Optional per-client token store (`tokens.json`), hot-reloaded per request.
+    /// When set, unknown/revoked bearer secrets are rejected with `401 invalid_token`
+    /// and per-client tokens are only allowed on `/mcp` (other routes `403`).
+    pub client_tokens: Option<TokenStore>,
 }
 
 impl Default for HttpPolicy {
@@ -143,6 +148,7 @@ impl Default for HttpPolicy {
             max_connections: 32,
             max_requests_per_connection: 128,
             protect_health: false,
+            client_tokens: None,
         }
     }
 }
@@ -199,6 +205,18 @@ impl HttpPolicy {
 
     pub fn with_max_requests_per_connection(mut self, max: usize) -> Self {
         self.max_requests_per_connection = max.max(1);
+        self
+    }
+
+    /// Enable per-client bearer tokens from a hot-reloading token store.
+    pub fn with_client_tokens(mut self, store: TokenStore) -> Self {
+        self.client_tokens = Some(store);
+        self
+    }
+
+    /// Enable per-client bearer tokens from a `tokens.json` path.
+    pub fn with_client_tokens_path(mut self, path: impl Into<std::path::PathBuf>) -> Self {
+        self.client_tokens = Some(TokenStore::new(path));
         self
     }
 }

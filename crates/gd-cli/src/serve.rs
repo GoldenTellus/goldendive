@@ -13,7 +13,7 @@ use gd_mcp::origin::OriginPolicy;
 use gd_mcp::policy::{AuthPolicy, HttpPolicy, SessionPolicy};
 use gd_mcp::{
     AgentTaskRuntime, ControlPlane, CoreToolHandler, McpHttpServer, McpServer, McpSessionStore,
-    SessionConfig, DEFAULT_HTTP_TIMEOUT,
+    SessionConfig, TokenStore, DEFAULT_HTTP_TIMEOUT,
 };
 use gd_protocol::Mode;
 use serde_json::{json, Value};
@@ -32,6 +32,8 @@ pub fn help() -> String {
         "  --token TOKEN            require bearer auth (>=32 printable ASCII bytes; never printed)",
         "  --token-env VAR          read bearer token from VAR (default when set: GOLDENDIVE_MCP_TOKEN)",
         "  --no-token               explicitly disable bearer auth on loopback",
+        "per-client tokens from state_dir/tokens.json are hot-reloaded for /mcp",
+        "  (Authorization: Bearer gd_tok_...; scoped to allowedApps, non-/mcp routes 403)",
         "  --origin ORIGIN          allow an extra Origin (repeatable; loopback origins always allowed)",
         "  --reject-origin          refuse any request carrying an Origin header",
         "  --helper-socket PATH     native helper Unix socket (default: state_dir/native.sock)",
@@ -372,7 +374,8 @@ pub fn start(mut options: ServeOptions) -> Result<ServeHandle, CliError> {
         .with_auth(auth)
         .with_origin(origin_policy)
         .with_session_policy(SessionPolicy::Optional)
-        .with_sse_keep_alive(options.sse_keep_alive);
+        .with_sse_keep_alive(options.sse_keep_alive)
+        .with_client_tokens(TokenStore::for_state_paths(&paths));
     let sessions = McpSessionStore::new(SessionConfig::default());
     let http = McpHttpServer::bind(SocketAddr::new(options.host, options.port))
         .map_err(|error| {

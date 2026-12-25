@@ -8,6 +8,7 @@ use crate::http::{
 };
 use crate::jsonrpc::{error, RpcError, INVALID_REQUEST, PARSE_ERROR};
 use crate::policy::SessionPolicy;
+use crate::registry::CallIdentity;
 use crate::server::McpServer;
 use crate::session::SessionError;
 use crate::sse::parse_last_event_id;
@@ -17,6 +18,7 @@ pub(crate) fn handle_post(
     state: &HttpState,
     headers: &[(String, String)],
     body: &[u8],
+    identity: &CallIdentity,
 ) -> HttpResponse {
     if !content_type_ok(headers) {
         return empty(415);
@@ -57,7 +59,7 @@ pub(crate) fn handle_post(
         );
         return json_response(400, payload.to_string().into_bytes());
     };
-    let Some(output) = server.handle_line(text) else {
+    let Some(output) = server.handle_line_with_identity(text, identity) else {
         return empty(202);
     };
     let status = response_status(&output);
