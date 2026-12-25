@@ -8,10 +8,7 @@ use std::path::{Path, PathBuf};
 #[cfg(unix)]
 use std::time::{Duration, Instant};
 
-#[cfg(unix)]
-use serde_json::Value;
-
-use serde_json::json;
+use serde_json::{json, Value};
 
 use super::report::{self, OpResult};
 
