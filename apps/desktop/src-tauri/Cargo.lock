@@ -1019,6 +1019,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b1f9e3d69d39e4862ffed03ed071a76f9a13ba1d9109d355b0f0aa6b15e393c4"
 dependencies = [
  "futures-core",
+ "futures-sink",
 ]
 
 [[package]]
@@ -1132,6 +1133,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "gd-live"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "gd-agent",
+ "gd-core",
+ "gd-model",
+ "gd-stt",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite",
+]
+
+[[package]]
+name = "gd-macos-client"
+version = "0.1.0"
+dependencies = [
+ "gd-platform",
+ "serde_json",
+]
+
+[[package]]
 name = "gd-mcp"
 version = "0.1.0"
 dependencies = [
@@ -1192,6 +1215,15 @@ version = "0.1.0"
 dependencies = [
  "gd-protocol",
  "serde",
+]
+
+[[package]]
+name = "gd-stt"
+version = "0.1.0"
+dependencies = [
+ "gd-macos-client",
+ "reqwest 0.12.28",
+ "serde_json",
 ]
 
 [[package]]
@@ -1440,11 +1472,14 @@ dependencies = [
  "gd-config",
  "gd-core",
  "gd-desktop",
+ "gd-live",
+ "gd-macos-client",
  "gd-mcp",
  "gd-model",
  "gd-platform",
  "gd-protocol",
  "gd-safety",
+ "gd-stt",
  "log",
  "serde",
  "serde_json",
@@ -2760,6 +2795,7 @@ checksum = "eddd3ca559203180a307f12d114c268abf583f59b03cb906fd0b3ff8646c1147"
 dependencies = [
  "base64 0.22.1",
  "bytes",
+ "futures-channel",
  "futures-core",
  "futures-util",
  "http",
