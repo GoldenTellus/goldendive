@@ -148,11 +148,35 @@ fn build_steps(items: &[Value]) -> Result<Vec<Step>, ToolError> {
             return Err(invalid(&path, "step must not be empty"));
         }
         let op = canonical_step_op(object, &path)?;
-        let mut step = Step::new(format!("s{}", index + 1), op);
-        step.args = item.clone();
+        let mut step = Step::new(format!("s{}", index + 1), op.clone());
+        step.args = normalize_step_args(&op, item);
         steps.push(step);
     }
     Ok(steps)
+}
+
+/// Normalize MCP shorthand step keys into the canonical arg fields consumed by
+/// `gd-core` validation/ SafetyGate (e.g. `{"type": "..."}` -> `text`).
+fn normalize_step_args(op: &str, item: &Value) -> Value {
+    let mut args = item.clone();
+    let Some(object) = args.as_object_mut() else {
+        return args;
+    };
+    match op {
+        "text.type" => ensure_alias(object, &["text"], "type", "text"),
+        "key.chord" => ensure_alias(object, &["keys", "key"], "press", "key"),
+        _ => {}
+    }
+    args
+}
+
+fn ensure_alias(object: &mut Map<String, Value>, existing: &[&str], source: &str, target: &str) {
+    if existing.iter().any(|key| object.contains_key(*key)) {
+        return;
+    }
+    if let Some(value) = object.get(source).and_then(Value::as_str) {
+        object.insert(target.to_string(), Value::String(value.to_string()));
+    }
 }
 
 fn canonical_step_op(object: &Map<String, Value>, path: &str) -> Result<String, ToolError> {

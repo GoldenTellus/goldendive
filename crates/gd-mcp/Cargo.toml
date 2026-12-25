@@ -13,4 +13,6 @@ gd-discovery = { path = "../gd-discovery" }
 gd-platform = { path = "../gd-platform" }
 gd-protocol = { path = "../gd-protocol" }
 gd-safety = { path = "../gd-safety" }
+async-trait = "0.1"
 serde_json.workspace = true
+tokio = { workspace = true, features = ["rt", "macros"] }

@@ -112,6 +112,11 @@ impl McpHttpServer {
         self
     }
 
+    pub fn with_control_plane(mut self, control: crate::control_plane::ControlPlane) -> Self {
+        self.state = self.state.with_control_plane(control);
+        self
+    }
+
     /// Shared session/event handle (publish notifications or inspect counts).
     pub fn sessions(&self) -> McpSessionStore {
         self.state.sessions.clone()

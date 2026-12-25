@@ -2,12 +2,15 @@
 #![forbid(unsafe_code)]
 
 pub mod clock;
+pub mod control_plane;
 pub mod endpoint;
 mod endpoint_mcp;
 pub mod handler;
 mod handler_tools;
 pub mod health;
 pub mod helper_backend;
+pub mod helper_executor;
+pub mod helper_socket;
 pub mod http;
 mod http_head;
 pub mod http_server;
@@ -15,6 +18,7 @@ mod http_server_io;
 mod http_stream;
 mod http_wire;
 pub mod jsonrpc;
+pub mod live;
 pub mod origin;
 pub mod plan;
 pub mod policy;
@@ -30,6 +34,13 @@ pub mod tools;
 pub mod transport;
 pub mod validate;
 
+pub use control_plane::{
+    guides_from_catalog, handle_control_request, is_control_path, is_task_tool_allowed,
+    parse_approve_request, parse_task_request, providers_from_config, AgentTaskRequest,
+    AgentTaskRuntime, AgentTaskStatus, ApproveMode, ApproveRequest, ControlError, ControlPlane,
+    PendingApproval, TaskStepRecord, TaskUpdate, AGENT_TASK_APPROVE_PATH, AGENT_TASK_PATH,
+    GUIDES_PATH, PROVIDERS_PATH, TASK_ALLOWED_TOOLS, TASK_STEP_RETENTION,
+};
 pub use endpoint::{
     handle_http_action, handle_http_request_with, HttpAction, HttpState, HttpStream, HEALTH_PATH,
     STATUS_PATH,
@@ -40,8 +51,13 @@ pub use helper_backend::{
     is_helper_op_allowed_for_mcp, HelperBackend, HelperCall, MCP_DENIED_HELPER_OPS,
     MCP_READONLY_HELPER_OPS,
 };
+pub use helper_executor::HelperExecutor;
+pub use helper_socket::{
+    SocketHelperCall, DEFAULT_HELPER_TIMEOUT, HELPER_TOKEN_ENV, MAX_HELPER_LINE_BYTES,
+};
 pub use http::{handle_http_request, header_value, HttpResponse};
 pub use http_server::{McpHttpServer, DEFAULT_HTTP_TIMEOUT};
+pub use live::{LiveRuntimeBackend, RuntimePolicy, TaskPlanner};
 pub use origin::OriginPolicy;
 pub use policy::{
     AuthPolicy, AuthPolicyError, BearerToken, HttpPolicy, SessionPolicy, MCP_TOKEN_ENV,
