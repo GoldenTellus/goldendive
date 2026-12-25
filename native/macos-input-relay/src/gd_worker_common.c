@@ -2,7 +2,6 @@
 // gd_worker_common.c — Shared worker engine setup/status/output helpers.
 
 #include "gd_worker.h"
-#include "gd_sender_identity.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,19 +26,8 @@ static void setup_cfg(const gd_worker_opts *o, gd_active_config *cfg,
 }
 
 static int add_whitelist(const gd_worker_opts *o, gd_active_engine *e,
-                         int simulate, char *err, size_t errcap) {
-    if (!simulate && o->whitelist_self) {
-        gd_sender_identity self;
-        if (gd_sender_identity_self(&self) == 0 &&
-            gd_sender_identity_valid(&self)) {
-            self.identity_flags |= GD_SENDER_REQUIRE_VALID_SIGNATURE;
-            if (self.team_id[0] != '\0' &&
-                (self.identity_flags & GD_IDENTITY_FLAG_ADHOC) == 0) {
-                self.identity_flags |= GD_SENDER_REQUIRE_TEAM_ID;
-            }
-            (void)gd_active_add_sender(e, &self);
-        }
-    }
+                         char *err, size_t errcap) {
+    if (o->whitelist_self) (void)gd_worker_add_self_whitelist(e);
     for (int i = 0; i < o->whitelist_count; i++) {
         gd_sender_identity id;
         if (gd_worker_parse_whitelist(o->whitelists[i], &id) != 0) {
@@ -64,7 +52,7 @@ int gd_worker_setup_engine(const gd_worker_opts *o, gd_active_engine *e,
     if (o->generation > 0) {
         gd_active_set_generation(e, (uint64_t)o->generation);
     }
-    if (add_whitelist(o, e, simulate, err, errcap) != 0) return -1;
+    if (add_whitelist(o, e, err, errcap) != 0) return -1;
 
     gd_active_runtime_init(rt, e, audit);
     gd_safety_policy pol;

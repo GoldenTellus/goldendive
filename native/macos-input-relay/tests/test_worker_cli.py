@@ -56,6 +56,18 @@ def test_status():
     print("[PASS] worker --status JSON")
 
 
+def test_whitelist_self_flag():
+    for flag in ("--whitelist-self", "--no-whitelist-self"):
+        d, p = jrun(["--status", "--json", flag])
+        assert d["ok"] is True and d["mode"] == "status"
+        no_token_leak(p.stdout + p.stderr)
+    ev = f"type=keydown,tap=3,f41=4242,keycode=0x00,{SENDER}"
+    d, _ = jrun(["--run", "--once", "--dry-run", "--json", "--whitelist-self",
+                 "--whitelist", WL, "--simulate", ev])
+    assert d["results"][0]["decision"] == "relay"
+    print("[PASS] --whitelist-self/--no-whitelist-self flags")
+
+
 def test_dry_run_keyboard():
     ev_dn = f"type=keydown,tap=3,f41=4242,keycode=0x00,{SENDER}"
     ev_up = f"type=keyup,tap=3,f41=4242,keycode=0x00,{SENDER}"
@@ -407,6 +419,7 @@ def test_mock_bridge_bad_token():
 
 def main():
     test_status()
+    test_whitelist_self_flag()
     test_dry_run_keyboard()
     test_sender_shape_rejection()
     test_cursor_and_same_window()

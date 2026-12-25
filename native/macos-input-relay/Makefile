@@ -4,6 +4,7 @@
 # Modifications Copyright (c) 2026 goldendive contributors.
 
 CC        := /usr/bin/clang
+AR        ?= /usr/bin/ar
 ARCH      ?= arm64
 MIN_MACOS ?= 14.0
 BUILD     := .build
@@ -46,20 +47,24 @@ WORKER_SRCS := $(CORE_SRCS) $(ACTIVE_CORE_SRCS) $(ACTIVE_RUNTIME_SRCS) \
 
 PROBE_BIN  := $(BUILD)/macos-input-probe
 WORKER_BIN := $(BUILD)/macos-input-relay-worker
+WORKER_LIB := $(BUILD)/libGoldendiveWorker.a
 PROBE_OBJDIR  := $(BUILD)/probe-obj
 WORKER_OBJDIR := $(BUILD)/worker-obj
+WORKER_LIB_OBJDIR := $(BUILD)/worker-lib-obj
 TEST_BINS := $(BUILD)/test_filter_classify $(BUILD)/test_tap_order \
              $(BUILD)/test_relay_queue $(BUILD)/test_f42_lease \
              $(BUILD)/test_offline_cases $(BUILD)/test_active_policy \
              $(BUILD)/test_active_engine
 
-.PHONY: all build worker test unit-test clean
+.PHONY: all build worker worker-lib test unit-test clean
 
 all: build
 
 build: $(PROBE_BIN) $(WORKER_BIN)
 
 worker: $(WORKER_BIN)
+
+worker-lib: $(WORKER_LIB)
 
 $(BUILD):
 	@mkdir -p $(BUILD)
@@ -84,6 +89,17 @@ $(WORKER_BIN): $(WORKER_SRCS) $(HEADERS) | $(BUILD)
 	  echo "  CC $$f"; $(CC) $(CFLAGS) -c $$f -o $$o || exit 1; \
 	done
 	$(CC) $(CFLAGS) $(WORKER_OBJDIR)/*.o $(WORKER_LDFLAGS) -o $@
+
+# Static library for embedding the worker CLI in the single-binary app.
+# gd_worker_main.c is compiled with -DGD_WORKER_NO_MAIN so only
+# gd_worker_entry_main() is exported and no second main symbol is linked.
+$(WORKER_LIB): $(WORKER_SRCS) $(HEADERS) | $(BUILD)
+	@rm -rf $(WORKER_LIB_OBJDIR) && mkdir -p $(WORKER_LIB_OBJDIR)
+	@for f in $(WORKER_SRCS); do \
+	  o=$(WORKER_LIB_OBJDIR)/$$(basename $$f .c).o; \
+	  echo "  CC $$f"; $(CC) $(CFLAGS) -DGD_WORKER_NO_MAIN -c $$f -o $$o || exit 1; \
+	done
+	$(AR) rcs $@ $(WORKER_LIB_OBJDIR)/*.o
 
 $(BUILD)/test_filter_classify: tests/test_filter_classify.c $(CORE_SRCS) $(HEADERS) | $(BUILD)
 	$(CC) $(CFLAGS) tests/test_filter_classify.c $(CORE_SRCS) -framework CoreGraphics -o $@

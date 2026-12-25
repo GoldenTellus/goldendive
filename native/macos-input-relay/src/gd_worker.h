@@ -65,6 +65,7 @@ int gd_worker_parse_event(const char *spec, uint64_t ts_usec,
                           gd_active_event *ev, char *err, size_t errcap);
 int gd_worker_parse_whitelist(const char *spec, gd_sender_identity *id);
 int gd_worker_parse_safety(const char *spec, gd_safety_input *in);
+int gd_worker_add_self_whitelist(gd_active_engine *e);
 
 int gd_worker_status(const gd_worker_opts *o);
 int gd_worker_run(const gd_worker_opts *o);

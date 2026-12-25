@@ -2,6 +2,7 @@
 // gd_worker_main.c — macos-input-relay-worker entry point.
 
 #include "gd_worker.h"
+#include "gd_worker_entry.h"
 
 #include <stdio.h>
 
@@ -13,7 +14,7 @@ int gd_worker_run(const gd_worker_opts *o) {
     return gd_worker_live_run(o);
 }
 
-int main(int argc, char **argv) {
+int gd_worker_entry_main(int argc, char **argv) {
     gd_worker_opts o;
     char err[192] = "";
     if (gd_worker_parse_args(argc, argv, &o, err, sizeof(err)) != 0) {
@@ -33,3 +34,9 @@ int main(int argc, char **argv) {
     if (o.status_mode) return gd_worker_status(&o);
     return gd_worker_run(&o);
 }
+
+#ifndef GD_WORKER_NO_MAIN
+int main(int argc, char **argv) {
+    return gd_worker_entry_main(argc, argv);
+}
+#endif
