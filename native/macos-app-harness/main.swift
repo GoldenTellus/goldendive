@@ -1,4 +1,6 @@
 import AppKit
+import AVFoundation
+import CoreGraphics
 import Foundation
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -15,13 +17,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         detail.frame = NSRect(x: 24, y: 72, width: 512, height: 68)
         let button = NSButton(title: "Check helper", target: self, action: #selector(checkHelper))
         button.frame = NSRect(x: 24, y: 24, width: 140, height: 32)
+        let extras = NSButton(title: "Request mic + input monitoring", target: self, action: #selector(requestExtras))
+        extras.frame = NSRect(x: 176, y: 24, width: 260, height: 32)
         view.addSubview(status)
         view.addSubview(detail)
         view.addSubview(button)
+        view.addSubview(extras)
         window.contentView = view
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc private func requestExtras() {
+        status.stringValue = "Requesting microphone + input monitoring..."
+        AVCaptureDevice.requestAccess(for: .audio) { granted in
+            DispatchQueue.main.async { [weak self] in
+                self?.detail.stringValue = "microphone access granted: \(granted)"
+            }
+        }
+        let listening = CGRequestListenEventAccess()
+        detail.stringValue = "input monitoring request returned: \(listening)"
     }
 
     @objc private func checkHelper() {
