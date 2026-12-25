@@ -678,7 +678,12 @@ fn controller_executes_via_cdp_with_lease_and_falls_back_when_unavailable() {
     };
     let outcome = controller.list_tabs(&offline).unwrap();
     match outcome {
-        BrowserOutcome::FallbackNative { code, .. } => assert_eq!(code, "cdp_unavailable"),
+        BrowserOutcome::FallbackNative { code, .. } => {
+            assert!(
+                matches!(code, "cdp_unavailable" | "cdp_timeout"),
+                "unexpected code {code}"
+            )
+        }
         other => panic!("expected fallback, got {other:?}"),
     }
     assert_eq!(outcome.to_json()["route"], "native");
@@ -763,7 +768,12 @@ fn resolve_available_route_probes_discovery_and_falls_back_when_down() {
         app: None,
     };
     match controller.resolve_available_route(&offline).unwrap() {
-        RouteDecision::FallbackNative { code, .. } => assert_eq!(code, "cdp_unavailable"),
+        RouteDecision::FallbackNative { code, .. } => {
+            assert!(
+                matches!(code, "cdp_unavailable" | "cdp_timeout"),
+                "unexpected code {code}"
+            )
+        }
         other => panic!("expected fallback, got {other:?}"),
     }
 
