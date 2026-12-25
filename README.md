@@ -6,7 +6,7 @@ goldendive 1.0 的目标是把三个项目的**所有功能能力满血包含**�
 
 ## 当前状态
 
-**Phase 0（规格已冻结，正在做 spike / ADR / Rust 骨架）**。
+**实现阶段（v1.0-scope-3 已冻结，核心内核 / macOS helper / Tauri 壳 / 会话垂直切片 / 插件 / 语音链路持续合并中；尚未达到 1.0 发布门槛，详见 [docs/audit/progress.md](docs/audit/progress.md)）**。
 
 ## 文档
 
