@@ -5,6 +5,14 @@ use gd_platform::{helper_candidates, PlatformKind, StatePaths};
 
 /// Build a local diagnostic report (no secrets printed) for a home + platform.
 pub fn doctor_for(home: &Path, platform: PlatformKind) -> String {
+    doctor_with_candidates(home, platform, helper_candidates(home, platform, None))
+}
+
+fn doctor_with_candidates(
+    home: &Path,
+    platform: PlatformKind,
+    candidates: Vec<std::path::PathBuf>,
+) -> String {
     let paths = StatePaths::for_home(home, platform);
     let mut lines = vec![
         format!("protocol={}", gd_protocol::PROTOCOL_ID),
@@ -40,9 +48,7 @@ pub fn doctor_for(home: &Path, platform: PlatformKind) -> String {
             config_path.display()
         ));
     }
-    let helper = helper_candidates(home, platform, None)
-        .into_iter()
-        .find(|p| p.is_file());
+    let helper = candidates.into_iter().find(|p| p.is_file());
     match helper {
         Some(path) => lines.push(format!("ok: native helper found at {}", path.display())),
         None => lines.push("warn: native helper not installed".into()),
@@ -89,7 +95,7 @@ mod tests {
     #[test]
     fn reports_missing_config_and_helper_as_warnings() {
         let home = temp_home();
-        let out = doctor_for(&home, PlatformKind::Macos);
+        let out = doctor_with_candidates(&home, PlatformKind::Macos, Vec::new());
         assert!(out.contains("protocol=goldendive.protocol.v1"));
         assert!(out.contains("warn: no config"));
         assert!(out.contains("warn: native helper not installed"));
@@ -113,14 +119,14 @@ mod tests {
         fs::create_dir_all(helper.parent().unwrap()).unwrap();
         fs::write(&helper, b"bin").unwrap();
         std::env::set_var("GD_TEST_UNSET_KEY_123", "super-secret-value");
-        let out = doctor_for(&home, PlatformKind::Macos);
+        let out = doctor_with_candidates(&home, PlatformKind::Macos, vec![helper.clone()]);
         std::env::remove_var("GD_TEST_UNSET_KEY_123");
         assert!(out.contains("ok: config parsed (1 provider(s))"));
         assert!(out.contains("provider=demo model=m key_configured=true"));
         assert!(!out.contains("super-secret-value"));
         assert!(out.contains("ok: native helper found"));
         fs::write(cfg_dir.join("config.json"), "{bad").unwrap();
-        let bad = doctor_for(&home, PlatformKind::Macos);
+        let bad = doctor_with_candidates(&home, PlatformKind::Macos, vec![helper]);
         assert!(bad.contains("fail: config.json invalid"));
         let _ = fs::remove_dir_all(&home);
     }
