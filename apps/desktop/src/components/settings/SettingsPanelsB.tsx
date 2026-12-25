@@ -107,7 +107,8 @@ export function ModelOutputPanel({ settings, onChange, onboarding, backend, onNa
         <RecipientList selection={onboarding.model} />
       </div>
       <Notice tone="info">
-        BYOK/relay/provider configuration and Keychain key storage are not wired in this shell.{" "}
+        BYOK provider config.json editing is available in the BYOK Providers section (env var names only; raw keys are
+        never stored). Relay arm/disarm and Keychain key storage are still not wired in this shell.{" "}
         <Button size="sm" variant="glass" onClick={() => onNavigate("onboarding")}>
           Open onboarding model steps
         </Button>

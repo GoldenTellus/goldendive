@@ -26,6 +26,14 @@ import {
   type PermissionStatus,
   type RelayState,
 } from "./bridgeTypes";
+import {
+  createMockHelperLifecycle,
+  MOCK_HELPER_LIFECYCLE_DETAIL,
+} from "./helperLifecycle";
+import {
+  createMockProviderConfigView,
+  MOCK_PROVIDER_CONFIG_DETAIL,
+} from "./providerConfig";
 import { MOCK_SESSION_DETAIL } from "./session";
 import { createMockSessionHistory, createMockSessionStatus } from "./sessionMock";
 
@@ -123,6 +131,10 @@ function mockPermissionItem(id: PermissionId): PermissionItem {
   };
 }
 
+export function createMockHelperLifecycleStatus() {
+  return createMockHelperLifecycle(createMockBackendData().helper);
+}
+
 export function mockPanelSpecs(): PanelSpecDto[] {
   return WINDOW_KINDS.map((kind) => {
     const spec = PANEL_SPECS[kind];
@@ -202,5 +214,32 @@ export const mockBridge: DesktopBridge = {
   },
   async subscribeSessionState() {
     return () => {};
+  },
+  async getHelperStatus() {
+    return { data: createMockHelperLifecycleStatus(), source: "mock" };
+  },
+  async startHelper() {
+    return {
+      data: createMockHelperLifecycleStatus(),
+      source: "mock",
+      error: MOCK_HELPER_LIFECYCLE_DETAIL,
+    };
+  },
+  async stopHelper() {
+    return {
+      data: createMockHelperLifecycleStatus(),
+      source: "mock",
+      error: MOCK_HELPER_LIFECYCLE_DETAIL,
+    };
+  },
+  async getProviderConfig() {
+    return { data: createMockProviderConfigView(), source: "mock" };
+  },
+  async saveProviderConfig() {
+    return {
+      data: createMockProviderConfigView(),
+      source: "mock",
+      error: MOCK_PROVIDER_CONFIG_DETAIL,
+    };
   },
 };

@@ -6,12 +6,17 @@
 //! a simulated success. The session lifecycle remains a documented stub until
 //! the session backend is wired.
 
-use serde::Serialize;
+use std::path::Path;
+use std::sync::Arc;
 
+use serde::Serialize;
+use tauri::State;
+
+use crate::helper::HelperManager;
 use crate::probe::{self, HelperHealth, RelayState};
 
 pub const WIRING_DETAIL: &str =
-    "Real helper/relay Unix-socket probes plus an in-process session service: gd-mcp ControlPlane /agent/task + LiveRuntimeBackend over the helper socket (deterministic line-DSL planner; optional model planner when provider config + key exist). Dry-run is the default; background is explicit; drive requires explicit consent + confirmation. Helper start and relay arming remain manual.";
+    "Real helper/relay Unix-socket probes plus an in-process session service: gd-mcp ControlPlane /agent/task + LiveRuntimeBackend over the helper socket (deterministic line-DSL planner; optional model planner when provider config + key exist). Dry-run is the default; background is explicit; drive requires explicit consent + confirmation. Helper start/stop are explicit lifecycle commands with an in-memory auth token; BYOK config edits config.json via gd-config.";
 pub const SESSION_READY_DETAIL: &str =
     "Session service ready: helper socket available. Use session_status/submit_task; dry-run does not dispatch OS input, background requires explicit mode, drive requires explicit consent + confirmation.";
 pub const SESSION_UNAVAILABLE_DETAIL: &str =
@@ -19,7 +24,7 @@ pub const SESSION_UNAVAILABLE_DETAIL: &str =
 pub const SESSION_UNSUPPORTED_DETAIL: &str =
     "Session service is Unix helper-socket only; helper probing/submission is unsupported on this platform.";
 
-pub const COMMANDS: [&str; 18] = [
+pub const COMMANDS: [&str; 23] = [
     "backend_status",
     "app_version",
     "helper_health",
@@ -38,6 +43,11 @@ pub const COMMANDS: [&str; 18] = [
     "task_status",
     "task_history",
     "list_pending_approval",
+    "helper_start",
+    "helper_stop",
+    "helper_status",
+    "provider_config_get",
+    "provider_config_save",
 ];
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -125,8 +135,14 @@ pub fn status_snapshot_from(helper: HelperHealth, relay: RelayState) -> BackendS
 
 /// Run both read-only socket probes concurrently and compose the status.
 pub fn status_snapshot() -> BackendStatus {
+    status_snapshot_with_auth(None)
+}
+
+/// Compose status with an optional in-memory helper auth pair (socket + token)
+/// when the desktop app started the helper.
+pub fn status_snapshot_with_auth(auth: Option<(&Path, &str)>) -> BackendStatus {
     let (helper, relay) = std::thread::scope(|scope| {
-        let helper = scope.spawn(|| probe::helper_health_snapshot(None));
+        let helper = scope.spawn(|| probe::helper_health_snapshot_with_auth(None, auth));
         let relay = scope.spawn(|| probe::relay_state_snapshot(None));
         let helper = helper.join().unwrap_or_else(|_| {
             probe::helper_unavailable("probe_panic", "helper probe thread panicked", "", false)
@@ -157,10 +173,16 @@ fn probe_panic_status() -> BackendStatus {
 
 /// Tauri command: compile metadata + live-or-unavailable helper/relay probes.
 #[tauri::command]
-pub async fn backend_status() -> BackendStatus {
-    tauri::async_runtime::spawn_blocking(status_snapshot)
-        .await
-        .unwrap_or_else(|_| probe_panic_status())
+pub async fn backend_status(
+    manager: State<'_, Arc<HelperManager>>,
+) -> Result<BackendStatus, String> {
+    let auth = manager.shared_auth().snapshot();
+    Ok(tauri::async_runtime::spawn_blocking(move || match auth {
+        Some(auth) => status_snapshot_with_auth(Some((&auth.socket_path, &auth.token))),
+        None => status_snapshot_with_auth(None),
+    })
+    .await
+    .unwrap_or_else(|_| probe_panic_status()))
 }
 
 /// Tauri command: app version/build (real compile-time metadata).
@@ -171,15 +193,32 @@ pub fn app_version() -> AppVersionInfo {
 
 /// Tauri command: helper health over the Unix socket (read-only).
 /// `socket_path` overrides `GOLDENDIVE_HELPER_SOCKET`/`~/.local/state/goldendive/native.sock`.
+/// When this app started the helper, the in-memory token is attached only if
+/// the resolved probe path matches the started helper's socket.
 #[tauri::command]
-pub async fn helper_health(socket_path: Option<String>) -> HelperHealth {
-    tauri::async_runtime::spawn_blocking(move || {
-        probe::helper_health_snapshot(socket_path.as_deref())
+pub async fn helper_health(
+    manager: State<'_, Arc<HelperManager>>,
+    socket_path: Option<String>,
+) -> Result<HelperHealth, String> {
+    let target = socket_path
+        .as_deref()
+        .filter(|value| !value.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(probe::default_helper_socket_path);
+    let token = target
+        .as_ref()
+        .and_then(|path| manager.token_for_socket(path));
+    Ok(tauri::async_runtime::spawn_blocking(move || match target {
+        Some(path) => probe::helper_health_snapshot_with_auth(
+            socket_path.as_deref(),
+            token.as_deref().map(|token| (path.as_path(), token)),
+        ),
+        None => probe::helper_health_snapshot_with_auth(socket_path.as_deref(), None),
     })
     .await
     .unwrap_or_else(|_| {
         probe::helper_unavailable("probe_panic", "helper probe task failed", "", false)
-    })
+    }))
 }
 
 /// Tauri command: relay worker state over the control socket (read-only).
@@ -248,12 +287,17 @@ mod tests {
         assert_eq!(status.session.state, "ready");
         assert!(!status.session.simulated);
         assert!(status.session.detail.contains("session_status"));
-        assert_eq!(status.commands.len(), 18);
+        assert_eq!(status.commands.len(), 23);
         assert!(status.commands.contains(&"open_panel"));
         assert!(status.commands.contains(&"set_panel_click_through"));
         assert!(status.commands.contains(&"session_status"));
         assert!(status.commands.contains(&"submit_task"));
         assert!(status.commands.contains(&"task_history"));
+        assert!(status.commands.contains(&"helper_start"));
+        assert!(status.commands.contains(&"helper_stop"));
+        assert!(status.commands.contains(&"helper_status"));
+        assert!(status.commands.contains(&"provider_config_get"));
+        assert!(status.commands.contains(&"provider_config_save"));
         assert!(status.backend_wiring.contains("in-process session service"));
     }
 

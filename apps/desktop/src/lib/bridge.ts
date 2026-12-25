@@ -20,6 +20,15 @@ import {
 } from "./bridgeTypes";
 import { createMockBackendData, mockBridge, mockPanelSpecs } from "./bridgeMock";
 import {
+  helperLifecycleUnavailable,
+  type HelperLifecycleStatus,
+} from "./helperLifecycle";
+import {
+  providerConfigUnavailable,
+  type ProviderConfigInput,
+  type ProviderConfigView,
+} from "./providerConfig";
+import {
   PANEL_STATE_EVENT,
   createUnavailablePanelSnapshot,
   type PanelId,
@@ -39,7 +48,30 @@ import {
 import { createMockSessionStatus } from "./sessionMock";
 
 export * from "./bridgeTypes";
-export { createMockBackendData, mockBridge, mockPanelSpecs } from "./bridgeMock";
+export { createMockBackendData, createMockHelperLifecycleStatus, mockBridge, mockPanelSpecs } from "./bridgeMock";
+export {
+  HELPER_TCC_NOTE,
+  createMockHelperLifecycle,
+  helperCanStart,
+  helperCanStop,
+  helperLifecycleLabel,
+  helperLifecycleTone,
+  helperLifecycleUnavailable,
+  type HelperLifecycleStatus,
+  type HelperPreflight,
+} from "./helperLifecycle";
+export {
+  MOCK_PROVIDER_CONFIG_DETAIL,
+  PROVIDER_CONFIG_NOTE,
+  createMockProviderConfigView,
+  draftToProviderConfigInput,
+  providerConfigToDraft,
+  providerConfigUnavailable,
+  type ProviderConfigInput,
+  type ProviderConfigView,
+  type ProviderDraftEntry,
+  type ProviderEntry,
+} from "./providerConfig";
 export {
   createMockSessionHistory,
   createMockSessionPanelState,
@@ -275,6 +307,17 @@ export function createTauriBridge(
       };
     }
   }
+  async function lifecycleCall<T>(
+    command: string,
+    unavailable: (message: string) => T,
+    args?: Record<string, unknown>,
+  ): Promise<BridgeData<T>> {
+    const result = await sessionCall(command, unavailable, args);
+    if (result.error && !result.errorCode) {
+      result.errorCode = "ipc_error";
+    }
+    return result;
+  }
   const unavailablePanels = (message: string) => createUnavailablePanelSnapshot(message);
   return {
     kind: "tauri",
@@ -337,6 +380,30 @@ export function createTauriBridge(
         return () => {};
       }
     },
+    getHelperStatus: () =>
+      lifecycleCall<HelperLifecycleStatus>("helper_status", (message) =>
+        helperLifecycleUnavailable(message, "ipc_error", "helper_status"),
+      ),
+    startHelper: (socketPath?: string) =>
+      lifecycleCall<HelperLifecycleStatus>(
+        "helper_start",
+        (message) => helperLifecycleUnavailable(message, "ipc_error", "helper_start"),
+        socketPath === undefined ? undefined : { socketPath },
+      ),
+    stopHelper: () =>
+      lifecycleCall<HelperLifecycleStatus>("helper_stop", (message) =>
+        helperLifecycleUnavailable(message, "ipc_error", "helper_stop"),
+      ),
+    getProviderConfig: () =>
+      lifecycleCall<ProviderConfigView>("provider_config_get", (message) =>
+        providerConfigUnavailable(message, "ipc_error", "provider_config_get"),
+      ),
+    saveProviderConfig: (input: ProviderConfigInput) =>
+      lifecycleCall<ProviderConfigView>(
+        "provider_config_save",
+        (message) => providerConfigUnavailable(message, "ipc_error", "provider_config_save"),
+        { input },
+      ),
   };
 }
 

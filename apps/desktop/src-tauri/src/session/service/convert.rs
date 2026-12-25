@@ -38,7 +38,7 @@ impl SessionService {
                 items
                     .iter()
                     .filter_map(Value::as_str)
-                    .map(|app| self.redactor.sanitize_bounded(app, 128))
+                    .map(|app| self.redactor().sanitize_bounded(app, 128))
                     .collect()
             })
             .unwrap_or_default();
@@ -68,8 +68,8 @@ impl SessionService {
                 let code = value.get("code").and_then(Value::as_str)?;
                 let message = value.get("message").and_then(Value::as_str).unwrap_or("");
                 Some(TaskErrorView {
-                    code: self.redactor.sanitize_bounded(code, 64),
-                    message: self.redactor.sanitize(message),
+                    code: self.redactor().sanitize_bounded(code, 64),
+                    message: self.redactor().sanitize(message),
                 })
             });
         let summary = task_summary(&mode, &steps, steps_total, pending.as_ref());
@@ -112,20 +112,20 @@ impl SessionService {
         Some(TaskStepView {
             step: item.get("step").and_then(Value::as_u64).unwrap_or(0),
             tool: self
-                .redactor
+                .redactor()
                 .sanitize_bounded(item.get("tool").and_then(Value::as_str)?, 64),
             app: item
                 .get("app")
                 .and_then(Value::as_str)
-                .map(|app| self.redactor.sanitize_bounded(app, 128)),
+                .map(|app| self.redactor().sanitize_bounded(app, 128)),
             effect: item
                 .get("effect")
                 .and_then(Value::as_str)
-                .map(|effect| self.redactor.sanitize_bounded(effect, 64)),
+                .map(|effect| self.redactor().sanitize_bounded(effect, 64)),
             note: item
                 .get("note")
                 .and_then(Value::as_str)
-                .map(|note| self.redactor.sanitize_bounded(note, 200)),
+                .map(|note| self.redactor().sanitize_bounded(note, 200)),
         })
     }
 
@@ -142,19 +142,19 @@ impl SessionService {
             .map(|receipt| ReceiptView {
                 step_id: receipt.step_id,
                 ok: receipt.ok,
-                effect: self.redactor.sanitize_bounded(&receipt.effect, 64),
+                effect: self.redactor().sanitize_bounded(&receipt.effect, 64),
                 route: receipt
                     .route
-                    .map(|route| self.redactor.sanitize_bounded(&route, 64)),
+                    .map(|route| self.redactor().sanitize_bounded(&route, 64)),
                 error_code: receipt
                     .error_code
-                    .map(|code| self.redactor.sanitize_bounded(&code, 64)),
+                    .map(|code| self.redactor().sanitize_bounded(&code, 64)),
                 hint: receipt
                     .hint
-                    .map(|hint| self.redactor.sanitize_bounded(&hint, 200)),
+                    .map(|hint| self.redactor().sanitize_bounded(&hint, 200)),
                 evidence: receipt
                     .evidence
-                    .map(|evidence| self.redactor.sanitize_bounded(&evidence, 200)),
+                    .map(|evidence| self.redactor().sanitize_bounded(&evidence, 200)),
             })
             .collect()
     }
@@ -197,7 +197,7 @@ impl SessionService {
         };
         Some(PendingApprovalView {
             approval_id,
-            name: self.redactor.sanitize_bounded(
+            name: self.redactor().sanitize_bounded(
                 value
                     .get("name")
                     .and_then(Value::as_str)
@@ -206,14 +206,14 @@ impl SessionService {
             ),
             args,
             app: self
-                .redactor
+                .redactor()
                 .sanitize_bounded(value.get("app").and_then(Value::as_str).unwrap_or(""), 128),
             target: value.get("target").cloned().unwrap_or(Value::Null),
             secure_field: value
                 .get("secure_field")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
-            reason: self.redactor.sanitize(&reason),
+            reason: self.redactor().sanitize(&reason),
             drive_consent,
             approval_seconds,
             expires_at_ms,

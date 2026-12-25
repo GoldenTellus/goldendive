@@ -272,7 +272,7 @@ pub fn default_relay_socket_path() -> Option<PathBuf> {
 }
 
 #[cfg(unix)]
-fn current_uid() -> u32 {
+pub(crate) fn current_uid() -> u32 {
     extern "C" {
         fn geteuid() -> u32;
     }
@@ -287,15 +287,31 @@ fn current_uid() -> u32 {
 
 /// Probe the helper using the env/default socket path.
 pub fn helper_health_snapshot(socket_path_override: Option<&str>) -> HelperHealth {
+    helper_health_snapshot_with_auth(socket_path_override, None)
+}
+
+/// Probe the helper using the env/default socket path, optionally with the
+/// in-memory auth token for a helper started by this app. The in-memory token
+/// is only attached when its recorded socket path matches the probe target; it
+/// is never sent to a different/foreign socket.
+pub fn helper_health_snapshot_with_auth(
+    socket_path_override: Option<&str>,
+    in_memory_auth: Option<(&Path, &str)>,
+) -> HelperHealth {
     #[cfg(unix)]
     {
         let path = socket_path_override
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
             .or_else(default_helper_socket_path);
-        let token = env_helper_token();
         match path {
-            Some(path) => probe_helper_path(&path, token.as_deref()),
+            Some(path) => {
+                let scoped_token = in_memory_auth
+                    .filter(|(auth_path, _)| *auth_path == path.as_path())
+                    .map(|(_, token)| token.to_string());
+                let token = scoped_token.or_else(env_helper_token);
+                probe_helper_path(&path, token.as_deref())
+            }
             None => helper_unavailable(
                 "unavailable",
                 "helper socket path unavailable: HOME is not set and no socket path override was given",
@@ -306,7 +322,7 @@ pub fn helper_health_snapshot(socket_path_override: Option<&str>) -> HelperHealt
     }
     #[cfg(not(unix))]
     {
-        let _ = socket_path_override;
+        let _ = (socket_path_override, in_memory_auth);
         helper_unavailable(
             "unsupported",
             "helper socket probing is only implemented on Unix",

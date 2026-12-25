@@ -39,7 +39,7 @@ impl DesktopTaskRuntime {
         if reasons.is_empty() {
             reasons.push("confirmation required".into());
         }
-        let reason = self.redactor.sanitize(&reasons.join("; "));
+        let reason = self.redactor().sanitize(&reasons.join("; "));
         let tools = task_tools(&plan);
         let name = if drive_consent {
             "drive_consent"

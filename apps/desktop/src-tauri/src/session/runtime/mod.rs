@@ -25,6 +25,7 @@ use gd_mcp::{
 use gd_protocol::Mode;
 use serde_json::json;
 
+use crate::helper::SharedHelperAuth;
 use crate::probe::{self, HelperHealth};
 use crate::session::planner::ModelLinePlanner;
 use crate::session::redact::Redactor;
@@ -39,6 +40,7 @@ pub const HELPER_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub struct DesktopTaskRuntime {
     backend: Option<Arc<LiveRuntimeBackend>>,
+    dynamic_auth: Option<SharedHelperAuth>,
     probe: Arc<dyn Fn() -> HelperHealth + Send + Sync>,
     model_config_path: Option<PathBuf>,
     injected_model: Option<Arc<dyn ModelLinePlanner>>,
@@ -73,10 +75,37 @@ impl DesktopTaskRuntime {
         let redactor = Redactor::new(token);
         Self {
             backend,
+            dynamic_auth: None,
             probe,
             model_config_path: None,
             injected_model: None,
             redactor,
+            state: Mutex::new(RuntimeState::default()),
+            submission: Mutex::new(None),
+            next_approval: AtomicU64::new(1),
+        }
+    }
+
+    /// Runtime driven by the shared in-memory auth of a helper started by this
+    /// app. When no owned helper is present, probes fall back to env/default
+    /// socket semantics (external helper detection with honest auth reporting).
+    pub fn from_shared_helper_auth(auth: SharedHelperAuth) -> Self {
+        let probe_auth = auth.clone();
+        let probe = Arc::new(move || match probe_auth.snapshot() {
+            Some(helper) => probe::probe_helper_path_with_timeout(
+                &helper.socket_path,
+                Some(&helper.token),
+                HELPER_PROBE_TIMEOUT,
+            ),
+            None => probe::helper_health_snapshot(None),
+        });
+        Self {
+            backend: None,
+            dynamic_auth: Some(auth),
+            probe,
+            model_config_path: None,
+            injected_model: None,
+            redactor: Redactor::default(),
             state: Mutex::new(RuntimeState::default()),
             submission: Mutex::new(None),
             next_approval: AtomicU64::new(1),
@@ -97,6 +126,7 @@ impl DesktopTaskRuntime {
         });
         Self {
             backend: Some(Arc::new(LiveRuntimeBackend::new(executor))),
+            dynamic_auth: None,
             probe,
             model_config_path: None,
             injected_model: None,
@@ -132,8 +162,44 @@ impl DesktopTaskRuntime {
     }
 
     pub fn redactor(&self) -> Redactor {
-        self.redactor.clone()
+        let mut redactor = self.redactor.clone();
+        if let Some(auth) = self.dynamic_auth.as_ref().and_then(|auth| auth.snapshot()) {
+            redactor = redactor.with_secrets([auth.token]);
+        }
+        if let Some(path) = &self.model_config_path {
+            redactor = redactor.with_secrets(config_env_secrets(path));
+        }
+        redactor
     }
+
+    pub(super) fn active_backend(&self) -> Option<Arc<LiveRuntimeBackend>> {
+        if let Some(backend) = &self.backend {
+            return Some(backend.clone());
+        }
+        let (socket, token) = match self.dynamic_auth.as_ref().and_then(|auth| auth.snapshot()) {
+            Some(auth) => (Some(auth.socket_path), Some(auth.token)),
+            None => (
+                probe::default_helper_socket_path(),
+                probe::env_helper_token(),
+            ),
+        };
+        let socket = socket?;
+        let call = SocketHelperCall::new(socket).with_auth_token(token);
+        Some(Arc::new(LiveRuntimeBackend::from_helper_call(call)))
+    }
+}
+
+fn config_env_secrets(path: &std::path::Path) -> Vec<String> {
+    let Ok(config) = gd_config::Config::from_file(path) else {
+        return Vec::new();
+    };
+    config
+        .providers
+        .iter()
+        .filter_map(|provider| provider.api_key_env.as_deref())
+        .filter_map(|name| std::env::var(name).ok())
+        .filter(|value| !value.trim().is_empty())
+        .collect()
 }
 
 impl AgentTaskRuntime for DesktopTaskRuntime {
@@ -157,7 +223,7 @@ impl AgentTaskRuntime for DesktopTaskRuntime {
             } else {
                 health.detail.clone()
             };
-            return Err(helper_unavailable(&self.redactor, &detail));
+            return Err(helper_unavailable(&self.redactor(), &detail));
         }
         let plan = self.plan_for(task_id, request, submission.mode)?;
         let (confirm_reasons, confirm_step) = if submission.mode == Mode::DryRun {
@@ -221,7 +287,7 @@ impl AgentTaskRuntime for DesktopTaskRuntime {
             pending
         };
         if Instant::now() >= pending.deadline {
-            return Ok(timed_out_update(&self.redactor, pending.mode));
+            return Ok(timed_out_update(&self.redactor(), pending.mode));
         }
         if !approved {
             let (code, message) = if pending.drive_consent {
@@ -229,7 +295,7 @@ impl AgentTaskRuntime for DesktopTaskRuntime {
             } else {
                 ("confirmation_denied", "approval denied by user")
             };
-            return Ok(denied_update(&self.redactor, pending.mode, code, message));
+            return Ok(denied_update(&self.redactor(), pending.mode, code, message));
         }
         match self.execute_plan(
             task_id,
@@ -244,7 +310,7 @@ impl AgentTaskRuntime for DesktopTaskRuntime {
                 let mut update = TaskUpdate::new(AgentTaskStatus::Error);
                 update.error = Some(json!({
                     "code": error.code,
-                    "message": self.redactor.sanitize(&error.message),
+                    "message": self.redactor().sanitize(&error.message),
                 }));
                 update.result = Some(json!({
                     "effect": "refused",
