@@ -1,0 +1,495 @@
+mod support;
+
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use gd_cli::http_client;
+use gd_cli::serve::{start, ServeOptions};
+use gd_mcp::{
+    AgentTaskRequest, AgentTaskRuntime, AgentTaskStatus, ControlError, TaskStepRecord, TaskUpdate,
+};
+use gd_platform::{PlatformKind, StatePaths};
+#[cfg(unix)]
+use gd_protocol::Mode;
+use serde_json::{json, Value};
+use support::TempDir;
+
+fn run_cli(args: &[&str]) -> Result<String, gd_cli::CliError> {
+    let owned: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+    gd_cli::run(&owned)
+}
+
+fn write_config(home: &Path) {
+    let dir = StatePaths::for_home(home, PlatformKind::current()).config_dir;
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("config.json"),
+        r#"{"provider":"demo","providers":[{"name":"demo","base_url":"https://example.test/v1","model":"demo-model","api_key_env":"GD_CLI_HTTP_TEST_KEY"}]}"#,
+    )
+    .unwrap();
+}
+
+#[test]
+fn serve_without_helper_returns_503_and_models_reads_control_plane_providers() {
+    let temp = TempDir::new("nohelper");
+    write_config(temp.path());
+    let options = ServeOptions {
+        home: Some(temp.path().to_path_buf()),
+        port: 0,
+        no_token: true,
+        helper_disabled: true,
+        ..ServeOptions::default()
+    };
+    let handle = start(options).expect("start serve");
+    let info = handle.info().clone();
+    assert!(info.addr.ip().is_loopback());
+    assert_eq!(info.planner, "none");
+    assert!(!info.helper.runtime_wired);
+    assert!(info.helper.socket.is_none());
+    let url = info.url.clone();
+
+    let health = http_client::get_json(&url, "/health", None, Duration::from_secs(2)).unwrap();
+    assert_eq!(health["status"], "ok");
+    assert_eq!(health["server"], "goldendive");
+
+    // Loopback-only origin policy is wired through serve: external Origin gets 403.
+    let mut stream = TcpStream::connect(info.addr).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    stream
+        .write_all(
+            b"GET /health HTTP/1.1\r\nHost: localhost\r\nOrigin: http://evil.example\r\nConnection: close\r\n\r\n",
+        )
+        .unwrap();
+    let mut raw = String::new();
+    stream.read_to_string(&mut raw).unwrap();
+    assert!(raw.starts_with("HTTP/1.1 403"), "{raw}");
+
+    // MCP HTTP dispatch works even without a helper runtime; runtime tools report unavailable.
+    let init = http_client::post_json(
+        &url,
+        "/mcp",
+        None,
+        &json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+        Duration::from_secs(2),
+    )
+    .unwrap();
+    assert_eq!(init["result"]["serverInfo"]["name"], "goldendive");
+    let status_tool = http_client::post_json(
+        &url,
+        "/mcp",
+        None,
+        &json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"status","arguments":{}}}),
+        Duration::from_secs(2),
+    )
+    .unwrap();
+    assert_eq!(status_tool["result"]["isError"], true);
+    assert_eq!(
+        status_tool["result"]["structuredContent"]["error"]["code"],
+        "capability_unavailable"
+    );
+
+    // /providers is populated from config and never includes key material.
+    let providers =
+        http_client::get_json(&url, "/providers", None, Duration::from_secs(2)).unwrap();
+    assert_eq!(providers["count"], 1);
+    assert_eq!(providers["providers"][0]["name"], "demo");
+
+    // CLI models --url reads the same control-plane list.
+    let models = run_cli(&["models", "--url", &url, "--json"]).unwrap();
+    let value: Value = serde_json::from_str(&models).unwrap();
+    assert_eq!(value["count"], 1);
+    assert_eq!(value["providers"][0]["model"], "demo-model");
+    assert!(value["providers"][0].get("api_key").is_none());
+    assert!(!models.contains("sk-"));
+
+    // CLI run returns structured 503 (no fake planner/helper).
+    let err = run_cli(&[
+        "run",
+        "click 10 20",
+        "--app",
+        "Safari",
+        "--url",
+        &url,
+        "--timeout-ms",
+        "2000",
+    ])
+    .unwrap_err();
+    assert_eq!(err.exit_code(), 3, "{err}");
+    assert_eq!(err.code(), "planner_unavailable");
+
+    // CLI stop is idempotent when idle.
+    let stop = run_cli(&["stop", "--url", &url, "--json"]).unwrap();
+    let value: Value = serde_json::from_str(&stop).unwrap();
+    assert_eq!(value["stopped"], false);
+    assert_eq!(value["status"], "idle");
+
+    // POST /shutdown sets the server's graceful-shutdown flag.
+    let shutdown =
+        http_client::post_json(&url, "/shutdown", None, &json!({}), Duration::from_secs(2))
+            .unwrap();
+    assert_eq!(shutdown["shutdown"], true);
+    handle.shutdown().unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn serve_with_fake_helper_runs_dry_run_and_explicit_background() {
+    use support::helper::FakeHelper;
+
+    let temp = TempDir::new("helper");
+    write_config(temp.path());
+    let fake = FakeHelper::start("serve", Some("s3cret-helper-token"));
+    let token = "t".repeat(32);
+    let options = ServeOptions {
+        home: Some(temp.path().to_path_buf()),
+        port: 0,
+        token: Some(token.clone()),
+        helper_socket: Some(fake.path().to_path_buf()),
+        helper_token: Some("s3cret-helper-token".into()),
+        mode: Mode::DryRun,
+        ..ServeOptions::default()
+    };
+    let handle = start(options).expect("start dry-run serve");
+    let info = handle.info().clone();
+    assert_eq!(info.auth, "bearer");
+    assert_eq!(info.planner, "line-dsl");
+    assert!(info.helper.available, "{:?}", info.helper.reason);
+    assert!(info.helper.runtime_wired);
+    assert!(!info.to_json().to_string().contains(&token));
+    let url = info.url.clone();
+
+    // Unauthorized CLI run/stop/models fail with exit code 5 and no token leak.
+    let unauthorized = run_cli(&[
+        "run",
+        "click 10 20",
+        "--app",
+        "Safari",
+        "--url",
+        &url,
+        "--json",
+    ])
+    .unwrap_err();
+    assert_eq!(unauthorized.exit_code(), 5, "{unauthorized}");
+    assert!(!unauthorized.to_string().contains(&token));
+
+    let dry_run = run_cli(&[
+        "run",
+        "click 10 20",
+        "--app",
+        "Safari",
+        "--url",
+        &url,
+        "--token",
+        &token,
+        "--json",
+    ])
+    .unwrap();
+    assert!(!dry_run.contains(&token));
+    let value: Value = serde_json::from_str(&dry_run).unwrap();
+    assert_eq!(value["status"], "done");
+    assert_eq!(value["task_id"], "task-1");
+    assert_eq!(value["steps_total"], 1);
+    assert_eq!(value["steps"][0]["tool"], "click");
+    assert_eq!(value["steps"][0]["effect"], "unverifiable");
+    assert_eq!(value["result"]["effect"], "unverifiable");
+    assert_eq!(value["result"]["mode"], "dry-run");
+    let ops_before = fake.seen_ops();
+    assert!(ops_before.iter().all(|op| op == "health"), "{ops_before:?}");
+    assert!(!ops_before.iter().any(|op| op == "click"));
+
+    // Prose needs a model planner; with only the deterministic line planner the
+    // control plane returns structured 503 instead of faking execution.
+    let prose = run_cli(&[
+        "run",
+        "please click the button",
+        "--app",
+        "Safari",
+        "--url",
+        &url,
+        "--token",
+        &token,
+    ])
+    .unwrap_err();
+    assert_eq!(prose.exit_code(), 3, "{prose}");
+    assert_eq!(prose.code(), "planner_unavailable");
+
+    // MCP tool call over loopback HTTP sees the live helper status.
+    let mcp_status = http_client::post_json(
+        &url,
+        "/mcp",
+        Some(&token),
+        &json!({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"status","arguments":{}}}),
+        Duration::from_secs(2),
+    )
+    .unwrap();
+    assert_eq!(mcp_status["result"]["isError"], false);
+    assert_eq!(
+        mcp_status["result"]["structuredContent"]["source"],
+        "helper"
+    );
+    assert_eq!(
+        mcp_status["result"]["structuredContent"]["helper"]["pid"],
+        4242
+    );
+
+    // CLI models reads /providers over authenticated loopback HTTP.
+    let models = run_cli(&["models", "--url", &url, "--token", &token, "--json"]).unwrap();
+    let value: Value = serde_json::from_str(&models).unwrap();
+    assert_eq!(value["count"], 1);
+    assert_eq!(value["providers"][0]["name"], "demo");
+
+    handle.shutdown().unwrap();
+
+    // Explicit --mode background dispatches through the real helper executor.
+    let options = ServeOptions {
+        home: Some(temp.path().to_path_buf()),
+        port: 0,
+        no_token: true,
+        helper_socket: Some(fake.path().to_path_buf()),
+        helper_token: Some("s3cret-helper-token".into()),
+        mode: Mode::Background,
+        ..ServeOptions::default()
+    };
+    let handle = start(options).expect("start background serve");
+    let url = handle.info().url.clone();
+
+    let live = run_cli(&[
+        "run",
+        "click 10 20",
+        "--app",
+        "Safari",
+        "--url",
+        &url,
+        "--json",
+    ])
+    .unwrap();
+    let value: Value = serde_json::from_str(&live).unwrap();
+    assert_eq!(value["status"], "done", "{value}");
+    assert_eq!(value["steps"][0]["tool"], "click");
+    assert_eq!(value["steps"][0]["effect"], "confirmed");
+    assert_eq!(value["result"]["effect"], "confirmed");
+    assert_eq!(value["result"]["mode"], "background");
+    let seen = fake.seen();
+    let click = seen
+        .iter()
+        .find(|request| request["op"] == "click")
+        .expect("helper click dispatched");
+    assert_eq!(click["app"], "Safari");
+    assert_eq!(click["x"], 10.0);
+    assert_eq!(click["y"], 20.0);
+    assert!(seen.iter().any(|request| request["op"] == "reset"));
+
+    // SafetyGate still runs in background mode: a confirmation-required step is
+    // refused without an approval hook instead of being dispatched.
+    let risky = run_cli(&[
+        "run",
+        "type \"delete payment\"",
+        "--app",
+        "Safari",
+        "--url",
+        &url,
+        "--json",
+    ])
+    .unwrap();
+    let value: Value = serde_json::from_str(&risky).unwrap();
+    assert_eq!(value["status"], "error", "{value}");
+    assert_eq!(value["error"]["code"], "confirmation_required");
+    assert_eq!(value["result"]["effect"], "refused");
+    assert!(!fake.seen_ops().iter().any(|op| op == "type"));
+    handle.shutdown().unwrap();
+    fake.stop();
+}
+
+#[derive(Clone)]
+struct FakeTaskRuntime {
+    begins: Arc<AtomicUsize>,
+    stops: Arc<AtomicUsize>,
+    last_request: Arc<Mutex<Option<AgentTaskRequest>>>,
+}
+
+impl FakeTaskRuntime {
+    fn new() -> Self {
+        Self {
+            begins: Arc::new(AtomicUsize::new(0)),
+            stops: Arc::new(AtomicUsize::new(0)),
+            last_request: Arc::new(Mutex::new(None)),
+        }
+    }
+}
+
+impl AgentTaskRuntime for FakeTaskRuntime {
+    fn planner_available(&self) -> bool {
+        true
+    }
+
+    fn begin(
+        &self,
+        _task_id: &str,
+        request: &AgentTaskRequest,
+    ) -> Result<TaskUpdate, ControlError> {
+        self.begins.fetch_add(1, Ordering::SeqCst);
+        *self.last_request.lock().unwrap() = Some(request.clone());
+        let mut update = TaskUpdate::new(AgentTaskStatus::Running);
+        update.steps.push(TaskStepRecord {
+            tool: "observe".into(),
+            app: request.apps.first().cloned(),
+            effect: Some("confirmed".into()),
+            note: None,
+        });
+        Ok(update)
+    }
+
+    fn approve(
+        &self,
+        _task_id: &str,
+        _approval_id: &str,
+        _approved: bool,
+    ) -> Result<TaskUpdate, ControlError> {
+        Ok(TaskUpdate::new(AgentTaskStatus::Done))
+    }
+
+    fn stop(&self, _task_id: &str) -> Result<TaskUpdate, ControlError> {
+        self.stops.fetch_add(1, Ordering::SeqCst);
+        Ok(TaskUpdate::new(AgentTaskStatus::Stopped))
+    }
+}
+
+#[test]
+fn serve_custom_runtime_conflict_and_stop_flow() {
+    let temp = TempDir::new("runtime");
+    let runtime = FakeTaskRuntime::new();
+    let options = ServeOptions {
+        home: Some(temp.path().to_path_buf()),
+        port: 0,
+        no_token: true,
+        helper_disabled: true,
+        task_runtime: Some(Arc::new(runtime.clone())),
+        ..ServeOptions::default()
+    };
+    let handle = start(options).expect("start custom runtime serve");
+    assert_eq!(handle.info().planner, "custom");
+    let url = handle.info().url.clone();
+
+    let first = run_cli(&[
+        "run",
+        "click 10 20",
+        "--app",
+        "Safari",
+        "--max-turns",
+        "5",
+        "--max-seconds",
+        "30",
+        "--approve",
+        "none",
+        "--approval-seconds",
+        "10",
+        "--url",
+        &url,
+        "--json",
+    ])
+    .unwrap();
+    let value: Value = serde_json::from_str(&first).unwrap();
+    assert_eq!(value["status"], "running");
+    assert_eq!(value["task_id"], "task-1");
+    assert_eq!(value["steps_total"], 1);
+    assert_eq!(value["steps"][0]["tool"], "observe");
+    let seen_request = runtime.last_request.lock().unwrap().clone().unwrap();
+    assert_eq!(seen_request.instruction, "click 10 20");
+    assert_eq!(seen_request.apps, vec!["Safari".to_string()]);
+    assert_eq!(seen_request.max_turns, 5);
+    assert_eq!(seen_request.max_seconds, 30);
+    assert_eq!(seen_request.approve, gd_mcp::ApproveMode::None);
+    assert_eq!(seen_request.approval_seconds, 10);
+
+    let conflict = run_cli(&[
+        "run",
+        "click 1 1",
+        "--app",
+        "Safari",
+        "--url",
+        &url,
+        "--json",
+    ])
+    .unwrap_err();
+    assert_eq!(conflict.exit_code(), 4, "{conflict}");
+    assert_eq!(conflict.code(), "run_in_progress");
+
+    let mismatch = run_cli(&["stop", "--url", &url, "--task-id", "task-9"]).unwrap_err();
+    assert_eq!(mismatch.exit_code(), 4);
+    assert_eq!(mismatch.code(), "task_mismatch");
+
+    let stopped = run_cli(&["stop", "--url", &url, "--json"]).unwrap();
+    let value: Value = serde_json::from_str(&stopped).unwrap();
+    assert_eq!(value["stopped"], true);
+    assert_eq!(value["status"], "stopped");
+    assert_eq!(value["task_id"], "task-1");
+    assert_eq!(runtime.stops.load(Ordering::SeqCst), 1);
+
+    let idle = run_cli(&["stop", "--url", &url, "--json"]).unwrap();
+    let value: Value = serde_json::from_str(&idle).unwrap();
+    assert_eq!(value["stopped"], false);
+    assert_eq!(value["status"], "stopped");
+
+    let second = run_cli(&[
+        "run",
+        "click 2 2",
+        "--app",
+        "Safari",
+        "--url",
+        &url,
+        "--json",
+    ])
+    .unwrap();
+    let value: Value = serde_json::from_str(&second).unwrap();
+    assert_eq!(value["task_id"], "task-2");
+    let stopped_second = run_cli(&["stop", "task-2", "--url", &url, "--json"]).unwrap();
+    let value: Value = serde_json::from_str(&stopped_second).unwrap();
+    assert_eq!(value["stopped"], true);
+    assert_eq!(value["task_id"], "task-2");
+    assert_eq!(runtime.stops.load(Ordering::SeqCst), 2);
+    handle.shutdown().unwrap();
+}
+
+#[test]
+fn queue_commands_work_in_process_against_temp_dir() {
+    let temp = TempDir::new("queue-inproc");
+    let dir = temp.join("desk");
+    let dir = dir.to_string_lossy().into_owned();
+    let out = run_cli(&[
+        "queue", "--kind", "desk", "--dir", &dir, "enqueue", "job one", "--id", "job", "--app",
+        "Notes", "--json",
+    ])
+    .unwrap();
+    let value: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(value["enqueued"]["kind"], "desk");
+    assert_eq!(value["enqueued"]["id"], "job");
+
+    let status = run_cli(&["queue", "--kind", "desk", "--dir", &dir, "status", "--json"]).unwrap();
+    let value: Value = serde_json::from_str(&status).unwrap();
+    assert_eq!(value["counts"]["queued"], 1);
+    assert_eq!(value["waiting"][0]["id"], "job");
+
+    let steer = run_cli(&[
+        "queue", "--kind", "desk", "--dir", &dir, "steer", "job", "--note", "hurry", "--json",
+    ])
+    .unwrap();
+    let value: Value = serde_json::from_str(&steer).unwrap();
+    assert_eq!(value["outcome"], "queued");
+    assert_eq!(value["position"], 1);
+
+    let abort = run_cli(&[
+        "queue", "--kind", "desk", "--dir", &dir, "abort", "job", "--json",
+    ])
+    .unwrap();
+    let value: Value = serde_json::from_str(&abort).unwrap();
+    assert_eq!(value["outcome"], "aborted_queued");
+    let list = run_cli(&["queue", "--kind", "desk", "--dir", &dir, "list", "--json"]).unwrap();
+    let value: Value = serde_json::from_str(&list).unwrap();
+    assert_eq!(value["count"], 0);
+}

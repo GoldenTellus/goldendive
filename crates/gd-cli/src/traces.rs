@@ -1,42 +1,80 @@
+//! `goldendive traces [show|path] [--dir PATH] [--limit N] [--json]`
+#![forbid(unsafe_code)]
+
 use std::path::PathBuf;
 
 use gd_platform::StatePaths;
 use gd_trace::{read_redacted_events, TraceEvent};
 
+use crate::args::{self, split_flag};
 use crate::CliError;
 
 const DEFAULT_LIMIT: usize = 100;
 
-/// `goldendive traces [--dir <path>] [--limit N] [--json]`
+pub fn help() -> String {
+    [
+        "usage: goldendive traces [show|path] [--dir PATH] [--limit N] [--json]",
+        "  show (default)  list redacted trace events from the active trace file",
+        "  path            print the resolved trace directory",
+        "  --dir PATH      override the trace directory",
+        "  --limit N       maximum events to show (default 100)",
+        "  --json          machine-readable JSON output",
+    ]
+    .join("\n")
+}
+
 pub fn run(args: &[String]) -> Result<String, CliError> {
     let mut dir: Option<PathBuf> = None;
     let mut limit = DEFAULT_LIMIT;
     let mut json = false;
-    let mut open: Option<&str> = None;
-    for arg in args {
-        match open.take() {
-            Some("dir") => dir = Some(PathBuf::from(arg)),
-            Some("limit") => {
-                limit = arg.parse::<usize>().map_err(|_| {
-                    CliError::InvalidArgs("--limit must be a positive integer".into())
-                })?;
-                if limit == 0 {
-                    return Err(CliError::InvalidArgs("--limit must be positive".into()));
+    let mut subcommand: Option<&str> = None;
+    let mut i = 0usize;
+    while i < args.len() {
+        let arg = &args[i];
+        if let Some((flag, inline)) = split_flag(arg) {
+            match flag {
+                "--dir" => {
+                    dir = Some(PathBuf::from(args::option_value(
+                        args, &mut i, inline, "--dir",
+                    )?));
+                }
+                "--limit" => {
+                    let value = args::option_value(args, &mut i, inline, "--limit")?;
+                    limit = value.parse::<usize>().map_err(|_| {
+                        CliError::InvalidArgs("--limit must be a positive integer".into())
+                    })?;
+                    if limit == 0 {
+                        return Err(CliError::InvalidArgs("--limit must be positive".into()));
+                    }
+                }
+                "--json" => {
+                    if inline.is_some() {
+                        return Err(CliError::InvalidArgs("--json takes no value".into()));
+                    }
+                    json = true;
+                }
+                other => return Err(CliError::InvalidArgs(format!("unknown flag {other}"))),
+            }
+        } else {
+            match arg.as_str() {
+                "show" if subcommand.is_none() => subcommand = Some("show"),
+                "path" if subcommand.is_none() => subcommand = Some("path"),
+                other => {
+                    return Err(CliError::InvalidArgs(format!(
+                        "unexpected argument {other}"
+                    )))
                 }
             }
-            Some(_) => unreachable!(),
-            None => match arg.as_str() {
-                "--dir" => open = Some("dir"),
-                "--limit" => open = Some("limit"),
-                "--json" => json = true,
-                other => return Err(CliError::InvalidArgs(format!("unknown flag {other}"))),
-            },
         }
-    }
-    if let Some(flag) = open {
-        return Err(CliError::InvalidArgs(format!("missing value for --{flag}")));
+        i += 1;
     }
     let dir = dir.unwrap_or_else(default_trace_dir);
+    if subcommand == Some("path") {
+        if json {
+            return Ok(serde_json::json!({"dir": dir.display().to_string()}).to_string());
+        }
+        return Ok(dir.display().to_string());
+    }
     let events = read_redacted_events(&dir, limit).map_err(|e| CliError::Io(e.to_string()))?;
     if json {
         serde_json::to_string(&events).map_err(|e| CliError::Io(e.to_string()))
@@ -130,6 +168,24 @@ mod tests {
     }
 
     #[test]
+    fn show_and_path_subcommands_and_flag_forms() {
+        let dir = write_events();
+        let out = run(&["show".into(), format!("--dir={}", dir.to_string_lossy())]).unwrap();
+        assert!(out.contains("2 event(s)"));
+        let path = run(&["path".into(), format!("--dir={}", dir.to_string_lossy())]).unwrap();
+        assert_eq!(path, dir.to_string_lossy());
+        let path_json = run(&[
+            "path".into(),
+            format!("--dir={}", dir.to_string_lossy()),
+            "--json".into(),
+        ])
+        .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&path_json).unwrap();
+        assert_eq!(value["dir"], dir.to_string_lossy().as_ref());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn rejects_bad_flags_and_limit() {
         assert!(matches!(
             run(&["--bogus".into()]),
@@ -145,6 +201,10 @@ mod tests {
         ));
         assert!(matches!(
             run(&["--limit".into(), "x".into()]),
+            Err(CliError::InvalidArgs(_))
+        ));
+        assert!(matches!(
+            run(&["extra".into()]),
             Err(CliError::InvalidArgs(_))
         ));
     }

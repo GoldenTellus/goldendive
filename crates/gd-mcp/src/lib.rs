@@ -36,10 +36,11 @@ pub mod validate;
 
 pub use control_plane::{
     guides_from_catalog, handle_control_request, is_control_path, is_task_tool_allowed,
-    parse_approve_request, parse_task_request, providers_from_config, AgentTaskRequest,
-    AgentTaskRuntime, AgentTaskStatus, ApproveMode, ApproveRequest, ControlError, ControlPlane,
-    PendingApproval, TaskStepRecord, TaskUpdate, AGENT_TASK_APPROVE_PATH, AGENT_TASK_PATH,
-    GUIDES_PATH, PROVIDERS_PATH, TASK_ALLOWED_TOOLS, TASK_STEP_RETENTION,
+    parse_approve_request, parse_stop_request, parse_task_request, providers_from_config,
+    AgentTaskRequest, AgentTaskRuntime, AgentTaskStatus, ApproveMode, ApproveRequest, ControlError,
+    ControlPlane, PendingApproval, TaskStepRecord, TaskUpdate, AGENT_STOP_PATH,
+    AGENT_TASK_APPROVE_PATH, AGENT_TASK_PATH, AGENT_TASK_STOP_PATH, GUIDES_PATH, PROVIDERS_PATH,
+    SHUTDOWN_PATH, TASK_ALLOWED_TOOLS, TASK_STEP_RETENTION,
 };
 pub use endpoint::{
     handle_http_action, handle_http_request_with, HttpAction, HttpState, HttpStream, HEALTH_PATH,
