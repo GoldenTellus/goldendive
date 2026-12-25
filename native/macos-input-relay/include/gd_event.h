@@ -108,6 +108,7 @@ typedef enum {
     GD_DECIDE_PHYSICAL_TAKEOVER = 6, // physical mouse/Esc: ResetAll + pass
     GD_DECIDE_OFFLINE_FAILOPEN = 7,  // backend offline: never swallow, pass
     GD_DECIDE_HELPER_NOOP = 8,    // zero-delta scroll / no-op flags: normalize+pass
+    GD_DECIDE_SAFETY_DENY = 9,    // SafetyGate hard refusal: never relay/deliver
 } gd_decision;
 
 // Human-readable rejection/classification reason (for tests/diagnostics).
@@ -132,6 +133,14 @@ typedef enum {
     GD_SHAPE_PHYSICAL_TAKEOVER,
     GD_SHAPE_TUNNEL,
     GD_SHAPE_PHYSICAL_DEVICE,
+    GD_SHAPE_FORCE_LOCKED,
+    GD_SHAPE_SAFETY_PASSWORD,
+    GD_SHAPE_SAFETY_SECURE_FIELD,
+    GD_SHAPE_SAFETY_SECURE_INPUT,
+    GD_SHAPE_SAFETY_SCREEN_LOCKED,
+    GD_SHAPE_SAFETY_HIGH_RISK,
+    GD_SHAPE_SAFETY_UNCONFIRMED,
+    GD_SHAPE_SAFETY_UNAVAILABLE,
 } gd_shape_reason;
 
 #endif // GD_EVENT_H

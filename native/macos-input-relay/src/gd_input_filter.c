@@ -95,6 +95,7 @@ const char *gd_decision_name(gd_decision d) {
         case GD_DECIDE_PHYSICAL_TAKEOVER: return "physical_takeover";
         case GD_DECIDE_OFFLINE_FAILOPEN: return "offline_failopen";
         case GD_DECIDE_HELPER_NOOP: return "helper_noop";
+        case GD_DECIDE_SAFETY_DENY: return "safety_deny";
         default: return "unknown";
     }
 }
@@ -121,6 +122,14 @@ const char *gd_shape_reason_name(gd_shape_reason r) {
         case GD_SHAPE_PHYSICAL_TAKEOVER: return "physical_takeover";
         case GD_SHAPE_TUNNEL: return "tunnel";
         case GD_SHAPE_PHYSICAL_DEVICE: return "physical_device";
+        case GD_SHAPE_FORCE_LOCKED: return "force_locked";
+        case GD_SHAPE_SAFETY_PASSWORD: return "safety_password";
+        case GD_SHAPE_SAFETY_SECURE_FIELD: return "safety_secure_field";
+        case GD_SHAPE_SAFETY_SECURE_INPUT: return "safety_secure_input";
+        case GD_SHAPE_SAFETY_SCREEN_LOCKED: return "safety_screen_locked";
+        case GD_SHAPE_SAFETY_HIGH_RISK: return "safety_high_risk";
+        case GD_SHAPE_SAFETY_UNCONFIRMED: return "safety_unconfirmed";
+        case GD_SHAPE_SAFETY_UNAVAILABLE: return "safety_unavailable";
         default: return "unknown";
     }
 }
