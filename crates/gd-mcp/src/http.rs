@@ -1,9 +1,9 @@
 //! Pure HTTP request/response mapping for MCP Streamable HTTP.
 //!
-//! Implements the stateless `POST /mcp` JSON-RPC path shared with [`McpServer`].
-//! SSE streaming (`GET /mcp`), session ids (`Mcp-Session-Id`) and `DELETE /mcp`
-//! session termination are not implemented yet; non-POST requests on `/mcp`
-//! return `405 Method Not Allowed` with `Allow: POST`.
+//! The stateless `POST /mcp` JSON-RPC path shared with [`McpServer`] lives here.
+//! Stateful Streamable HTTP (SSE `GET /mcp`, `Mcp-Session-Id` sessions and
+//! `DELETE /mcp`) is layered on top in [`crate::endpoint`]; this module remains
+//! pure and rejects non-POST `/mcp` requests with `405` + `Allow: POST`.
 use serde_json::Value;
 
 use crate::jsonrpc::{error, RpcError, INVALID_REQUEST, PARSE_ERROR};
@@ -68,20 +68,26 @@ pub fn reason_phrase(status: u16) -> &'static str {
     match status {
         200 => "OK",
         202 => "Accepted",
+        204 => "No Content",
         400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
         406 => "Not Acceptable",
+        408 => "Request Timeout",
         413 => "Payload Too Large",
         415 => "Unsupported Media Type",
+        429 => "Too Many Requests",
         431 => "Request Header Fields Too Large",
         500 => "Internal Server Error",
         501 => "Not Implemented",
+        503 => "Service Unavailable",
         _ => "Unknown",
     }
 }
 
-fn headers_bounded(headers: &[(String, String)]) -> bool {
+pub(crate) fn headers_bounded(headers: &[(String, String)]) -> bool {
     if headers.len() > MAX_HTTP_HEADERS {
         return false;
     }
@@ -95,7 +101,7 @@ fn headers_bounded(headers: &[(String, String)]) -> bool {
     true
 }
 
-fn content_type_ok(headers: &[(String, String)]) -> bool {
+pub(crate) fn content_type_ok(headers: &[(String, String)]) -> bool {
     header_value(headers, "content-type").is_some_and(|value| {
         value
             .split(';')
@@ -106,20 +112,42 @@ fn content_type_ok(headers: &[(String, String)]) -> bool {
     })
 }
 
-fn accept_ok(headers: &[(String, String)]) -> bool {
+pub(crate) fn accept_ok(headers: &[(String, String)]) -> bool {
+    accepts_media(headers, &["application/json", "text/event-stream"])
+}
+
+/// `GET /mcp` only offers an SSE stream (`text/event-stream` or `*/*`).
+pub(crate) fn accept_sse_ok(headers: &[(String, String)]) -> bool {
+    accepts_media(headers, &["text/event-stream"])
+}
+
+fn accepts_media(headers: &[(String, String)], media_types: &[&str]) -> bool {
     headers
         .iter()
         .filter(|(name, _)| name.eq_ignore_ascii_case("accept"))
         .flat_map(|(_, value)| value.split(','))
         .any(|range| {
-            let media = range.split(';').next().unwrap_or("").trim();
-            media.eq_ignore_ascii_case("application/json")
-                || media.eq_ignore_ascii_case("text/event-stream")
+            let mut parts = range.split(';');
+            let media = parts.next().unwrap_or("").trim();
+            let q_zero = parts.any(|param| {
+                let param = param.trim();
+                param
+                    .strip_prefix("q=")
+                    .or_else(|| param.strip_prefix("Q="))
+                    .and_then(|v| v.trim().parse::<f32>().ok())
+                    .is_some_and(|q| q <= 0.0)
+            });
+            if q_zero {
+                return false;
+            }
+            media_types
+                .iter()
+                .any(|want| media.eq_ignore_ascii_case(want))
                 || media == "*/*"
         })
 }
 
-fn empty(status: u16) -> HttpResponse {
+pub(crate) fn empty(status: u16) -> HttpResponse {
     HttpResponse {
         status,
         headers: vec![("Content-Length".into(), "0".into())],
@@ -127,7 +155,7 @@ fn empty(status: u16) -> HttpResponse {
     }
 }
 
-fn json_response(status: u16, body: Vec<u8>) -> HttpResponse {
+pub(crate) fn json_response(status: u16, body: Vec<u8>) -> HttpResponse {
     HttpResponse {
         status,
         headers: vec![
@@ -138,7 +166,15 @@ fn json_response(status: u16, body: Vec<u8>) -> HttpResponse {
     }
 }
 
-fn response_status(output: &str) -> u16 {
+/// Count headers matching `name` case-insensitively (duplicate check).
+pub(crate) fn header_count(headers: &[(String, String)], name: &str) -> usize {
+    headers
+        .iter()
+        .filter(|(key, _)| key.eq_ignore_ascii_case(name))
+        .count()
+}
+
+pub(crate) fn response_status(output: &str) -> u16 {
     match serde_json::from_str::<Value>(output) {
         Ok(value) => match value.pointer("/error/code").and_then(Value::as_i64) {
             Some(PARSE_ERROR) | Some(INVALID_REQUEST) => 400,

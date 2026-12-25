@@ -1,18 +1,57 @@
-//! Unified MCP tool catalog (16 tools) and registry (scope A-04).
+//! Unified MCP tool catalog (16 tools), transports and handlers (scope A-04/A-05).
 #![forbid(unsafe_code)]
 
+pub mod clock;
+pub mod endpoint;
+mod endpoint_mcp;
+pub mod handler;
+mod handler_tools;
+pub mod health;
+pub mod helper_backend;
 pub mod http;
+mod http_head;
 pub mod http_server;
+mod http_server_io;
+mod http_stream;
 mod http_wire;
 pub mod jsonrpc;
+pub mod origin;
+pub mod plan;
+pub mod policy;
+pub mod rate_limit;
 pub mod registry;
+pub mod runtime;
 pub mod server;
+pub mod session;
+pub mod session_stream;
+mod session_types;
+pub mod sse;
 pub mod tools;
 pub mod transport;
+pub mod validate;
 
+pub use endpoint::{
+    handle_http_action, handle_http_request_with, HttpAction, HttpState, HttpStream, HEALTH_PATH,
+    STATUS_PATH,
+};
+pub use handler::CoreToolHandler;
+pub use health::HealthInfo;
+pub use helper_backend::{
+    is_helper_op_allowed_for_mcp, HelperBackend, HelperCall, MCP_DENIED_HELPER_OPS,
+    MCP_READONLY_HELPER_OPS,
+};
 pub use http::{handle_http_request, header_value, HttpResponse};
 pub use http_server::{McpHttpServer, DEFAULT_HTTP_TIMEOUT};
+pub use origin::OriginPolicy;
+pub use policy::{
+    AuthPolicy, AuthPolicyError, BearerToken, HttpPolicy, SessionPolicy, MCP_TOKEN_ENV,
+};
+pub use rate_limit::{RateLimitConfig, RateLimiter};
 pub use registry::{dispatch, ToolError, ToolHandler, ToolResult};
+pub use runtime::{ActRequest, ObserveRequest, RuntimeBackend, TaskRequest};
 pub use server::{tool_result_json, McpServer};
+pub use session::{McpSessionStore, SessionConfig, SessionError, SessionInfo};
+pub use session_stream::{SseSubscription, StreamRecv};
+pub use sse::SseEvent;
 pub use tools::{tools, ToolSpec, TOOL_NAMES};
 pub use transport::{serve_jsonl, MAX_JSONL_LINE_BYTES};
