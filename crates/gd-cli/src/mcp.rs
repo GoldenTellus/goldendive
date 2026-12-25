@@ -261,7 +261,7 @@ mod tests {
             Err(CliError::InvalidArgs(_))
         ));
         let home = temp_home("config");
-        let cfg = home.join(".config/goldendive");
+        let cfg = resolve_paths_path(Some(&home)).unwrap().config_dir;
         std::fs::create_dir_all(&cfg).unwrap();
         std::fs::write(cfg.join("config.json"), "{bad").unwrap();
         let err = build_handler(&McpOptions {
