@@ -16,7 +16,7 @@ import {
   POINT_RING_MIN_SECONDS,
   clampRingSeconds,
 } from "../../lib/point";
-import { REQUIRED_PERMISSION_ORDER } from "../../lib/bridge";
+import { REQUIRED_PERMISSION_ORDER, helperPillTone, relayPillTone } from "../../lib/bridge";
 
 export function PointPanel({ settings, onChange, onNavigate }: SettingsPanelProps) {
   const point = settings.point;
@@ -80,12 +80,26 @@ export function ModelOutputPanel({ settings, onChange, onboarding, backend, onNa
         />
       </Row>
       <Row label="Helper health" hint={backend.helper.detail}>
-        <StatusPill tone={backend.helper.state === "ok" ? "ok" : "warn"}>{backend.helper.state}</StatusPill>
-        {backend.helper.simulated ? <StatusPill tone="neutral">stub / mock</StatusPill> : null}
+        <StatusPill tone={helperPillTone(backend.helper.state)}>{backend.helper.state}</StatusPill>
+        {backend.helper.code !== "ok" && backend.helper.code !== "mock" ? (
+          <StatusPill tone="neutral">{backend.helper.code}</StatusPill>
+        ) : null}
+        {backend.helper.simulated ? (
+          <StatusPill tone="neutral">stub / mock</StatusPill>
+        ) : backend.helper.liveProbe ? (
+          <StatusPill tone="info">live probe</StatusPill>
+        ) : null}
       </Row>
       <Row label="Relay state" hint={backend.relay.detail}>
-        <StatusPill tone={backend.relay.state === "configured" ? "ok" : "warn"}>{backend.relay.state}</StatusPill>
-        {backend.relay.simulated ? <StatusPill tone="neutral">stub / mock</StatusPill> : null}
+        <StatusPill tone={relayPillTone(backend.relay.state)}>{backend.relay.state}</StatusPill>
+        {backend.relay.code !== "ok" && backend.relay.code !== "mock" ? (
+          <StatusPill tone="neutral">{backend.relay.code}</StatusPill>
+        ) : null}
+        {backend.relay.simulated ? (
+          <StatusPill tone="neutral">stub / mock</StatusPill>
+        ) : backend.relay.liveProbe ? (
+          <StatusPill tone="info">live probe</StatusPill>
+        ) : null}
       </Row>
       <div>
         <div className="gd-field-label">Current recipient set (from onboarding)</div>
@@ -160,7 +174,7 @@ export function PermissionsSummaryPanel({ backend, onNavigate }: SettingsPanelPr
 }
 
 export function AboutSummaryPanel({ backend, onNavigate }: SettingsPanelProps) {
-  const source = backend.source === "mock" ? "Web preview mock (Tauri unavailable)" : backend.status.simulated ? "Tauri backend · in-memory stub" : "Tauri backend";
+  const source = backend.source === "mock" ? "Web preview mock (Tauri unavailable)" : backend.status.liveProbe ? "Tauri backend · live helper/relay probes" : "Tauri backend";
   return (
     <div className="gd-stack">
       <Row label="Version" hint={backend.version.tauriVersion}>

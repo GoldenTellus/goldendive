@@ -6,9 +6,11 @@ TypeScript + Vite + Glisse 1.0.2 project with a typed Rust bridge, dark Glisse U
 the onboarding/consent and permission flows, and behavior demos/tests for the
 ADR-0001 UI invariants.
 
-> This shell is honest about boundaries: native macOS panels, the helper/MCP backend,
-> real task/history stores and voice/keychain wiring are **not** implemented yet.
-> Every stubbed or demo surface is labeled in the UI and in the tables below.
+> This shell is honest about boundaries: native macOS panels, the session/MCP
+> backend, real task/history stores and voice/keychain wiring are **not**
+> implemented yet. Helper health and relay worker status are read-only Unix-socket
+> probes (live-or-unavailable; no helper start, no relay arming). Every stubbed or
+> demo surface is labeled in the UI and in the tables below.
 
 ## Provenance
 
@@ -57,18 +59,22 @@ cargo clippy --all-targets -- -D warnings
 
 ### Verified in this change
 
-- `npx vitest run`: **14 test files, 99 tests passed** (13 pure-state suites with 87
-  tests + 1 shell suite with 12 server-rendered tests). No new test dependency was
-  added: Vitest + React DOM server rendering under Node (`@testing-library`/jsdom
-  were not in the PoC).
+- `npx vitest run`: **14 test files, 102 tests passed** (13 pure-state suites with
+  88 tests + 1 shell suite with 14 server-rendered tests). No new test dependency
+  was added: Vitest + React DOM server rendering under Node
+  (`@testing-library`/jsdom were not in the PoC).
 - `npm run build`: `tsc` + Vite succeeded (85 modules, `dist/index.html`,
   `dist/assets/*.css`, `dist/assets/*.js`). Vite reports a >500 kB chunk warning
   for the single app chunk (informational; not a failure).
-- `cargo check` / `cargo test`: **10 Rust tests passed** (stub honesty, panel specs
-  from `gd-desktop`, permission DTO/owner steps, driver classification, macOS
-  read-only preflight shape). `cargo clippy --all-targets -- -D warnings`: clean.
-- `npx tauri build --debug --no-bundle`: succeeded; debug binary built at
-  `src-tauri/target/debug/goldendive-desktop` (gitignored).
+- `cargo test`: **28 Rust tests passed** (helper/relay probe success, unavailable/
+  refused/missing, timeout, malformed reply, auth failure, non-owner-only socket,
+  relay safety/counters/bridge/taps parsing, path resolution, status composition,
+  panel specs, permissions). The socket tests are hermetic: they bind temporary
+  `UnixListener` sockets in `/tmp` under `cfg(unix)` and never require real helper/
+  relay processes, TCC, drivers or live input.
+- `cargo clippy --all-targets -- -D warnings`: clean.
+- No new Rust crates or npm packages were added (`std` + existing `serde`/
+  `serde_json` only).
 - No GUI window was launched automatically during verification (avoids blocking);
   no TCC prompts, driver installs, `tccutil` calls or system changes were executed.
 
@@ -86,7 +92,7 @@ Sidebar navigation with seven screens (`src/lib/screens.ts`):
 | Settings | Searchable sections: General, Safety & Privacy, Voice, Shortcuts, Point overlay, Model & Service, Permissions, About; persisted locally |
 | Permissions & onboarding | 7-step onboarding flow with required gates; Permissions tab with 4 TCC items + Karabiner driver extension status and owner steps |
 | Point overlay | Point overlay controls (default off, pointer context, ring 2–30s, 3s mark fade demo) and explicit panel invariants |
-| About & diagnostics | Version/runtime, backend source boundary, diagnostics refresh, Tauri command surface, remaining gaps |
+| About & diagnostics | Version/runtime, backend source boundary, live/unavailable helper + relay probe details (state, code, socket, safety/bridge/taps/counters), diagnostics refresh, Tauri command surface, remaining gaps |
 
 Dark Glisse styling (`data-theme="dark"`, `--lg-*` variables, Glisse components:
 `Glass`, `Button`, `Switch`, `Slider`, `SegmentedControl`, `Select`, `Checkbox`,
@@ -164,16 +170,71 @@ Dark Glisse styling (`data-theme="dark"`, `--lg-*` variables, Glisse components:
 | `permission_status` on non-macOS | **Unsupported** | Compiles, returns explicit `unsupported` / `probed: false`; no fake booleans |
 | `permission_status` in web preview | **Mock** | All items `unknown`, `probed: false`, `simulated: true`; UI says so |
 | `panel_specs` | **Real spec, no live probe** | Serialized from `gd_desktop::spec_for`; `liveProbe: false`; `source` says spec |
-| `backend_status` session/helper/relay summary | **Stub (in-memory)** | `simulated: true`; helper `notConnected`, relay `unconfigured`, session `inactive` |
-| `helper_health`, `relay_state` | **Stub (in-memory)** | `simulated: true`; never reports `ok`/`configured` |
-| `backend_status` / `app_version` in web preview | **Mock fallback** | Bridge falls back and reports `source: "mock"` + error badge |
+| `helper_health` | **Real read-only probe (live or unavailable)** | JSONL `{"id":1,"op":"health"}` (plus `auth` when `GOLDENDIVE_HELPER_TOKEN` is set) over the helper Unix socket; `simulated:false`, `liveProbe:true`; structured `unavailable`/`degraded` + `code` on missing/refused/insecure/timeout/malformed/auth failure. Never starts the helper. |
+| `relay_state` | **Real read-only probe (live or unavailable)** | Control-socket `{"cmd":"status"}` over the per-user relay control socket; parses `safety`/`counters`/`bridge`/`taps`/`forceLock`; `simulated:false`, `liveProbe:true`; structured `unavailable`/`error` + `code` if the worker is not running or the reply is invalid. Never arms the relay. |
+| `backend_status` | **Real metadata + live probes; session stub** | Compile metadata + concurrent helper/relay probes (`simulated:false`, `liveProbe:true`); `session` remains `inactive` with `simulated:true` and `session.detail` says session wiring is pending. |
+| `backend_status` / `app_version` / probes on Tauri IPC rejection | **Structured unavailable** | Bridge returns `source: "tauri"`, an `error`, and `simulated:false`, `liveProbe:false`, `code:"ipc_error"` payloads — not mock data. |
+| `backend_status` / `app_version` in web preview | **Mock fallback (web preview only)** | `mockBridge` reports `source: "mock"`, `simulated:true`, `liveProbe:false`, `code:"mock"` and the UI labels it “Web preview mock”. |
 | Session / frame capture | **UI gate only** | Blocked until consent; backend session not connected; no frames are captured |
 | Task board, history, output card, confirmation timer, HUD/overlay/point demos | **Local demo state** | Simulated clock/timers; labeled DEMO; no native windows/DB/OS input |
 | Onboarding/consent/settings storage | **Real local persistence** | `localStorage` keys `goldendive.onboarding.v1` / `goldendive.settings.v1`; Rust/SafetyGate will be authoritative once wired |
-| Tauri commands | **6 registered** | `backend_status`, `app_version`, `helper_health`, `relay_state`, `permission_status`, `panel_specs` |
+| Tauri commands | **6 registered** | `backend_status`, `app_version`, `helper_health`, `relay_state`, `permission_status`, `panel_specs` (`helper_health`/`relay_state` accept an optional `socketPath` arg) |
 
 No network requests, telemetry, Keychain access, passwords/keys or upstream brand
 assets are included in this shell.
+
+## Helper / relay probe semantics
+
+Both probes are read-only, best-effort and bounded (750 ms default timeout); they
+validate that the socket path is a real Unix socket owned by the current UID with
+owner-only permissions before connecting. Nothing starts the helper or arms the
+relay; TCC/drivers/LaunchDaemons/`/Applications` are untouched.
+
+- **Helper health** (`helper_health`, `backend_status.helper`)
+  - Socket: explicit `socketPath` command arg, else `GOLDENDIVE_HELPER_SOCKET`,
+    else `$HOME/.local/state/goldendive/native.sock` (matching `gd-platform`
+    `StatePaths`).
+  - Request: one JSONL line `{"id":1,"op":"health"}`; includes `"auth":"<token>"`
+    only when `GOLDENDIVE_HELPER_TOKEN` is set and non-empty. The token is never
+    logged or included in errors/details.
+  - Reply: matches `id:1` (unrelated reply ids are skipped up to a bounded line
+    count); parses `pid`, `version`, `accessibility`, `screenRecording`,
+    `auth_required`, `session`. `ok:false` (e.g. `auth_failed`) → `state:
+    "degraded"`, `available:false`, `code:<helper code>`.
+  - Outcomes: `ok` (`state:"ok"`, `available:true`), `degraded` (reply `ok:false`),
+    or `unavailable` with `code` `unavailable` (missing/refused/closed), `timeout`,
+    `malformed_reply`, `invalid_socket`, `insecure_socket`, `unsupported` (non-Unix).
+    Every result carries `simulated:false` and `liveProbe:true` on Unix.
+- **Relay state** (`relay_state`, `backend_status.relay`)
+  - Socket: explicit `socketPath` command arg, else `GOLDENDIVE_INPUT_RELAY_SOCK`
+    (absolute, <100 bytes), else `$TMPDIR/goldendive-input-relay-<uid>.sock`
+    (matching `gd_control_path_default`/`RelayPaths`), falling back to
+    `~/Library/Application Support/Goldendive/relay-<uid>.sock` / `/tmp/...` when
+    the path is too long.
+  - Request: `{"cmd":"status"}\n`; expects one JSON line with schema
+    `goldendive.input-relay.status.v1` and `ok:true`.
+  - Parses `safety` (`enabled`, `fail_closed`, `require_confirmation`, `high_risk`,
+    `confirmation_pending`, `confirmation_remaining_ms`, `last`), `counters`
+    (full `gd_active_counters` set), `bridge` (`kind`, readiness flags, pid,
+    reports, detail), `taps` (`created_mask`, `complete`, `prereqs_ready`,
+    `rebuilds`, `disabled_count`) and `force_lock`. `state:"running"` for
+    `mode:"run"`, `"configured"` for another valid mode.
+  - If the worker is not running (missing/refused socket) the result is
+    `state:"unavailable"`, `available:false`, `code:"unavailable"`; `ok:false` is
+    `state:"error"` / `code:"worker_error"`; timeouts/malformed/insecure/non-Unix
+    use the corresponding codes. No arm/disarm/confirm/quit command is sent.
+- **Backend status** (`backend_status`) runs helper + relay probes concurrently;
+  `simulated:false`, `liveProbe` is true when a real probe was attempted, while
+  `session` remains `inactive` with `simulated:true`.
+- **Frontend**: Tauri dispatches `helper_health`/`relay_state`/`backend_status`
+  and displays state, `code`, `detail`, socket path, relay safety/bridge/taps,
+  and refresh errors. `mockBridge` is used only for the web preview (clearly
+  labelled mock, `simulated:true`); IPC rejection returns structured unavailable
+  payloads (`code:"ipc_error"`) rather than mock data.
+- **Deferred helper start**: there is no “start helper socket” command yet.
+  Spawning the app's own `--helper --socket` must be verified under the app's TCC
+  identity (and with token lifecycle/single-instance handling) before exposing an
+  action; no UI action starts it today.
 
 ## Permissions notes (owner steps)
 
@@ -210,14 +271,19 @@ Notes:
 ## Testing map
 
 - `src/lib/*.test.ts`: confirm, esc, panels, hud, clocks, taskBoard, outputCard,
-  onboarding, history, point, voice, settings, bridge (pure logic, deterministic,
-  no OS changes).
+  onboarding, history, point, voice, settings, bridge (live/unavailable/timeout/
+  malformed probe payload mapping, IPC-rejection structured errors, mock-preview
+  honesty; deterministic, no OS changes).
 - `src/shell.test.tsx`: server-rendered smoke tests for the App shell, every screen,
-  onboarding gates/consent UI, permissions ordering/mock honesty, and sharing /
-  model-visible states.
-- `src-tauri` unit tests: stub honesty, version metadata, panel spec conversion and
-  invariants, permission DTOs/owner steps, driver path classification, macOS probe
-  shape/order (read-only preflight; safe in CI).
+  onboarding gates/consent UI, permissions ordering/mock honesty, live helper/relay
+  details, unavailable/timeout/malformed states, and sharing / model-visible states.
+- `src-tauri` unit tests: helper/relay probe success, missing/refused/insecure
+  sockets, timeout, malformed reply, auth failure, relay safety/counters/bridge/
+  taps parsing, path resolution, status composition, version metadata, panel spec
+  conversion and invariants, permission DTOs/owner steps, driver path
+  classification, macOS probe shape/order (read-only preflight; safe in CI). Socket
+  probes use temporary `UnixListener` sockets under `cfg(unix)` — no real helper/
+  relay processes or upstream sockets are required.
 
 ## Known gaps / next wiring steps
 
@@ -226,10 +292,15 @@ Notes:
    and multi-display coordinates, `sharingType` runtime probes, NSVisualEffectView.
    This shell only creates the normal Dashboard window. `app.security.csp` is still
    `null` from the PoC; add a strict CSP with the native asset pass.
-2. **Backend wiring**: connect `gd-mcp`/helper socket, real session lifecycle,
-   confirm request/reply pipeline (Rust remains authoritative for timeout/countdown),
-   relay/provider status, helper health, TaskStore/history persistence, ClockReport
-   stream and event subscriptions (`state://`, `confirm://`, etc.).
+2. **Backend wiring**: helper health and relay status are now read-only socket
+   probes. Still pending: real session lifecycle, helper start/stop from the UI
+   (deferred: spawning `--helper --socket` must preserve the app's TCC identity,
+   generate/pass a token without logging it, enforce single-instance and avoid
+   duplicate sockets), relay arm/disarm/confirm from the UI (deliberately stays in
+   the harness/worker opt-in for now), `gd-mcp`/provider calls, confirm request/
+   reply pipeline (Rust remains authoritative for timeout/countdown), TaskStore/
+   history persistence, ClockReport stream and event subscriptions (`state://`,
+   `confirm://`, etc.).
 3. **Security wiring**: Keychain/BYOK key entry, egress allowlist enforcement,
    SecurityGate verdicts surfaced in UI, real high-risk confirmation decisions.
 4. **Voice**: global voice key/hotkey, microphone capture/STT/TTS/waveform/barge-in,

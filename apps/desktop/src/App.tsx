@@ -48,8 +48,8 @@ export function App() {
   const sourceLabel =
     backend.source === "mock"
       ? "Web preview · mock"
-      : backend.status.simulated
-        ? "Tauri · backend stub"
+      : backend.status.liveProbe
+        ? "Tauri · live probes"
         : "Tauri backend";
 
   return (
@@ -105,7 +105,11 @@ export function App() {
           </div>
           <div className="gd-topbar-badges">
             <StatusPill tone={sourceTone}>{sourceLabel}</StatusPill>
-            {backend.status.simulated ? <StatusPill tone="warn">status/helper/relay simulated</StatusPill> : null}
+            {backend.source === "mock" ? (
+              <StatusPill tone="warn">status/helper/relay mock</StatusPill>
+            ) : backend.status.liveProbe ? (
+              <StatusPill tone="info">helper/relay live probes</StatusPill>
+            ) : null}
             <StatusPill tone={consent.valid ? "ok" : "bad"}>
               {consent.valid ? "consent valid" : "sessions & frames blocked"}
             </StatusPill>

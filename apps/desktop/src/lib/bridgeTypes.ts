@@ -21,16 +21,126 @@ export interface SessionStatus {
   detail: string;
 }
 
+export type HelperState = "notConnected" | "unavailable" | "degraded" | "ok";
+
+/**
+ * Read-only helper health probe result. `available` is true only when the
+ * helper answered `ok:true`; `simulated`/`liveProbe` distinguish mock web
+ * preview data from real (live or unavailable) socket probes.
+ */
 export interface HelperHealth {
-  state: "notConnected" | "ok" | "degraded";
+  state: HelperState;
+  available: boolean;
+  code: string;
   simulated: boolean;
+  liveProbe: boolean;
+  detail: string;
+  socketPath: string;
+  pid?: number | null;
+  helperVersion?: string | null;
+  authRequired?: boolean | null;
+  session?: string | null;
+  accessibility?: boolean | null;
+  screenRecording?: boolean | null;
+}
+
+export interface RelayForceLock {
+  state: string;
+  reason: string;
+}
+
+export interface RelaySafety {
+  enabled: boolean;
+  failClosed: boolean;
+  requireConfirmation: boolean;
+  highRisk: boolean;
+  confirmationPending: boolean;
+  confirmationRemainingMs: number;
+  last: string | null;
+}
+
+export interface RelayBridge {
+  kind: string;
+  ready: boolean;
+  connected: boolean;
+  kbdReady: boolean;
+  pointingReady: boolean;
+  driverActivated: boolean;
+  driverConnected: boolean;
+  versionMismatch: boolean;
+  bridgePid: number;
+  reportsSent: number;
+  reportsFailed: number;
   detail: string;
 }
 
+export interface RelayTaps {
+  createdMask: number;
+  complete: boolean;
+  prereqsReady: boolean;
+  rebuilds: number;
+  disabledCount: number;
+}
+
+export interface RelayCounters {
+  events: number;
+  relayed: number;
+  passed: number;
+  consumed: number;
+  relayReports: number;
+  relayKbd: number;
+  relayPointing: number;
+  relayScroll: number;
+  resets: number;
+  resetsOverflow: number;
+  resetsTakeover: number;
+  resetsOffline: number;
+  resetsRecovery: number;
+  resetsExit: number;
+  watchdogMouseReleases: number;
+  watchdogKbdReleases: number;
+  f42Stamps: number;
+  f42Strips: number;
+  forceLocks: number;
+  forceLockDenials: number;
+  safetyDenials: number;
+  senderRejections: number;
+  shapeRejections: number;
+  imeBypass: number;
+  sysdefPassthrough: number;
+  tapRetired: number;
+  warpFallbacks: number;
+  cursorSteps: number;
+  movesCoalesced: number;
+  evictedMoves: number;
+  droppedMoves: number;
+  scrollDeferred: number;
+  bridgeFailures: number;
+  helperNoop: number;
+}
+
+export type RelayStateValue = "unconfigured" | "running" | "configured" | "unavailable" | "error";
+
+/**
+ * Read-only relay worker status from the control socket. `available` is true
+ * only when the worker answered a valid `ok:true` status; `unavailable` means
+ * the control socket was missing/refused/timed out (worker not running).
+ */
 export interface RelayState {
-  state: "unconfigured" | "configured" | "error";
+  state: RelayStateValue;
+  available: boolean;
+  code: string;
   simulated: boolean;
+  liveProbe: boolean;
   detail: string;
+  socketPath: string;
+  mode?: string | null;
+  schemaVersion?: string | null;
+  safety?: RelaySafety | null;
+  bridge?: RelayBridge | null;
+  taps?: RelayTaps | null;
+  counters?: RelayCounters | null;
+  forceLock?: RelayForceLock | null;
 }
 
 export interface BackendStatus {
@@ -40,6 +150,7 @@ export interface BackendStatus {
   platform: string;
   arch: string;
   simulated: boolean;
+  liveProbe: boolean;
   backendWiring: string;
   session: SessionStatus;
   helper: HelperHealth;
@@ -105,6 +216,16 @@ export interface PanelSpecDto {
   note: string;
 }
 
+export function helperPillTone(state: HelperState): "ok" | "warn" {
+  return state === "ok" ? "ok" : "warn";
+}
+
+export function relayPillTone(state: RelayStateValue): "ok" | "warn" | "bad" {
+  if (state === "running" || state === "configured") return "ok";
+  if (state === "error") return "bad";
+  return "warn";
+}
+
 export const REQUIRED_PERMISSION_ORDER: readonly PermissionId[] = [
   "accessibility",
   "screenRecording",
@@ -135,7 +256,7 @@ export const TAURI_COMMANDS = [
 ] as const;
 
 export const MOCK_DETAIL =
-  "Stub in-memory backend: gd-mcp/helper wiring is not implemented in this shell. No live state is reported.";
+  "Web preview mock: Tauri backend is unavailable and gd-mcp/helper wiring is not implemented in this shell. No live state is reported.";
 
 export type TauriInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 

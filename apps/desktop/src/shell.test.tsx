@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { BackendSnapshot } from "./hooks/useBackend";
-import { createMockBackendData } from "./lib/bridge";
+import { createMockBackendData, type HelperHealth, type RelayState } from "./lib/bridge";
 import { defaultSettings, type DesktopSettings } from "./lib/settings";
 import {
   acknowledgeConsent,
@@ -39,6 +39,78 @@ function mockSnapshot(): BackendSnapshot {
     refreshAll: async () => {},
   };
 }
+
+function probeSnapshot(helper: HelperHealth, relay: RelayState): BackendSnapshot {
+  const base = mockSnapshot();
+  return {
+    ...base,
+    source: "tauri",
+    status: {
+      ...base.status,
+      simulated: false,
+      liveProbe: true,
+      backendWiring: "Read-only live probes: helper health and relay worker status over Unix sockets.",
+      helper,
+      relay,
+    },
+    helper,
+    relay,
+  };
+}
+
+const liveHelper: HelperHealth = {
+  state: "ok",
+  available: true,
+  code: "ok",
+  simulated: false,
+  liveProbe: true,
+  detail: "helper health ok at /tmp/native.sock (pid=4242, version=0.1.0, session=active)",
+  socketPath: "/tmp/native.sock",
+  pid: 4242,
+  helperVersion: "0.1.0",
+  authRequired: false,
+  session: "active",
+  accessibility: true,
+  screenRecording: true,
+};
+
+const liveRelay: RelayState = {
+  state: "running",
+  available: true,
+  code: "ok",
+  simulated: false,
+  liveProbe: true,
+  detail:
+    "relay worker run at /tmp/relay.sock · safety(enabled=true, failClosed=true, requireConfirmation=true, highRisk=false, confirmationPending=false, last=allow) · bridge(kind=vhid, ready=true, connected=true, detail=ok) · taps(complete=true, prereqsReady=true, rebuilds=0, disabled=0)",
+  socketPath: "/tmp/relay.sock",
+  mode: "run",
+  schemaVersion: "goldendive.input-relay.status.v1",
+  safety: {
+    enabled: true,
+    failClosed: true,
+    requireConfirmation: true,
+    highRisk: false,
+    confirmationPending: false,
+    confirmationRemainingMs: 0,
+    last: "allow",
+  },
+  bridge: {
+    kind: "vhid",
+    ready: true,
+    connected: true,
+    kbdReady: true,
+    pointingReady: false,
+    driverActivated: true,
+    driverConnected: true,
+    versionMismatch: false,
+    bridgePid: 99,
+    reportsSent: 12,
+    reportsFailed: 1,
+    detail: "ok",
+  },
+  taps: { createdMask: 31, complete: true, prereqsReady: true, rebuilds: 0, disabledCount: 0 },
+  forceLock: { state: "unlocked", reason: "none" },
+};
 
 function render(node: ReactNode): string {
   return renderToStaticMarkup(node);
@@ -155,6 +227,83 @@ describe("shell screens render meaningful content (server-rendered smoke)", () =
     expect(html).toContain("not implemented");
     expect(html).toContain("Remaining gaps");
     expect(html).toContain("glisse");
+  });
+
+  it("renders live helper/relay probe results and parsed relay details", () => {
+    const snapshot = probeSnapshot(liveHelper, liveRelay);
+    const about = render(<AboutScreen backend={snapshot} onboarding={defaultOnboarding()} onNavigate={noopNavigate} />);
+    expect(about).toContain("Tauri backend · live helper/relay probes");
+    expect(about).toContain("live probe");
+    expect(about).toContain("helper health ok at /tmp/native.sock");
+    expect(about).toContain("relay worker run at /tmp/relay.sock");
+    expect(about).toContain("Relay safety / bridge / taps");
+    expect(about).toContain("highRisk=false");
+    expect(about).toContain("failClosed=true");
+    expect(about).toContain("bridge vhid ready=true");
+    expect(about).toContain("taps complete=true");
+    // Only the still-unwired session payload remains marked stub/mock.
+    expect(about.match(/stub \/ mock/g)?.length).toBe(1);
+
+    const home = render(
+      <HomeScreen
+        backend={snapshot}
+        onboarding={defaultOnboarding()}
+        settings={defaultSettings()}
+        onUpdateSettings={() => {}}
+        onNavigate={noopNavigate}
+        resumeNotice={false}
+      />,
+    );
+    expect(home).toContain("Tauri backend · live helper/relay probes");
+    expect(home).toContain("relay highRisk=false");
+    expect(home).toContain("bridge vhid ready=true");
+    expect(home).toContain("taps complete=true");
+  });
+
+  it("renders unavailable/timeout/malformed probe states without fake success", () => {
+    const helper: HelperHealth = {
+      state: "unavailable",
+      available: false,
+      code: "timeout",
+      simulated: false,
+      liveProbe: true,
+      detail: "helper probe timed out waiting for a reply from /tmp/native.sock",
+      socketPath: "/tmp/native.sock",
+    };
+    const relay: RelayState = {
+      state: "unavailable",
+      available: false,
+      code: "malformed_reply",
+      simulated: false,
+      liveProbe: true,
+      detail: "malformed relay status reply from /tmp/relay.sock: expected value",
+      socketPath: "/tmp/relay.sock",
+    };
+    const snapshot = probeSnapshot(helper, relay);
+    const about = render(<AboutScreen backend={snapshot} onboarding={defaultOnboarding()} onNavigate={noopNavigate} />);
+    expect(about).toContain("unavailable");
+    expect(about).toContain("timeout");
+    expect(about).toContain("malformed_reply");
+    expect(about).toContain("helper probe timed out");
+    expect(about).toContain("malformed relay status reply");
+    expect(about).toContain("live probe");
+    expect(about).not.toContain("helper health ok");
+    expect(about).not.toContain("Relay safety / bridge / taps");
+    expect(about.match(/stub \/ mock/g)?.length).toBe(1);
+
+    const home = render(
+      <HomeScreen
+        backend={snapshot}
+        onboarding={defaultOnboarding()}
+        settings={defaultSettings()}
+        onUpdateSettings={() => {}}
+        onNavigate={noopNavigate}
+        resumeNotice={false}
+      />,
+    );
+    expect(home).toContain("timeout");
+    expect(home).toContain("malformed_reply");
+    expect(home).not.toContain("relay highRisk");
   });
 });
 
