@@ -4,19 +4,19 @@
 
 ## 1. 真机 Spike 1/6（Skypro 反检测/输入可见性）
 
-> 前置：P0 免费 ad-hoc 方案已落地（`scripts/package-local.sh` → `dist/local/Goldendive.app` + 嵌套 helper，ad-hoc 签名；见 `docs/audit/p0-local-packaging.md`），但尚未在真实桌面授予 TCC/做 P0–P6/T1–T8；helper 仍缺输入/抓屏/act/query 等，`apps/desktop` 与 `scripts/install_vhid.sh` 尚未创建。以下步骤待 TCC/驱动安装脚本落地后才可执行。
+> 前置：P0 免费 ad-hoc 方案已落地（`scripts/package-local.sh` → `dist/local/Goldendive.app` + 嵌套 helper，ad-hoc 签名；见 `docs/audit/p0-local-packaging.md`）；VHID bridge 与安装/卸载/状态脚本也已合入（#69 `f2cb06d`，见 `scripts/README-vhid.md`）。尚未在真实桌面完成 P1–P6/T1–T8；helper 仍缺输入/抓屏/act/query 等，app-side VHID client 与单二进制 `--helper` 打包改造待实现。
 
 - [x] P0 本地免费 ad-hoc 打包与 harness 已验证：`scripts/package-local.sh` 生成 `dist/local/Goldendive.app` + 嵌套 helper；辅助功能/录屏/麦克风/输入监控已在系统设置中开启；终端上下文启动 harness 点击 Check helper 返回 `ok:true, accessibility:true, screenRecording:true`（见 `docs/audit/p0-local-packaging.md`）。
 - [x] owner 已确认短期方案：继续当前 ad-hoc 打包 + 终端启动完成 P0 验证；后续打包改造为**主 App 单二进制 + `--helper` 模式**（免费统一 TCC 到主 App 一行；见 `docs/audit/p0-local-packaging.md`）。
-- [ ] P0 真机 Spike 1：仍需管理员安装 Karabiner 驱动/扩展、按 P1–P6 执行，并在真实桌面运行 T1–T8 注入矩阵；helper 输入/抓屏/act/query 与 `scripts/install_vhid.sh` 仍待实现；单二进制 `--helper` 打包改造待实现。
-- [ ] P1：管理员安装 Karabiner-DriverKit-VirtualHIDDevice v9（待脚本交付后按 `sudo scripts/install_vhid.sh` 执行；现阶段如需可暂按上游安装步骤手动安装）
+- [ ] P0 真机 Spike 1：仍需管理员安装 Karabiner 驱动/扩展、按 P1–P6 执行，并在真实桌面运行 T1–T8 注入矩阵；驱动脚本已交付，app-side VHID client（`SDInstallTokenFile` + AUTH 首帧）与 helper 输入/抓屏/act/query 仍待实现；单二进制 `--helper` 打包改造待实现。
+- [ ] P1：管理员安装 Karabiner-DriverKit-VirtualHIDDevice v9：先在仓库根执行 `./scripts/package-local.sh` 与 `./scripts/build_vhid.sh`，再执行 `sudo ./scripts/install_vhid.sh`（会校验固定 SHA-256/Developer ID、生成 0600 token、安装 UUID 隔离 LaunchDaemons；不触碰 Skypro）。
 - [ ] P2：系统设置 → 登录项与扩展 → 驱动程序扩展：启用 Karabiner
-- [ ] P3：授予权限：屏幕录制（重启生效）、辅助功能、输入监控、麦克风；确认 TCC 列表只出现 goldendive 主 App
+- [ ] P3：授予权限：屏幕录制（重启生效）、辅助功能、输入监控、麦克风；确认 TCC 列表只出现 goldendive 主 App。完成后运行 `./scripts/vhid_status.sh`（只读、无需 sudo）确认 bridge/socket/token/扩展/日志；驱动细节用 `sudo tail -n 80 "<log_dir>"/*.log` 查看 `driver_activated=1` 等行。
 - [ ] P4：执行 `tccutil reset` 恢复演练
 - [ ] P5：物理基线：真实鼠标/输入法/音量亮度键/200Hz
 - [ ] P6：卸载/重装演练：`--driver-only`、force-lock、保留独立 Karabiner
 - [ ] 运行 T1–T8 注入矩阵（自进程 HID / postToPid / SkyLight / SLPS / IME / SystemDefined / 白名单 / 看门狗）并记录结果
-- 详细步骤与判据：`docs/audit/phase0.md` §1。
+- 详细步骤与判据：`docs/audit/phase0.md` §1；脚本操作与卸载见 `scripts/README-vhid.md`（卸载：`sudo ./scripts/uninstall_vhid.sh [--driver-only]`）。
 
 ## 2. Tauri + Glisse PoC 真机验证（Spike 2）
 
