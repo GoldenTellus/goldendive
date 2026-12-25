@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppVersionInfo,
   BackendStatus,
+  BridgeData,
   BridgeSource,
   DesktopBridge,
   HelperHealth,
@@ -12,6 +13,7 @@ import {
   createMockBackendData,
   isTauriRuntime,
 } from "../lib/bridge";
+import { createMockPanelSnapshot, type PanelId, type PanelSnapshot } from "../lib/panelWindows";
 
 export interface BackendSnapshot {
   loading: boolean;
@@ -23,9 +25,15 @@ export interface BackendSnapshot {
   relay: RelayState;
   permissions: PermissionStatus;
   specs: PanelSpecDto[];
+  panels: PanelSnapshot;
+  panelError: string | null;
   refreshingPermissions: boolean;
   refreshPermissions: () => Promise<void>;
   refreshAll: () => Promise<void>;
+  openPanel: (kind: PanelId) => Promise<void>;
+  closePanel: (kind: PanelId) => Promise<void>;
+  hidePanels: () => Promise<void>;
+  setPanelClickThrough: (kind: PanelId, clickThrough: boolean) => Promise<void>;
 }
 
 function initialSnapshot() {
@@ -40,6 +48,8 @@ function initialSnapshot() {
     relay: mock.relay,
     permissions: mock.permissions,
     specs: mock.specs,
+    panels: createMockPanelSnapshot(),
+    panelError: null as string | null,
   };
 }
 
@@ -50,13 +60,14 @@ export function useBackend(): BackendSnapshot {
   const mounted = useRef(true);
 
   const refreshAll = useCallback(async () => {
-    const [status, version, helper, relay, permissions, specs] = await Promise.all([
+    const [status, version, helper, relay, permissions, specs, panels] = await Promise.all([
       bridge.getStatus(),
       bridge.getVersion(),
       bridge.getHelperHealth(),
       bridge.getRelayState(),
       bridge.getPermissionStatus(),
       bridge.getPanelSpecs(),
+      bridge.getPanelState(),
     ]);
     if (!mounted.current) return;
     const errors = [status, version, helper, relay, permissions, specs]
@@ -72,6 +83,8 @@ export function useBackend(): BackendSnapshot {
       relay: relay.data,
       permissions: permissions.data,
       specs: specs.data,
+      panels: panels.data,
+      panelError: panels.error ?? null,
     });
   }, [bridge]);
 
@@ -88,6 +101,45 @@ export function useBackend(): BackendSnapshot {
     }));
   }, [bridge]);
 
+  const applyPanelResult = useCallback(
+    async (run: () => Promise<BridgeData<PanelSnapshot>>) => {
+      const result = await run();
+      if (!mounted.current) return;
+      if (result.source !== "tauri") {
+        setState((prev) => ({
+          ...prev,
+          panelError: result.error ?? "Native panel windows require the Tauri desktop runtime.",
+        }));
+        return;
+      }
+      setState((prev) => ({
+        ...prev,
+        source: "tauri",
+        panels: result.data,
+        panelError: result.error ?? null,
+      }));
+    },
+    [bridge],
+  );
+
+  const openPanel = useCallback(
+    (kind: PanelId) => applyPanelResult(() => bridge.openPanel(kind)),
+    [applyPanelResult, bridge],
+  );
+  const closePanel = useCallback(
+    (kind: PanelId) => applyPanelResult(() => bridge.closePanel(kind)),
+    [applyPanelResult, bridge],
+  );
+  const hidePanels = useCallback(
+    () => applyPanelResult(() => bridge.hidePanels()),
+    [applyPanelResult, bridge],
+  );
+  const setPanelClickThrough = useCallback(
+    (kind: PanelId, clickThrough: boolean) =>
+      applyPanelResult(() => bridge.setPanelClickThrough(kind, clickThrough)),
+    [applyPanelResult, bridge],
+  );
+
   useEffect(() => {
     mounted.current = true;
     void refreshAll();
@@ -96,5 +148,37 @@ export function useBackend(): BackendSnapshot {
     };
   }, [refreshAll]);
 
-  return { ...state, refreshingPermissions, refreshPermissions, refreshAll };
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void bridge
+      .subscribePanelState((snapshot) => {
+        if (cancelled || !mounted.current) return;
+        setState((prev) => ({
+          ...prev,
+          source: "tauri",
+          panels: snapshot,
+          panelError: null,
+        }));
+      })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [bridge]);
+
+  return {
+    ...state,
+    refreshingPermissions,
+    refreshPermissions,
+    refreshAll,
+    openPanel,
+    closePanel,
+    hidePanels,
+    setPanelClickThrough,
+  };
 }

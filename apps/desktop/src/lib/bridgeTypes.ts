@@ -6,6 +6,7 @@ import {
   SharingMode,
   WindowKind,
 } from "./panels";
+import type { PanelId, PanelSnapshot } from "./panelWindows";
 
 export type BridgeSource = "tauri" | "mock";
 
@@ -253,12 +254,26 @@ export const TAURI_COMMANDS = [
   "relay_state",
   "permission_status",
   "panel_specs",
+  "panel_state",
+  "open_panel",
+  "close_panel",
+  "hide_panels",
+  "set_panel_click_through",
 ] as const;
 
 export const MOCK_DETAIL =
   "Web preview mock: Tauri backend is unavailable and gd-mcp/helper wiring is not implemented in this shell. No live state is reported.";
 
 export type TauriInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
+
+export interface TauriEvent<T> {
+  payload: T;
+}
+
+export type TauriListen = <T>(
+  event: string,
+  handler: (event: TauriEvent<T>) => void,
+) => Promise<() => void>;
 
 export interface DesktopBridge {
   readonly kind: BridgeSource;
@@ -268,4 +283,10 @@ export interface DesktopBridge {
   getRelayState(): Promise<BridgeData<RelayState>>;
   getPermissionStatus(): Promise<BridgeData<PermissionStatus>>;
   getPanelSpecs(): Promise<BridgeData<PanelSpecDto[]>>;
+  getPanelState(): Promise<BridgeData<PanelSnapshot>>;
+  openPanel(kind: PanelId): Promise<BridgeData<PanelSnapshot>>;
+  closePanel(kind: PanelId): Promise<BridgeData<PanelSnapshot>>;
+  hidePanels(): Promise<BridgeData<PanelSnapshot>>;
+  setPanelClickThrough(kind: PanelId, clickThrough: boolean): Promise<BridgeData<PanelSnapshot>>;
+  subscribePanelState(handler: (snapshot: PanelSnapshot) => void): Promise<() => void>;
 }

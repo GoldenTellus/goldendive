@@ -25,6 +25,11 @@ const COMMAND_NOTES: Record<(typeof TAURI_COMMANDS)[number], string> = {
   relay_state: "read-only control-socket status probe ($TMPDIR/goldendive-input-relay-<uid>.sock, GOLDENDIVE_INPUT_RELAY_SOCK, or socketPath arg); parses safety/counters/bridge/taps; unavailable if worker not running; never arms relay",
   permission_status: "real read-only macOS preflight (AXIsProcessTrusted, CGPreflight*, AVCaptureDevice status) + Karabiner path detection; unsupported/mock elsewhere",
   panel_specs: "real gd-desktop::spec_for mirror (specification only, liveProbe=false)",
+  panel_state: "shell-tracked secondary panel window state (open/visible/click-through/spec + capabilities); no CGWindowList probe (liveProbe=false)",
+  open_panel: "create or show a real secondary WebView panel window (hud|draw|point|taskboard|output); allowlisted input, safe defaults from gd-desktop::spec_for",
+  close_panel: "destroy a secondary panel window and reset its click-through override to the spec default",
+  hide_panels: "hide all open secondary panel windows (windows stay alive; open_panel shows them again)",
+  set_panel_click_through: "set ignore_cursor_events on an open panel window (allowlisted id + bool; default from spec)",
 };
 
 export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProps) {
@@ -248,7 +253,7 @@ export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProp
       <Card title="Remaining gaps & next wiring steps" subtitle="What this shell intentionally does not claim yet" className="gd-grid-wide">
         <div className="gd-stack">
           <ul className="gd-list">
-            <li className="gd-list-item">Native macOS panels/windows: NSPanel nonactivating, screenSaver level, click-through hit rects, multi-Space/multi-display, sharingType runtime probe, NSVisualEffectView — not created by this shell.</li>
+            <li className="gd-list-item">Native macOS panels/windows: secondary HUD/Draw/Point/Task board/Output WebView windows are created via Tauri commands, but NSPanel nonactivating style, screenSaver level, click-through hit rects, multi-Space/multi-display geometry, sharingType runtime probe (CGWindowList), NSVisualEffectView and CGEventTap remain unimplemented; Tauri maps on-top to floating level and sharingType via content_protected.</li>
             <li className="gd-list-item">Backend wiring: helper health and relay status are read-only socket probes; session lifecycle, helper start/stop (TCC-identity-safe spawn), relay arm/disarm from the UI, gd-mcp/provider calls, Keychain key storage, local model install/download, TaskStore/history persistence and ClockReport stream are not wired yet.</li>
             <li className="gd-list-item">Voice: hotkeys/voice key, microphone capture, STT/TTS, waveforms, barge-in and pause semantics — settings only.</li>
             <li className="gd-list-item">UI completeness: 14 Settings panels (subset present), en/zh-Hans/zh-Hant i18n, light theme, shortcut recording, screenshot/behavior regression, VoiceOver/reduced-motion/increased-contrast audit.</li>

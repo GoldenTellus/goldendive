@@ -16,8 +16,15 @@ import {
   type PermissionStatus,
   type RelayState,
   type TauriInvoke,
+  type TauriListen,
 } from "./bridgeTypes";
 import { createMockBackendData, mockBridge, mockPanelSpecs } from "./bridgeMock";
+import {
+  PANEL_STATE_EVENT,
+  createUnavailablePanelSnapshot,
+  type PanelId,
+  type PanelSnapshot,
+} from "./panelWindows";
 
 export * from "./bridgeTypes";
 export { createMockBackendData, mockBridge, mockPanelSpecs } from "./bridgeMock";
@@ -25,6 +32,14 @@ export { createMockBackendData, mockBridge, mockPanelSpecs } from "./bridgeMock"
 async function defaultInvoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const api = await import("@tauri-apps/api/core");
   return api.invoke<T>(command, args);
+}
+
+async function defaultListen<T>(
+  event: string,
+  handler: (event: { payload: T }) => void,
+): Promise<() => void> {
+  const api = await import("@tauri-apps/api/event");
+  return api.listen<T>(event, handler);
 }
 
 export function isTauriRuntime(): boolean {
@@ -112,16 +127,24 @@ function ipcUnavailablePermissions(message: string): PermissionStatus {
   };
 }
 
-export function createTauriBridge(invokeFn: TauriInvoke): DesktopBridge {
-  async function call<T>(command: string, unavailable: (message: string) => T): Promise<BridgeData<T>> {
+export function createTauriBridge(
+  invokeFn: TauriInvoke,
+  listenFn?: TauriListen,
+): DesktopBridge {
+  async function call<T>(
+    command: string,
+    unavailable: (message: string) => T,
+    args?: Record<string, unknown>,
+  ): Promise<BridgeData<T>> {
     try {
-      const data = await invokeFn<T>(command);
+      const data = args === undefined ? await invokeFn<T>(command) : await invokeFn<T>(command, args);
       return { data, source: "tauri" };
     } catch (error) {
       const message = errorMessage(error);
       return { data: unavailable(message), source: "tauri", error: `${command} failed: ${message}` };
     }
   }
+  const unavailablePanels = (message: string) => createUnavailablePanelSnapshot(message);
   return {
     kind: "tauri",
     getStatus: () => call("backend_status", (message) => ipcUnavailableStatus(message)),
@@ -138,6 +161,21 @@ export function createTauriBridge(invokeFn: TauriInvoke): DesktopBridge {
     // Returning an empty list makes the UI fall back to the explicitly labelled
     // frontend mirror rather than claiming a Tauri gd-desktop spec result.
     getPanelSpecs: () => call("panel_specs", () => []),
+    getPanelState: () => call("panel_state", unavailablePanels),
+    openPanel: (kind: PanelId) => call("open_panel", unavailablePanels, { kind }),
+    closePanel: (kind: PanelId) => call("close_panel", unavailablePanels, { kind }),
+    hidePanels: () => call("hide_panels", unavailablePanels),
+    setPanelClickThrough: (kind: PanelId, clickThrough: boolean) =>
+      call("set_panel_click_through", unavailablePanels, { id: kind, clickThrough }),
+    subscribePanelState: async (handler: (snapshot: PanelSnapshot) => void) => {
+      const listen = listenFn ?? defaultListen;
+      try {
+        return await listen<PanelSnapshot>(PANEL_STATE_EVENT, (event) => handler(event.payload));
+      } catch {
+        // Missing capability / non-Tauri runtime: commands still return snapshots.
+        return () => {};
+      }
+    },
   };
 }
 

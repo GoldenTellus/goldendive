@@ -13,6 +13,7 @@ import {
   ModelOutputPanel,
   PermissionsSummaryPanel,
   PointPanel,
+  WindowsPanel,
 } from "../components/settings/SettingsPanelsB";
 
 interface SectionDef {
@@ -28,6 +29,7 @@ const SECTIONS: SectionDef[] = [
   { id: "voice", title: "Voice", keywords: "voice key fn option command pause STABLE noise PTT", panel: VoicePanel },
   { id: "shortcuts", title: "Shortcuts", keywords: "esc mac shortcut hud scale new task", panel: ShortcutsPanel },
   { id: "point", title: "Point overlay", keywords: "point ring fade marker overlay", panel: PointPanel },
+  { id: "windows", title: "Windows & panels", keywords: "native windows panel hud draw overlay point taskboard output click-through nspanel", panel: WindowsPanel },
   { id: "model", title: "Model & Service", keywords: "model output card timeout helper relay byok provider recipients", panel: ModelOutputPanel },
   { id: "permissions", title: "Permissions", keywords: "accessibility screen recording microphone input monitoring tcc karabiner driver", panel: PermissionsSummaryPanel },
   { id: "about", title: "About", keywords: "version diagnostics telemetry logs", panel: AboutSummaryPanel },

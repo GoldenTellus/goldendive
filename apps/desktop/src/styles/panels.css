@@ -1,0 +1,88 @@
+/* Secondary panel window routes (?panel=hud|draw|point|taskboard|output).
+   The Tauri window itself is transparent; draw/point keep the root background clear
+   so desktop pixels show through, while HUD/taskboard/output use a light glass card. */
+
+html[data-panel] body {
+  background: transparent;
+  background-attachment: scroll;
+}
+
+html[data-panel] #root {
+  min-height: 100vh;
+}
+
+.gd-panel-window {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--gd-text);
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  background: rgba(11, 18, 32, 0.78);
+  border: 1px solid var(--gd-border);
+  border-radius: 18px;
+  backdrop-filter: blur(18px);
+}
+
+.gd-panel-window[data-panel="draw"],
+.gd-panel-window[data-panel="point"] {
+  background: transparent;
+  border-color: rgba(231, 182, 83, 0.35);
+  backdrop-filter: none;
+}
+
+.gd-panel-window-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gd-panel-window-kicker {
+  color: var(--gd-muted);
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+}
+
+.gd-panel-window-title {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.gd-panel-window-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gd-panel-window-body {
+  flex: 1;
+  border: 1px dashed rgba(235, 235, 245, 0.18);
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: rgba(8, 13, 22, 0.35);
+}
+
+.gd-panel-window[data-panel="draw"] .gd-panel-window-body,
+.gd-panel-window[data-panel="point"] .gd-panel-window-body {
+  background: rgba(8, 13, 22, 0.22);
+}
+
+.gd-panel-window-body h2 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.gd-panel-window-body p {
+  margin: 0 0 6px;
+  color: var(--gd-muted);
+}
+
+.gd-panel-window .gd-notice {
+  font-size: 11.5px;
+  line-height: 1.4;
+}

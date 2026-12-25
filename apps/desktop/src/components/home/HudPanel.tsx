@@ -89,8 +89,9 @@ export function HudPanel() {
       testId="hud-panel"
     >
       <DemoBanner>
-        Local demo state only — no native NSPanel window is created in this shell. HUD sharingType is{" "}
-        {probe.sharing} ({probe.label}); runtime probe pending.
+        Local demo state only — the HUD panel window (opened from Native panel windows) is a transparent Tauri WebView
+        window, not an NSPanel. HUD sharingType is {probe.sharing} ({probe.label}) via content_protected; runtime probe
+        pending.
       </DemoBanner>
       <div className="gd-toolbar-row" style={{ marginTop: 12 }}>
         <SegmentedControl

@@ -39,7 +39,7 @@ pub struct PanelSpecDto {
     pub note: &'static str,
 }
 
-fn kind_name(kind: WindowKind) -> &'static str {
+pub(crate) fn kind_name(kind: WindowKind) -> &'static str {
     match kind {
         WindowKind::Overlay => "overlay",
         WindowKind::Draw => "draw",
@@ -54,7 +54,7 @@ fn kind_name(kind: WindowKind) -> &'static str {
     }
 }
 
-fn level_name(level: PanelLevel) -> &'static str {
+pub(crate) fn level_name(level: PanelLevel) -> &'static str {
     match level {
         PanelLevel::ScreenSaver => "screenSaver",
         PanelLevel::ScreenSaverMinusOne => "screenSaverMinusOne",
@@ -63,14 +63,14 @@ fn level_name(level: PanelLevel) -> &'static str {
     }
 }
 
-fn sharing_name(sharing: SharingMode) -> &'static str {
+pub(crate) fn sharing_name(sharing: SharingMode) -> &'static str {
     match sharing {
         SharingMode::None => "none",
         SharingMode::ReadOnly => "readOnly",
     }
 }
 
-fn key_policy_name(policy: KeyPolicy) -> &'static str {
+pub(crate) fn key_policy_name(policy: KeyPolicy) -> &'static str {
     match policy {
         KeyPolicy::Never => "never",
         KeyPolicy::WhenClicked => "whenClicked",

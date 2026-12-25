@@ -15,13 +15,18 @@ pub const WIRING_DETAIL: &str =
 pub const SESSION_DETAIL: &str =
     "No live session. The UI blocks session/frame capture until explicit onboarding consent; backend session wiring is pending.";
 
-pub const COMMANDS: [&str; 6] = [
+pub const COMMANDS: [&str; 11] = [
     "backend_status",
     "app_version",
     "helper_health",
     "relay_state",
     "permission_status",
     "panel_specs",
+    "panel_state",
+    "open_panel",
+    "close_panel",
+    "hide_panels",
+    "set_panel_click_through",
 ];
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -216,7 +221,9 @@ mod tests {
         assert!(!status.relay.simulated);
         assert_eq!(status.session.state, "inactive");
         assert!(status.session.simulated);
-        assert_eq!(status.commands.len(), 6);
+        assert_eq!(status.commands.len(), 11);
+        assert!(status.commands.contains(&"open_panel"));
+        assert!(status.commands.contains(&"set_panel_click_through"));
         assert!(status.backend_wiring.contains("Read-only live probes"));
     }
 

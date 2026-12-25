@@ -7,6 +7,11 @@ import {
   sharingProbeInfo,
 } from "./panels";
 import {
+  MOCK_PANEL_DETAIL,
+  createMockPanelSnapshot,
+  type PanelSnapshot,
+} from "./panelWindows";
+import {
   MOCK_DETAIL,
   OWNER_STEPS,
   REQUIRED_PERMISSION_ORDER,
@@ -29,6 +34,7 @@ export function createMockBackendData(): {
   relay: RelayState;
   permissions: PermissionStatus;
   specs: PanelSpecDto[];
+  panels: PanelSnapshot;
 } {
   const helper: HelperHealth = {
     state: "notConnected",
@@ -93,6 +99,7 @@ export function createMockBackendData(): {
     relay,
     permissions,
     specs: mockPanelSpecs(),
+    panels: createMockPanelSnapshot(),
   };
 }
 
@@ -151,5 +158,23 @@ export const mockBridge: DesktopBridge = {
   },
   async getPanelSpecs() {
     return { data: mockPanelSpecs(), source: "mock" };
+  },
+  async getPanelState() {
+    return { data: createMockPanelSnapshot(), source: "mock" };
+  },
+  async openPanel() {
+    return { data: createMockPanelSnapshot(), source: "mock", error: MOCK_PANEL_DETAIL };
+  },
+  async closePanel() {
+    return { data: createMockPanelSnapshot(), source: "mock", error: MOCK_PANEL_DETAIL };
+  },
+  async hidePanels() {
+    return { data: createMockPanelSnapshot(), source: "mock", error: MOCK_PANEL_DETAIL };
+  },
+  async setPanelClickThrough() {
+    return { data: createMockPanelSnapshot(), source: "mock", error: MOCK_PANEL_DETAIL };
+  },
+  async subscribePanelState() {
+    return () => {};
   },
 };

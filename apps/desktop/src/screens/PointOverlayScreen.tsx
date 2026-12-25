@@ -76,8 +76,8 @@ export function PointOverlayScreen({ settings, onUpdateSettings }: PointOverlayS
         testId="point-screen"
       >
         <DemoBanner>
-          Local state only — no Point overlay window or capture batch is created in this shell. Point capture/forward wiring
-          is pending; marks below are simulated.
+          Marks below are simulated. The native Point panel window (only opened on explicit request; Point is off by
+          default) is a minimal transparent Tauri WebView window; capture/forward wiring is pending.
         </DemoBanner>
         <div style={{ marginTop: 12 }}>
           <Row
