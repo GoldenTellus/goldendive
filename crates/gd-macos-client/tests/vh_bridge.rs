@@ -66,7 +66,11 @@ fn write_token_file(path: &Path) -> PathBuf {
 }
 
 fn write_executable(path: &Path, content: &str) {
-    write_file(path, content.as_bytes(), 0o755);
+    // Write then rename so a concurrent Linux test fork cannot inherit a
+    // writable fd for the executable and hit ETXTBSY.
+    let tmp = path.with_extension("tmp-exec");
+    write_file(&tmp, content.as_bytes(), 0o755);
+    fs::rename(&tmp, path).expect("rename test executable");
 }
 
 fn shell_quote(value: &str) -> String {
