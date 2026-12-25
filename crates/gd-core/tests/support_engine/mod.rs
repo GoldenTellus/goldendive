@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -31,10 +31,12 @@ pub struct RecordingExecutor {
     pub wait_outcomes: Mutex<VecDeque<WaitOutcome>>,
     pub wait_conditions: Mutex<Vec<Condition>>,
     pub wait_baselines: Mutex<Vec<Option<String>>>,
+    pub wait_timeouts: Mutex<Vec<u64>>,
     pub fail: Mutex<VecDeque<CoreError>>,
     pub receipt: Mutex<Option<Receipt>>,
     pub on_fail_cancel: Mutex<Option<Arc<CancelToken>>>,
     pub on_dispatch: Mutex<Option<DispatchCallback>>,
+    pub dispatch_delay_ms: AtomicU64,
 }
 
 impl RecordingExecutor {
@@ -55,14 +57,19 @@ impl RecordingExecutor {
             wait_outcomes: Mutex::new(VecDeque::new()),
             wait_conditions: Mutex::new(Vec::new()),
             wait_baselines: Mutex::new(Vec::new()),
+            wait_timeouts: Mutex::new(Vec::new()),
             fail: Mutex::new(VecDeque::new()),
             receipt: Mutex::new(None),
             on_fail_cancel: Mutex::new(None),
             on_dispatch: Mutex::new(None),
+            dispatch_delay_ms: AtomicU64::new(0),
         }
     }
     pub fn set_on_dispatch(&self, callback: DispatchCallback) {
         *self.on_dispatch.lock().expect("lock") = Some(callback);
+    }
+    pub fn set_dispatch_delay_ms(&self, ms: u64) {
+        self.dispatch_delay_ms.store(ms, Ordering::SeqCst);
     }
     pub fn fail_frame(&self, code: &'static str) {
         *self.frame_fail.lock().expect("lock") = Some(code);
@@ -102,6 +109,9 @@ impl RecordingExecutor {
     }
     pub fn wait_baselines(&self) -> Vec<Option<String>> {
         self.wait_baselines.lock().expect("lock").clone()
+    }
+    pub fn wait_timeouts(&self) -> Vec<u64> {
+        self.wait_timeouts.lock().expect("lock").clone()
     }
 }
 
@@ -165,12 +175,22 @@ impl RecordingExecutor {
         }
         Ok(Receipt::confirmed("p", &step.step_id))
     }
+    async fn delayed(&self, result: CoreResult<Receipt>) -> CoreResult<Receipt> {
+        if result.is_ok() {
+            let ms = self.dispatch_delay_ms.load(Ordering::SeqCst);
+            if ms > 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+            }
+        }
+        result
+    }
 }
 
 #[async_trait]
 impl CommandSink for RecordingExecutor {
     async fn dispatch(&self, _plan: &gd_core::ActionPlan, step: &Step) -> CoreResult<Receipt> {
-        self.record(step, None)
+        let result = self.record(step, None);
+        self.delayed(result).await
     }
     async fn dispatch_secret(
         &self,
@@ -178,7 +198,8 @@ impl CommandSink for RecordingExecutor {
         step: &Step,
         secret: &gd_core::SecretValue,
     ) -> CoreResult<Receipt> {
-        self.record(step, Some(secret.expose().to_string()))
+        let result = self.record(step, Some(secret.expose().to_string()));
+        self.delayed(result).await
     }
     async fn reset(&self, app: Option<&str>) {
         self.resets
@@ -190,11 +211,12 @@ impl CommandSink for RecordingExecutor {
 
 #[async_trait]
 impl Executor for RecordingExecutor {
-    async fn wait_until(&self, cond: &Condition, _timeout_ms: u64) -> CoreResult<WaitOutcome> {
+    async fn wait_until(&self, cond: &Condition, timeout_ms: u64) -> CoreResult<WaitOutcome> {
         self.wait_conditions
             .lock()
             .expect("lock")
             .push(cond.clone());
+        self.wait_timeouts.lock().expect("lock").push(timeout_ms);
         Ok(self
             .wait_outcomes
             .lock()

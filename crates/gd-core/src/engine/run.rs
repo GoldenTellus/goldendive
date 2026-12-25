@@ -5,11 +5,11 @@ use std::time::Instant;
 use gd_protocol::Mode;
 
 use crate::coords::validate_frame_ref;
-use crate::engine::action::run_until;
 use crate::engine::checks::{
     cancelled_receipt, emit, emit_step_finished, refused, step_condition, FrameCache, PreRefusal,
 };
 use crate::engine::step::run_step;
+use crate::engine::waits::run_until;
 use crate::engine::{summarize_effect, PlanOutcome};
 use crate::executor::{CoreError, CoreResult, Executor};
 use crate::ir::{ActionPlan, Condition, Receipt, Target};

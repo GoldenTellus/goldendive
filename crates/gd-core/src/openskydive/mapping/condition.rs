@@ -4,25 +4,16 @@ use serde_json::Value;
 use crate::adapter::{MappingClass, MappingError};
 use crate::ir::Condition;
 use crate::openskydive::mapping::{err, non_empty_str};
-use crate::validate::condition_from_json;
+use crate::validate::{condition_from_json, parse_timeout_ms_value};
 
+/// Parse `timeout_ms` with the shared bounds (`1..=600_000 ms`) from `validate::args`.
 pub(crate) fn parse_timeout_ms(
     value: &Value,
     index: Option<usize>,
     field: &str,
 ) -> Result<u64, MappingError> {
-    let number = value
-        .as_f64()
-        .filter(|n| n.is_finite() && *n >= 0.0 && n.fract() == 0.0 && *n <= u64::MAX as f64)
-        .ok_or_else(|| {
-            err(
-                MappingClass::Units,
-                index,
-                Some(field),
-                "timeout_ms must be a non-negative whole number of milliseconds",
-            )
-        })?;
-    Ok(number as u64)
+    parse_timeout_ms_value(value)
+        .map_err(|reason| err(MappingClass::Units, index, Some(field), reason))
 }
 
 pub(crate) fn parse_condition(

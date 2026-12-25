@@ -8,6 +8,7 @@ mod action;
 mod checks;
 mod run;
 mod step;
+mod waits;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlanOutcome {

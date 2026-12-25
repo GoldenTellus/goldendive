@@ -159,11 +159,19 @@ pub(crate) fn step_condition(step: &Step) -> Option<Condition> {
     }
 }
 
+/// Per-step deadline: canonical `Step::timeout_ms` first, then legacy `args.timeout_ms`.
+pub(crate) fn step_timeout_for(step: &Step) -> Option<u64> {
+    step.timeout_ms.or_else(|| {
+        step.args
+            .get("timeout_ms")
+            .filter(|value| !value.is_null())
+            .and_then(|value| crate::validate::parse_timeout_ms_value(value).ok())
+    })
+}
+
 pub(crate) fn wait_timeout_for(step: &Step, plan: &ActionPlan) -> u64 {
-    step.args
-        .get("timeout_ms")
-        .or_else(|| step.args.get("timeout"))
-        .and_then(serde_json::Value::as_u64)
+    step_timeout_for(step)
+        .or_else(|| step.args.get("timeout").and_then(serde_json::Value::as_u64))
         .or(plan.timeout_ms)
         .unwrap_or(DEFAULT_WAIT_TIMEOUT_MS)
 }
