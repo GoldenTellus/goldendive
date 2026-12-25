@@ -1,0 +1,1086 @@
+{
+  "_provenance": {
+    "source": "OpenSkydive@d4d9796d",
+    "version": "v0.1.53",
+    "license": "MIT",
+    "files": [
+      "src/tools.js (act / act_together schemas)",
+      "src/agent/together.js (togetherPlans)",
+      "src/engine.js (plan / act / until / scrollPages / typeText)",
+      "src/stepargs.js, src/executor/axframe.js (element targets, modifiers, polylines)",
+      "src/keyrepeat.js (repeat 1-200)",
+      "src/capture-token.js (c7:17, capture_id freshness)",
+      "src/action-result.js (5-state results/errors/rollup)",
+      "test/stepargs.test.js, test/capture-token.test.js, test/action-result.test.js, test/engine-interrupt.test.js"
+    ],
+    "notes": "Examples rewritten as JSON fixtures for goldendive gd-core IR adapter tests; not copied verbatim. See docs/upstream-ledger.md and docs/upstreams.md rules."
+  },
+  "ax_dumps": {
+    "calc": "Window: \"Calculator\", App: calculatorapp.exe.\n0 window Calculator\n\t10 text Display is 0, ID: CalculatorResults, Secondary Actions: Invoke\n\t\t28 button Multiply by, ID: multiplyButton, Secondary Actions: Invoke\n\t\t31 button Equals, ID: equalButton, Secondary Actions: Invoke\n\t\t34 button One, ID: num1Button, Secondary Actions: Invoke\n\t\t35 button Two, ID: num2Button, Secondary Actions: Invoke",
+    "board": "Window: \"Board 1\", App: board1.exe.\n0 window Board 1\n\t1 text Board 1, ID: 792980\n\t2 text 0 / 16, ID: 530844\n\t3 button 1, ID: 3020292, Secondary Actions: Invoke\n\t4 button 2, ID: 596418, Secondary Actions: Invoke\n\t5 button 3, ID: 924132, Secondary Actions: Invoke",
+    "mac": "0 standard window Calculator\n\t17 button Description: 5, ID: Five\n\t18 button Description: 5, ID: FiveAgain"
+  },
+  "plan_cases": [
+    {
+      "name": "calculator_named_elements_and_until",
+      "ax_dump": "calc",
+      "frame": {
+        "width": 1280,
+        "height": 800,
+        "capture_id": "c7"
+      },
+      "capture_id": "c7",
+      "current_capture_id": "c7",
+      "plan": {
+        "app": "calculatorapp.exe",
+        "steps": [
+          {
+            "click": "num1Button"
+          },
+          {
+            "click": "Two"
+          },
+          {
+            "click": 28
+          },
+          {
+            "scroll": {
+              "target": "CalculatorResults",
+              "direction": "down",
+              "pages": 1
+            }
+          }
+        ],
+        "until": {
+          "ax_contains": "42"
+        },
+        "timeout_ms": 8000
+      },
+      "expected": {
+        "ops": [
+          "pointer.click",
+          "pointer.click",
+          "pointer.click",
+          "pointer.scroll"
+        ],
+        "element_indices": [
+          34,
+          35,
+          28
+        ],
+        "scroll_direction": "down",
+        "scroll_pages": 1,
+        "until": {
+          "ax_contains": "42"
+        },
+        "timeout_ms": 8000
+      }
+    },
+    {
+      "name": "gestures_and_input_units",
+      "frame": {
+        "width": 1280,
+        "height": 800
+      },
+      "plan": {
+        "app": "Notes",
+        "steps": [
+          {
+            "click": [
+              10,
+              20
+            ],
+            "hold_ms": 5000,
+            "count": 2,
+            "modifiers": [
+              "cmd",
+              "shift"
+            ]
+          },
+          {
+            "type": "hello world",
+            "to": "Stitch"
+          },
+          {
+            "key": "Return",
+            "repeat": 3
+          },
+          {
+            "drag": {
+              "from": [
+                1,
+                2
+              ],
+              "to": [
+                30,
+                40
+              ]
+            },
+            "modifiers": [
+              "alt"
+            ]
+          },
+          {
+            "wait": {
+              "ax_contains": "Saved"
+            },
+            "timeout_ms": 1500
+          },
+          {
+            "wait": {
+              "ms": 250
+            }
+          },
+          {
+            "locate_click": "Send button"
+          },
+          {
+            "quit": true
+          },
+          {
+            "fill_password": {
+              "site": "example.com",
+              "account": "me"
+            }
+          },
+          {
+            "shift": {
+              "target": "clip",
+              "by": 2,
+              "px_per_unit": 26,
+              "axis": "x",
+              "unit": "s",
+              "tolerance": 0.1
+            }
+          },
+          {
+            "strokes": [
+              [
+                [
+                  0,
+                  0
+                ],
+                [
+                  10,
+                  10
+                ],
+                [
+                  20,
+                  20
+                ]
+              ]
+            ]
+          },
+          {
+            "draw": [
+              [
+                [
+                  30,
+                  30
+                ],
+                [
+                  40,
+                  40
+                ],
+                [
+                  50,
+                  50
+                ]
+              ]
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "ops": [
+          "pointer.click",
+          "text.type",
+          "key.chord",
+          "pointer.drag",
+          "wait.condition",
+          "wait.duration",
+          "vision.locate_click",
+          "app.quit",
+          "secret.fill",
+          "element.shift",
+          "canvas.strokes",
+          "canvas.draw"
+        ],
+        "hold_ms": 5000,
+        "count": 2,
+        "repeat": 3,
+        "type_text": "hello world",
+        "scroll_unit": null
+      }
+    }
+  ],
+  "error_cases": [
+    {
+      "name": "hold_ms_out_of_range",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "click": [
+              1,
+              2
+            ],
+            "hold_ms": 5001
+          }
+        ]
+      },
+      "class": "stateful_gesture"
+    },
+    {
+      "name": "count_out_of_range",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "click": [
+              1,
+              2
+            ],
+            "count": 3
+          }
+        ]
+      },
+      "class": "stateful_gesture"
+    },
+    {
+      "name": "bad_modifier",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "click": [
+              1,
+              2
+            ],
+            "modifiers": [
+              "hyper"
+            ]
+          }
+        ]
+      },
+      "class": "stateful_gesture"
+    },
+    {
+      "name": "option_on_coordinates",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "click": [
+              1,
+              2
+            ],
+            "option": "Delete"
+          }
+        ]
+      },
+      "class": "stateful_gesture"
+    },
+    {
+      "name": "repeat_out_of_range",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "key": "Down",
+            "repeat": 201
+          }
+        ]
+      },
+      "class": "stateful_gesture"
+    },
+    {
+      "name": "scroll_missing_pages",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "scroll": {
+              "target": [
+                1,
+                2
+              ],
+              "direction": "down"
+            }
+          }
+        ]
+      },
+      "class": "units"
+    },
+    {
+      "name": "scroll_pixels_unit",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "scroll": {
+              "target": [
+                1,
+                2
+              ],
+              "direction": "down",
+              "pages": 1,
+              "unit": "pixels"
+            }
+          }
+        ]
+      },
+      "class": "units"
+    },
+    {
+      "name": "scroll_bad_direction",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "scroll": {
+              "target": [
+                1,
+                2
+              ],
+              "direction": "sideways",
+              "pages": 1
+            }
+          }
+        ]
+      },
+      "class": "units"
+    },
+    {
+      "name": "wait_mixed_units",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "wait": {
+              "ms": 100,
+              "ax_contains": "x"
+            }
+          }
+        ]
+      },
+      "class": "units"
+    },
+    {
+      "name": "wait_unknown_condition",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "wait": {
+              "nope": true
+            }
+          }
+        ]
+      },
+      "class": "units"
+    },
+    {
+      "name": "draw_bad_polylines",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "draw": [
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ]
+          }
+        ]
+      },
+      "class": "draw_target"
+    },
+    {
+      "name": "strokes_too_many_points",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "strokes": [
+              [
+                [
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1
+                ]
+              ]
+            ]
+          }
+        ]
+      },
+      "class": "draw_target",
+      "skip": true
+    },
+    {
+      "name": "missing_verb_fill",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "fill": {
+              "sheet": "S"
+            }
+          }
+        ]
+      },
+      "class": "missing_verb"
+    },
+    {
+      "name": "missing_verb_copy",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "copy": [
+              1,
+              2
+            ]
+          }
+        ]
+      },
+      "class": "missing_verb"
+    },
+    {
+      "name": "missing_verb_move",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "move": [
+              1,
+              2
+            ]
+          }
+        ]
+      },
+      "class": "missing_verb"
+    },
+    {
+      "name": "static_layout_rejected",
+      "plan": {
+        "app": "A",
+        "static_layout": true,
+        "steps": [
+          {
+            "locate_click": "x"
+          }
+        ]
+      },
+      "class": "validation"
+    },
+    {
+      "name": "window_rejected",
+      "plan": {
+        "app": "WeChat",
+        "window": "Chat",
+        "steps": [
+          {
+            "type": "hi"
+          }
+        ]
+      },
+      "class": "missing_verb"
+    },
+    {
+      "name": "plaintext_password_rejected",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "fill_password": {
+              "site": "x",
+              "password": "secret"
+            }
+          }
+        ]
+      },
+      "class": "validation"
+    },
+    {
+      "name": "shift_missing_scale",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "shift": {
+              "target": "clip",
+              "by": 2
+            }
+          }
+        ]
+      },
+      "class": "units"
+    },
+    {
+      "name": "point_outside_frame",
+      "frame": {
+        "width": 100,
+        "height": 100
+      },
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "click": [
+              200,
+              10
+            ]
+          }
+        ]
+      },
+      "class": "coordinate_space"
+    },
+    {
+      "name": "norm1000_not_upstream",
+      "frame": {
+        "width": 100,
+        "height": 100
+      },
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "click": {
+              "x": 10,
+              "y": 10,
+              "space": "norm1000"
+            }
+          }
+        ]
+      },
+      "class": "coordinate_space"
+    },
+    {
+      "name": "max_width_mismatch",
+      "frame": {
+        "width": 1280,
+        "height": 800
+      },
+      "plan": {
+        "app": "A",
+        "max_width": 1000,
+        "steps": [
+          {
+            "click": [
+              1,
+              2
+            ]
+          }
+        ]
+      },
+      "class": "coordinate_space"
+    },
+    {
+      "name": "element_name_without_ax_tree",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "click": "num1Button"
+          }
+        ]
+      },
+      "class": "element_target"
+    },
+    {
+      "name": "ambiguous_element_name",
+      "ax_dump": "mac",
+      "plan": {
+        "app": "Calc",
+        "steps": [
+          {
+            "click": "5"
+          }
+        ]
+      },
+      "class": "element_target"
+    },
+    {
+      "name": "stale_capture_token",
+      "current_capture_id": "c9",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "click": "c7:17"
+          }
+        ]
+      },
+      "class": "snapshot"
+    },
+    {
+      "name": "stale_plan_capture",
+      "capture_id": "c7",
+      "current_capture_id": "c9",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "click": 17
+          }
+        ]
+      },
+      "class": "snapshot"
+    },
+    {
+      "name": "unknown_plan_field",
+      "plan": {
+        "app": "A",
+        "bogus": 1,
+        "steps": []
+      },
+      "class": "validation"
+    },
+    {
+      "name": "unknown_step_verb",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "teleport": true
+          }
+        ]
+      },
+      "class": "missing_verb"
+    },
+    {
+      "name": "type_implicit_submit",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "type": "hi",
+            "submit": true
+          }
+        ]
+      },
+      "class": "units"
+    },
+    {
+      "name": "right_click_button",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "click": [
+              1,
+              2
+            ],
+            "button": "right"
+          }
+        ]
+      },
+      "class": "missing_verb"
+    },
+    {
+      "name": "missing_verb_right",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "right": [
+              1,
+              2
+            ]
+          }
+        ]
+      },
+      "class": "missing_verb"
+    }
+  ],
+  "group_cases": {
+    "valid": {
+      "plans": [
+        {
+          "cursor": "left",
+          "app": "Notes",
+          "steps": [
+            {
+              "click": [
+                10,
+                10
+              ]
+            }
+          ]
+        },
+        {
+          "cursor": "right",
+          "app": "Safari",
+          "steps": [
+            {
+              "key": "Return"
+            }
+          ]
+        }
+      ]
+    },
+    "auto_cursor": {
+      "plans": [
+        {
+          "cursor": "",
+          "app": "Notes",
+          "steps": [
+            {
+              "click": [
+                10,
+                10
+              ]
+            }
+          ]
+        },
+        {
+          "app": "Safari",
+          "steps": [
+            {
+              "key": "Return"
+            }
+          ]
+        }
+      ]
+    },
+    "duplicate_cursor": {
+      "plans": [
+        {
+          "cursor": "same",
+          "app": "Notes",
+          "steps": [
+            {
+              "click": [
+                10,
+                10
+              ]
+            }
+          ]
+        },
+        {
+          "cursor": "same",
+          "app": "Safari",
+          "steps": [
+            {
+              "key": "Return"
+            }
+          ]
+        }
+      ]
+    },
+    "too_few": {
+      "plans": [
+        {
+          "cursor": "one",
+          "app": "Notes",
+          "steps": []
+        }
+      ]
+    }
+  },
+  "result_cases": [
+    {
+      "name": "success_with_until",
+      "plan": {
+        "app": "Cursor",
+        "steps": [
+          {
+            "type": "hello"
+          },
+          {
+            "key": "Return"
+          }
+        ],
+        "until": {
+          "ax_contains": "hello"
+        }
+      },
+      "result": {
+        "ok": true,
+        "effect": "confirmed",
+        "capture_id": "c7",
+        "events": [
+          {
+            "i": 0,
+            "effect": "confirmed",
+            "route": "skylight",
+            "evidence": "ax readback matched",
+            "note": "typed"
+          },
+          {
+            "i": 1,
+            "effect": "unverifiable",
+            "route": "skylight",
+            "hint": "keys have no readback",
+            "note": "pressed"
+          },
+          {
+            "i": 2,
+            "effect": "confirmed",
+            "route": "wait",
+            "evidence": "held after 1 poll(s)",
+            "note": "held"
+          }
+        ],
+        "timing": {
+          "steps_ms": 12,
+          "wait_ms": 3,
+          "state_ms": 1,
+          "image_ms": 0
+        },
+        "state": "",
+        "image": null
+      }
+    },
+    {
+      "name": "refused_needs_focus",
+      "plan": {
+        "app": "Test",
+        "steps": [
+          {
+            "click": 1
+          }
+        ]
+      },
+      "result": {
+        "ok": false,
+        "effect": "refused",
+        "events": [
+          {
+            "i": 0,
+            "effect": "refused",
+            "evidence": "needs-focus: no accessible scroll area",
+            "hint": "target requires foreground focus or an accessible control",
+            "note": "FAILED: needs-focus: no accessible scroll area"
+          }
+        ],
+        "failed": {
+          "i": 0,
+          "error": "needs-focus: no accessible scroll area",
+          "aborted": false
+        }
+      }
+    },
+    {
+      "name": "until_wait_timeout",
+      "plan": {
+        "app": "Calc",
+        "steps": [
+          {
+            "type": "1+1="
+          }
+        ],
+        "until": {
+          "ax_contains": "2"
+        },
+        "timeout_ms": 1000
+      },
+      "result": {
+        "ok": false,
+        "effect": "suspected_noop",
+        "events": [
+          {
+            "i": 0,
+            "effect": "confirmed",
+            "route": "ax",
+            "note": "typed"
+          },
+          {
+            "i": 1,
+            "effect": "suspected_noop",
+            "evidence": "condition {\"ax_contains\":\"2\"} not met in 1000 ms (4 polls)",
+            "hint": "observe the app to inspect current state before retrying",
+            "note": "FAILED: condition not met"
+          }
+        ],
+        "failed": {
+          "i": 1,
+          "error": "condition {\"ax_contains\":\"2\"} not met in 1000 ms (4 polls)",
+          "aborted": false
+        }
+      }
+    },
+    {
+      "name": "aborted_partial",
+      "plan": {
+        "app": "Notes",
+        "steps": [
+          {
+            "type": "long text"
+          }
+        ]
+      },
+      "result": {
+        "ok": false,
+        "effect": "partial",
+        "events": [
+          {
+            "i": 0,
+            "effect": "partial",
+            "evidence": "interrupted after typing 3 of 10 characters",
+            "hint": "observe the app before retrying so partial input is not duplicated"
+          }
+        ],
+        "failed": {
+          "i": 0,
+          "error": "interrupted after typing 3 of 10 characters",
+          "aborted": true
+        }
+      }
+    },
+    {
+      "name": "suspected_noop_covered",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "click": [
+              10,
+              20
+            ]
+          }
+        ]
+      },
+      "result": {
+        "ok": true,
+        "effect": "suspected_noop",
+        "events": [
+          {
+            "i": 0,
+            "effect": "suspected_noop",
+            "evidence": "covered by Finder",
+            "hint": "verify with observe"
+          }
+        ]
+      }
+    },
+    {
+      "name": "effect_mismatch",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "type": "x"
+          }
+        ]
+      },
+      "result": {
+        "ok": true,
+        "effect": "refused",
+        "events": [
+          {
+            "i": 0,
+            "effect": "confirmed"
+          }
+        ]
+      },
+      "error_class": "receipt"
+    },
+    {
+      "name": "unknown_effect",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "type": "x"
+          }
+        ]
+      },
+      "result": {
+        "ok": true,
+        "effect": "done",
+        "events": [
+          {
+            "i": 0,
+            "effect": "done"
+          }
+        ]
+      },
+      "error_class": "receipt"
+    },
+    {
+      "name": "ok_failed_inconsistent",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "type": "x"
+          }
+        ]
+      },
+      "result": {
+        "ok": true,
+        "effect": "refused",
+        "events": [
+          {
+            "i": 0,
+            "effect": "refused"
+          }
+        ],
+        "failed": {
+          "i": 0,
+          "error": "refused",
+          "aborted": false
+        }
+      },
+      "error_class": "receipt"
+    },
+    {
+      "name": "event_index_out_of_range",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "type": "x"
+          }
+        ]
+      },
+      "result": {
+        "ok": true,
+        "effect": "confirmed",
+        "events": [
+          {
+            "i": 0,
+            "effect": "confirmed"
+          },
+          {
+            "i": 5,
+            "effect": "confirmed"
+          }
+        ]
+      },
+      "error_class": "receipt"
+    },
+    {
+      "name": "unverifiable_only",
+      "plan": {
+        "app": "A",
+        "steps": [
+          {
+            "key": "Return"
+          }
+        ]
+      },
+      "result": {
+        "ok": true,
+        "effect": "unverifiable",
+        "events": [
+          {
+            "i": 0,
+            "effect": "unverifiable",
+            "route": "skylight",
+            "hint": "keys have no readback",
+            "note": "pressed"
+          }
+        ]
+      }
+    }
+  ]
+}

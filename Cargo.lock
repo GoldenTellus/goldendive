@@ -301,7 +301,9 @@ name = "gd-core"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "gd-platform",
  "gd-protocol",
+ "gd-safety",
  "serde",
  "serde_json",
  "tokio",

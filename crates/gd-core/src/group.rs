@@ -11,6 +11,7 @@ use std::time::Duration;
 use crate::engine::{summarize_effect, Engine, PlanOutcome};
 use crate::executor::{CoreError, CoreResult, Executor};
 use crate::ir::{ActionEffect, PlanGroup};
+use crate::policy::RunOptions;
 
 mod lane;
 
@@ -18,6 +19,27 @@ use lane::{LaneArbiter, LaneExecutor};
 
 /// Per-plan deadline when `ActionPlan::timeout_ms` is not set (C-06 executor budget).
 pub const DEFAULT_PLAN_TIMEOUT_MS: u64 = 30_000;
+
+/// Group execution options: shared run policy, plan deadline override and reset-all-on-failure.
+#[derive(Clone, Copy)]
+pub struct GroupOptions<'a> {
+    pub run: RunOptions<'a>,
+    pub reset_all_on_failure: bool,
+    pub plan_timeout_ms: Option<u64>,
+}
+
+impl Default for GroupOptions<'_> {
+    fn default() -> Self {
+        Self {
+            run: RunOptions {
+                reset_on_finish: false,
+                ..RunOptions::default()
+            },
+            reset_all_on_failure: false,
+            plan_timeout_ms: None,
+        }
+    }
+}
 
 /// Outcome for one cursor in a `PlanGroup`.
 #[derive(Debug, Clone, PartialEq)]
@@ -58,6 +80,8 @@ impl PlanResult {
 pub struct GroupOutcome {
     /// Per-plan results keyed by `ActionPlan::cursor` (sorted by cursor).
     pub results: BTreeMap<String, PlanResult>,
+    /// Cursors in the input plan order (deterministic report ordering).
+    pub order: Vec<String>,
     /// Aggregate effect across all plans; any failed/timed-out/refused plan wins.
     pub effect: ActionEffect,
     /// Cursors whose plan returned an error or exceeded its deadline.
@@ -80,15 +104,29 @@ impl Engine {
     /// Plans run concurrently under [`LaneArbiter`] (see module docs). Failures
     /// and timeouts are isolated per cursor; results are returned keyed by cursor.
     pub async fn run_group(group: &PlanGroup, exec: &dyn Executor) -> CoreResult<GroupOutcome> {
+        Self::run_group_with(group, exec, &GroupOptions::default()).await
+    }
+
+    /// Execute a `PlanGroup` with shared run hooks, deadline override and optional reset-all rollback.
+    pub async fn run_group_with(
+        group: &PlanGroup,
+        exec: &dyn Executor,
+        opts: &GroupOptions<'_>,
+    ) -> CoreResult<GroupOutcome> {
         validate_group(group)?;
         let arbiter = LaneArbiter::new();
         let mut futures: Vec<PlanFuture<'_>> = Vec::with_capacity(group.plans.len());
         for plan in &group.plans {
             let lane = LaneExecutor::new(exec, &arbiter);
-            let timeout_ms = plan.timeout_ms.unwrap_or(DEFAULT_PLAN_TIMEOUT_MS);
+            let timeout_ms = plan
+                .timeout_ms
+                .or(opts.plan_timeout_ms)
+                .unwrap_or(DEFAULT_PLAN_TIMEOUT_MS);
+            let run_opts = opts.run;
             futures.push(Box::pin(async move {
                 let deadline = Duration::from_millis(timeout_ms);
-                let result = tokio::time::timeout(deadline, Engine::run(plan, &lane)).await;
+                let result =
+                    tokio::time::timeout(deadline, Engine::run_with(plan, &lane, &run_opts)).await;
                 let outcome = match result {
                     Ok(Ok(outcome)) => PlanResult::Completed(outcome),
                     Ok(Err(err)) => PlanResult::Failed(err),
@@ -105,23 +143,37 @@ impl Engine {
         }
         let settled = join_all(futures).await;
         let mut results = BTreeMap::new();
+        let mut order = Vec::with_capacity(group.plans.len());
         for (plan, result) in group.plans.iter().zip(settled) {
             let cursor = plan.cursor.clone().unwrap_or_default();
+            order.push(cursor.clone());
             results.insert(cursor, result);
         }
         let effect = aggregate_effect(&results);
-        let failed = results
+        let failed: Vec<String> = results
             .iter()
             .filter(|(_, result)| !result.is_ok())
             .map(|(cursor, _)| cursor.clone())
             .collect();
-        let timed_out = results
+        let timed_out: Vec<String> = results
             .iter()
             .filter(|(_, result)| result.is_timed_out())
             .map(|(cursor, _)| cursor.clone())
             .collect();
+        let any_aborted = results
+            .values()
+            .any(|result| matches!(result, PlanResult::Completed(outcome) if outcome.aborted));
+        if opts.reset_all_on_failure
+            && (!failed.is_empty()
+                || !timed_out.is_empty()
+                || any_aborted
+                || effect == ActionEffect::Refused)
+        {
+            exec.reset(None).await;
+        }
         Ok(GroupOutcome {
             results,
+            order,
             effect,
             failed,
             timed_out,

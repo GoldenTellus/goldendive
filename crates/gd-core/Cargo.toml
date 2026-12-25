@@ -8,6 +8,8 @@ rust-version.workspace = true
 
 [dependencies]
 gd-protocol = { path = "../gd-protocol" }
+gd-safety = { path = "../gd-safety" }
+gd-platform = { path = "../gd-platform" }
 serde.workspace = true
 serde_json.workspace = true
 async-trait = "0.1"
