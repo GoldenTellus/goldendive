@@ -225,6 +225,8 @@ describe("shell screens render meaningful content (server-rendered smoke)", () =
     expect(html).toContain("Search settings");
     expect(html).toContain("UI confirmation countdown");
     expect(html).toContain("manualOnly");
+    expect(html).toContain("Voice runtime");
+    expect(html).toContain("voice://event");
   });
 
   it("renders Point overlay with off-by-default, fade and .none invariants", () => {

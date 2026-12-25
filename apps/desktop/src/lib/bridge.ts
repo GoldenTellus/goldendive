@@ -48,6 +48,15 @@ import {
   type SubmitTaskInput,
 } from "./session";
 import { createMockSessionStatus } from "./sessionMock";
+import {
+  VOICE_EVENT_NAME,
+  voiceOutcomeUnavailable,
+  voiceStatusUnavailable,
+  type VoiceEventView,
+  type VoiceOutcomeView,
+  type VoiceStartRequest,
+  type VoiceStatusView,
+} from "./voiceRuntime";
 
 export * from "./bridgeTypes";
 export { createMockBackendData, createMockHelperLifecycleStatus, mockBridge, mockPanelSpecs } from "./bridgeMock";
@@ -261,6 +270,15 @@ function unavailableSessionHistory(): SessionHistory {
   return { entries: [], limit: SESSION_HISTORY_LIMIT, count: 0, simulated: false };
 }
 
+function voiceStartArgs(input?: VoiceStartRequest): Record<string, unknown> | undefined {
+  if (input === undefined) return undefined;
+  const request: Record<string, unknown> = {};
+  if (input.mode !== undefined) request.mode = input.mode;
+  if (input.language !== undefined) request.language = input.language;
+  if (input.ttsVoice !== undefined) request.ttsVoice = input.ttsVoice;
+  return { request };
+}
+
 function submitArgs(input: SubmitTaskInput): Record<string, unknown> {
   const args: Record<string, unknown> = { instruction: input.instruction };
   if (input.apps !== undefined) args.apps = input.apps;
@@ -415,6 +433,49 @@ export function createTauriBridge(
         (message) => providerConfigUnavailable(message, "ipc_error", "provider_config_save"),
         { input },
       ),
+    voiceStatus: () =>
+      lifecycleCall<VoiceStatusView>("voice_status", (message) =>
+        voiceStatusUnavailable(message, "ipc_error", "voice_status"),
+      ),
+    voiceStart: (input?: VoiceStartRequest) =>
+      lifecycleCall<VoiceOutcomeView>(
+        "voice_start",
+        (message) => voiceOutcomeUnavailable(message, "ipc_error", "voice_start"),
+        voiceStartArgs(input),
+      ),
+    voicePoll: () =>
+      lifecycleCall<VoiceOutcomeView>("voice_poll", (message) =>
+        voiceOutcomeUnavailable(message, "ipc_error", "voice_poll"),
+      ),
+    voiceStop: () =>
+      lifecycleCall<VoiceOutcomeView>("voice_stop", (message) =>
+        voiceOutcomeUnavailable(message, "ipc_error", "voice_stop"),
+      ),
+    voiceCancel: () =>
+      lifecycleCall<VoiceOutcomeView>("voice_cancel", (message) =>
+        voiceOutcomeUnavailable(message, "ipc_error", "voice_cancel"),
+      ),
+    voicePtt: (pressed: boolean) =>
+      lifecycleCall<VoiceOutcomeView>(
+        "voice_ptt",
+        (message) => voiceOutcomeUnavailable(message, "ipc_error", "voice_ptt"),
+        { pressed },
+      ),
+    voiceSpeak: (text: string) =>
+      lifecycleCall<VoiceOutcomeView>(
+        "voice_speak",
+        (message) => voiceOutcomeUnavailable(message, "ipc_error", "voice_speak"),
+        { text },
+      ),
+    subscribeVoiceEvent: async (handler: (event: VoiceEventView) => void) => {
+      const listen = listenFn ?? defaultListen;
+      try {
+        return await listen<VoiceEventView>(VOICE_EVENT_NAME, (event) => handler(event.payload));
+      } catch {
+        // Missing capability / non-Tauri runtime: command outcomes still carry events.
+        return () => {};
+      }
+    },
   };
 }
 

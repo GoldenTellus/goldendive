@@ -36,6 +36,11 @@ import {
 } from "./providerConfig";
 import { MOCK_SESSION_DETAIL } from "./session";
 import { createMockSessionHistory, createMockSessionStatus } from "./sessionMock";
+import {
+  MOCK_VOICE_DETAIL,
+  createMockVoiceStatus,
+  voiceOutcomeUnavailable,
+} from "./voiceRuntime";
 
 export function createMockBackendData(): {
   status: BackendStatus;
@@ -244,5 +249,59 @@ export const mockBridge: DesktopBridge = {
       source: "mock",
       error: MOCK_PROVIDER_CONFIG_DETAIL,
     };
+  },
+  async voiceStatus() {
+    return { data: createMockVoiceStatus(), source: "mock" };
+  },
+  async voiceStart() {
+    return {
+      data: voiceOutcomeUnavailable(MOCK_VOICE_DETAIL, "mock", "voice_start"),
+      source: "mock",
+      error: MOCK_VOICE_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async voicePoll() {
+    return {
+      data: voiceOutcomeUnavailable(MOCK_VOICE_DETAIL, "mock", "voice_poll"),
+      source: "mock",
+      error: MOCK_VOICE_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async voiceStop() {
+    return {
+      data: voiceOutcomeUnavailable(MOCK_VOICE_DETAIL, "mock", "voice_stop"),
+      source: "mock",
+      error: MOCK_VOICE_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async voiceCancel() {
+    return {
+      data: voiceOutcomeUnavailable(MOCK_VOICE_DETAIL, "mock", "voice_cancel"),
+      source: "mock",
+      error: MOCK_VOICE_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async voicePtt() {
+    return {
+      data: voiceOutcomeUnavailable(MOCK_VOICE_DETAIL, "mock", "voice_ptt"),
+      source: "mock",
+      error: MOCK_VOICE_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async voiceSpeak() {
+    return {
+      data: voiceOutcomeUnavailable(MOCK_VOICE_DETAIL, "mock", "voice_speak"),
+      source: "mock",
+      error: MOCK_VOICE_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async subscribeVoiceEvent() {
+    return () => {};
   },
 };
