@@ -2,6 +2,8 @@
 
 use std::collections::VecDeque;
 
+use gd_model::ToolCall;
+
 pub const DEFAULT_CONTEXT_TOKENS: usize = 32_768;
 pub const DEFAULT_IMAGE_TOKENS: usize = 1_000;
 pub const DEFAULT_EMPTY_NUDGES: u8 = 2;
@@ -20,6 +22,12 @@ pub struct Message {
     pub content: String,
     /// Explicit token count; None estimates `chars / 4` (rounded up).
     pub tokens: Option<usize>,
+    /// Structured tool call id when this is a tool result.
+    pub tool_call_id: Option<String>,
+    /// Tool name when this is a tool result.
+    pub name: Option<String>,
+    /// Structured tool calls emitted by an assistant message.
+    pub tool_calls: Vec<ToolCall>,
 }
 
 impl Message {
@@ -28,16 +36,71 @@ impl Message {
             role,
             content: content.into(),
             tokens: None,
+            tool_call_id: None,
+            name: None,
+            tool_calls: Vec::new(),
+        }
+    }
+    pub fn system(content: impl Into<String>) -> Self {
+        Self::new(Role::System, content)
+    }
+    pub fn user(content: impl Into<String>) -> Self {
+        Self::new(Role::User, content)
+    }
+    pub fn assistant(content: impl Into<String>) -> Self {
+        Self::new(Role::Assistant, content)
+    }
+    pub fn tool(
+        tool_call_id: impl Into<String>,
+        name: impl Into<String>,
+        content: impl Into<String>,
+    ) -> Self {
+        Self {
+            tool_call_id: Some(tool_call_id.into()),
+            name: Some(name.into()),
+            ..Self::new(Role::Tool, content)
         }
     }
     pub fn with_tokens(mut self, tokens: usize) -> Self {
         self.tokens = Some(tokens);
         self
     }
-    pub fn token_count(&self) -> usize {
-        self.tokens
-            .unwrap_or_else(|| self.content.chars().count().div_ceil(4))
+    pub fn with_tool_call_id(mut self, id: impl Into<String>) -> Self {
+        self.tool_call_id = Some(id.into());
+        self
     }
+    pub fn with_name(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+    pub fn with_tool_calls(mut self, tool_calls: Vec<ToolCall>) -> Self {
+        self.tool_calls = tool_calls;
+        self
+    }
+    pub fn token_count(&self) -> usize {
+        if let Some(tokens) = self.tokens {
+            return tokens;
+        }
+        let base = self.content.chars().count().div_ceil(4);
+        // Structured tool call metadata is also visible to the model.
+        let calls: usize = self
+            .tool_calls
+            .iter()
+            .map(|call| {
+                call.name.chars().count().div_ceil(4) + call.arguments.chars().count().div_ceil(4)
+            })
+            .sum();
+        base.saturating_add(calls)
+    }
+}
+
+/// Result of projecting a thread into a context-token budget.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Projection {
+    pub messages: Vec<Message>,
+    pub budget_tokens: usize,
+    pub used_tokens: usize,
+    pub dropped: usize,
 }
 
 /// Append-only conversation thread with image-token accounting and projection.
@@ -65,6 +128,23 @@ impl Thread {
     pub fn push(&mut self, message: Message) {
         self.messages.push(message);
     }
+    pub fn push_system(&mut self, content: impl Into<String>) {
+        self.push(Message::system(content));
+    }
+    pub fn push_user(&mut self, content: impl Into<String>) {
+        self.push(Message::user(content));
+    }
+    pub fn push_assistant(&mut self, content: impl Into<String>) {
+        self.push(Message::assistant(content));
+    }
+    pub fn push_tool(
+        &mut self,
+        tool_call_id: impl Into<String>,
+        name: impl Into<String>,
+        content: impl Into<String>,
+    ) {
+        self.push(Message::tool(tool_call_id, name, content));
+    }
     pub fn messages(&self) -> &[Message] {
         &self.messages
     }
@@ -72,9 +152,8 @@ impl Thread {
         self.messages.iter().map(Message::token_count).sum()
     }
 
-    /// Project messages within a token budget: system messages are kept first,
-    /// then newest messages in order; result preserves original order.
-    pub fn projection(&self, budget_tokens: usize) -> Vec<Message> {
+    /// Project with a report (kept/dropped/used tokens).
+    pub fn projection_report(&self, budget_tokens: usize) -> Projection {
         let mut kept: Vec<Option<Message>> = vec![None; self.messages.len()];
         let mut used = 0usize;
         for (i, m) in self.messages.iter().enumerate() {
@@ -97,7 +176,27 @@ impl Thread {
             used += n;
             kept[i] = Some(self.messages[i].clone());
         }
-        kept.into_iter().flatten().collect()
+        let dropped = kept.iter().filter(|m| m.is_none()).count();
+        let messages: Vec<Message> = kept.into_iter().flatten().collect();
+        Projection {
+            messages,
+            budget_tokens,
+            used_tokens: used,
+            dropped,
+        }
+    }
+
+    /// Project messages within a token budget: system messages are kept first,
+    /// then newest messages in order; result preserves original order.
+    pub fn projection(&self, budget_tokens: usize) -> Vec<Message> {
+        self.projection_report(budget_tokens).messages
+    }
+
+    /// Append messages from another thread (e.g. a resumed/branched run); returns added count.
+    pub fn merge_from(&mut self, other: &Thread) -> usize {
+        let added = other.messages.len();
+        self.messages.extend(other.messages.iter().cloned());
+        added
     }
 }
 
@@ -167,6 +266,9 @@ impl RunControl {
         } else {
             LoopControl::Continue
         }
+    }
+    pub fn empty_nudges(&self) -> u8 {
+        self.empty_nudges
     }
     /// Record one assistant text; empty -> returns a nudge while under cap.
     pub fn after_assistant(&mut self, text: &str) -> Option<String> {

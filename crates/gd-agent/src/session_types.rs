@@ -1,4 +1,5 @@
 use gd_core::{ActionEffect, Receipt};
+use gd_model::Usage;
 use gd_protocol::Mode;
 
 use crate::budget::RunLimits;
@@ -42,6 +43,16 @@ pub enum StopReason {
     Stall,
     Cycle,
     TurnLimit,
+    /// Abort was requested through the session RunControl/control handle.
+    Aborted,
+    /// The planner exceeded the configured per-turn deadline.
+    PlannerTimeout,
+    /// Model/provider explicitly refused (content filter, safety refusal output).
+    Refused(String),
+    /// SafetyGate hard deny stopped the turn.
+    SafetyDenied(String),
+    /// Confirmation/approval was denied, timed out or missing.
+    ApprovalDenied(String),
     PlannerError(String),
     MappingError {
         reason: String,
@@ -57,5 +68,6 @@ pub struct SessionOutcome {
     pub done: Option<String>,
     pub receipts: Vec<Receipt>,
     pub effect: ActionEffect,
+    pub usage: Usage,
     pub stop: StopReason,
 }

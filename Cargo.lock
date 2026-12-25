@@ -270,9 +270,11 @@ dependencies = [
 name = "gd-agent"
 version = "0.1.0"
 dependencies = [
+ "gd-config",
  "gd-core",
  "gd-model",
  "gd-protocol",
+ "gd-safety",
  "serde_json",
  "tokio",
 ]
