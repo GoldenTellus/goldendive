@@ -29,6 +29,7 @@ public struct HelperSession {
     private let axOps: AXLiveOps
     private var input: InputService
     private let capture: CaptureService
+    private let audio: AudioService
 
     public init(
         pid: Int = Int(getpid()),
@@ -42,6 +43,7 @@ public struct HelperSession {
         axLive: AXLiveBackend = SystemAXLiveBackend(),
         input: InputService? = nil,
         capture: CaptureService? = nil,
+        audio: AudioService? = nil,
         session: SessionProbing = SystemSessionProbe()
     ) {
         let ax = axService
@@ -59,6 +61,7 @@ public struct HelperSession {
             session: session
         )
         self.capture = capture ?? CaptureService(apps: apps)
+        self.audio = audio ?? AudioService(session: session)
     }
 
     /// Parse and dispatch one request line. Returns nil for blank lines.
@@ -220,6 +223,12 @@ public struct HelperSession {
         case "mirror_status":
             state.noteRequest()
             return .reply(capture.handleMirrorStatus(id: id, fields: request.fields))
+        case "audio.status", "audio.capture.start", "audio.capture.stop",
+             "audio.capture.cancel", "audio.capture.read", "audio.play",
+             "audio.stop", "audio.mute", "audio.barge_in",
+             "audio.permission.request", "tts.speak", "tts.stop", "tts.voices":
+            state.noteRequest()
+            return .reply(audio.handle(id: id, op: request.op, fields: request.fields))
         case "reset":
             if let app = request.fields["app"], !(app is String), !(app is NSNull) {
                 state.noteRequest()
@@ -234,6 +243,7 @@ public struct HelperSession {
             let summary = state.reset()
             axService.reset()
             input.reset()
+            audio.reset()
             return .reply(
                 Reply.success(
                     id: id,
@@ -247,6 +257,7 @@ public struct HelperSession {
             )
         case "shutdown", "bye":
             state.noteRequest()
+            audio.shutdown()
             return .shutdown(
                 Reply.success(id: id, payload: ["shutdown": true, "pid": pid])
             )

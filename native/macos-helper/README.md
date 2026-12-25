@@ -1,17 +1,20 @@
 # GoldendiveNative — macOS native helper
 
-Phase 0 native macOS helper (scope C-01, OS-06). It is **protocol-first and
-honest**: JSONL stdin/stdout envelope or owner-only AF_UNIX socket envelope,
-request authentication, health/preflight reporting, reset/shutdown, the
-read-only `ax` op, query/element/action ops, app and window lifecycle,
-screen/display capture, and synthetic input. Every op validates arguments and
-fails closed on missing permissions; unsupported sub-features return a
-structured error instead of faking success.
+Phase 0 native macOS helper (scope C-01, OS-06; audio/TTS slice of C-04/E-03).
+It is **protocol-first and honest**: JSONL stdin/stdout envelope or owner-only
+AF_UNIX socket envelope, request authentication, health/preflight reporting,
+reset/shutdown, the read-only `ax` op, query/element/action ops, app and window
+lifecycle, screen/display capture, synthetic input, real `AVAudioEngine`
+microphone capture/playback and `AVSpeechSynthesizer` system-TTS fallback.
+Every op validates arguments and fails closed on missing permissions;
+unsupported sub-features return a structured error instead of faking success.
 
 - Target: macOS 14+ Apple Silicon (arm64), Swift 6.3 / Xcode.
 - Dependencies: Foundation, AppKit, ApplicationServices, CoreGraphics,
   ScreenCaptureKit, ImageIO, UniformTypeIdentifiers, Vision (optional via
-  `#if canImport`), Carbon/IOSurface keycodes, IOKit. No third-party packages,
+  `#if canImport`), AVFoundation/AVFAudio (`AVAudioEngine`,
+  `AVAudioPlayerNode`, `AVAudioConverter`, `AVSpeechSynthesizer`,
+  `AVCaptureDevice`), Carbon/IOSurface keycodes, IOKit. No third-party packages,
   no private APIs, no network, no shelling out, no AppleScript for core ops.
 - Executable: `GoldendiveNative`.
 
@@ -45,6 +48,19 @@ All C-01 ops are implemented on real macOS APIs:
 | `region` | Capture a global-point rectangle (`region`/`rect` `[x,y,w,h]` or `{x,y,width,height}`, or `x`/`y`/`width`/`height`), optional `display`/`display_id`. The region must lie within one display. Returns `region`, `origin`, `display_id`, `origin`, `display_origin`, `scale`, `rotation`, `display_scale`, and image fields. |
 | `displays` | CoreGraphics display inventory: `id`/`display_id`, `uuid`, `name`, `x`,`y`,`width`,`height`, `origin`, `size`, `pixel_width`,`pixel_height`, `pixel_size`, `scale`, `rotation`, `main`, `builtin`, `mirrored`, `mirror_of`, `mirror_group`, `online`, `active`, `asleep`; plus `main_display_id`, `coordinate_space`. No TCC permission required. |
 | `mirror_status` | Mirror grouping from CoreGraphics: `mirrored`, `display_count`, `display_ids`, `mirror_groups:[{master, ids, mirrors}]`, `main_display_id`, `coordinate_space`. No TCC permission required. |
+| `audio.status` | Read-only status: microphone permission (`granted`/`denied`/`undetermined`/`restricted`), format, capture state/queue/stats, playback state/mute/queue/last end, speech speaking/current utterance/last event/last `audio_end_id`/counters/voice count. Preflights TCC only; never prompts. |
+| `audio.permission.request` | Explicit microphone permission request (owner/UI only; see [Audio capture, playback and system TTS](#audio-capture-playback-and-system-tts)). `timeout_ms` 100–60000 (default 15000); returns `microphone`, `granted`, `prompted`. Fails `timeout` if unresolved. |
+| `audio.capture.start` | Start `AVAudioEngine` capture with optional `sample_rate`/`sample_rate_hz` (8000–192000, default 24000), `frame_ms` (1–1000, default 20), `max_queue_frames` (1–4096, default 64). Fail-closed `permission` (no prompt) / `screen_locked` / `busy`. |
+| `audio.capture.stop` | Stop capture, flush the partial tail as one frame, keep queued frames for `read`. Returns `stopped`, `partial_samples_flushed`, state/stats. |
+| `audio.capture.cancel` | Stop capture and discard queued plus partial frames. Returns `cancelled`, `was_active`, discarded counts. |
+| `audio.capture.read` | Drain bounded PCM16 frames: `max_frames` 1–4096 (default 32), `max_bytes` 2–524288 (default 65536). Returns `frames:[{seq,timestamp_ms,sample_rate,samples,bytes,rms,pcm}]`, counts and remaining sizes. Frames are never split; oversized head frame yields 0 frames with `remaining_frames>0`. |
+| `audio.play` | Enqueue base64 little-endian PCM16 (`pcm`/`pcm_base64`, max 256 KiB raw), optional `sample_rate` 8000–192000 (default 24000; must match active stream), `frame_ms` 1–1000 (default 20). Bounded queue (1024 frames / 240000 samples; overflow `busy`, atomic reject). Returns `play_id`, `audio_end_id`, counts, `state`. `denied` while muted. |
+| `audio.stop` | Flush playback with reason `stop` (default), `interrupt` or `barge_in`; `barge_in:true` (or reason `barge_in`/`interrupt`) also stops speech. Returns flushed counts, ids, `state`, `speech_stopped`, `speaking`. |
+| `audio.mute` | Requires boolean `muted`. Muting flushes playback (`mute`), stops speech (`mute`), and makes `audio.play`/`tts.speak` fail `denied`. Returns muted/changed/flush/speech fields. |
+| `audio.barge_in` | Cancel active playback and speech (`barge_in`), flushing queues and emitting cancelled audio-end events. Returns ids/state. |
+| `tts.speak` | System `AVSpeechSynthesizer` fallback. Non-empty `text` ≤2000 scalar chars; optional `voice` (id/name/language), `language`, `rate` multiplier 0.25–2.0 (default 1.0 → AV 0.5), `pitch` 0.5–2.0, `volume` 0–1. Replaces active speech. Returns `speech_fallback:true`, `utterance_id` (`speech-N`), `audio_end_id` (`system-N`), resolved voice/language, rate/pitch/volume, `speaking`, replaced ids. Text is never echoed or logged. |
+| `tts.stop` | Stop speech with optional `reason` (`stop`/`interrupt`/`barge_in`/`mute`, default `stop`) and `boundary` (`immediate`/`word`, default `immediate`). Returns `stopped`, ids, reason/boundary, `speaking`, `speech_fallback:true`. |
+| `tts.voices` | List system voices (`id`, `name`, `language`, `quality`), optional `language` exact/prefix filter and `limit` 1–200 (default 100). Returns `voices`, `count`, `total`, `limit`. |
 | Any other op | `ok:false`, `code:"unsupported"`, `error:"unsupported: unknown op '<sanitized>'"`. |
 
 ### Error codes
@@ -174,6 +190,196 @@ returned `n` values can be used by `element`/`act`/`click`/`scroll`.
 - `frame` default format is PNG; `screenshot`/`fullscreen`/`region`/`display_frame`
   accept PNG/JPEG and `quality` 0–1. `max_width` is 1–8192.
 
+## Audio capture, playback and system TTS
+
+Native audio lives in `GoldendiveNativeCore` (AVFoundation only, no third-party
+dependencies): `AudioModels.swift`, `AudioRingBuffer.swift`, `AudioCapture.swift`,
+`AudioPlayback.swift`, `SpeechSynthesis.swift`, `AVFoundationBackends.swift`
+(real `AVAudioEngine` / `AVAudioPlayerNode` / `AVSpeechSynthesizer` backends)
+and `AudioOps.swift` (`AudioService` + helper dispatch). The pure state
+machines take injectable backends/permission/session probes; real AVFoundation
+objects are created lazily on `start`/`speak`/`status` catalog queries and never
+in tests.
+
+### Capture (`audio.capture.*`)
+
+- **Permission**: `audio.capture.start` only preflights
+  `AVCaptureDevice.authorizationStatus(for: .audio)` and fails closed with
+  `permission` without prompting. Only an explicit `audio.permission.request`
+  (owner/UI path) calls `AVCaptureDevice.requestAccess(for: .audio)`, waits up
+  to `timeout_ms` (default 15000 ms) and returns `prompted:true/false`
+  (`false` when already determined). `audio.status` is also preflight-only.
+- **Pipeline**: `AVAudioEngine` input tap (1024-frame buffers) → float32
+  channel extraction → mono downmix → resample to the configured rate (real
+  backend uses `AVAudioConverter`; pure fallback is linear interpolation) →
+  PCM16 mono → fixed frames (default 24 kHz / 20 ms / 480 samples) with
+  monotonic `seq` and `timestamp_ms = samples_emitted * 1000 / rate`.
+  `sample_rate`: 8000–192000; `frame_ms`: 1–1000 and frame ≤ 96000 samples.
+- **Bounded queue/backpressure**: default 64 frames with `drop_oldest` (oldest
+  evicted, `frames_dropped` incremented); backends never block the tap. The
+  Swift API also supports `drop_newest`/`reject`. `frames_captured` counts
+  produced frames (including dropped), `samples_captured`/`bytes_captured`
+  track produced PCM, and `duration_ms`-style timestamps stay monotonic.
+- **Lifecycle**: `start` resets session counters/queue/assembler and fails
+  `busy` if already running; `stop` flushes the partial tail as a short final
+  frame and preserves queued frames; `cancel` drops queued and partial frames.
+  `audio.capture.read` drains FIFO up to `max_frames`/`max_bytes` without
+  splitting a frame (callers can request at least `remaining_bytes` next time).
+- **Device/format changes**: on `AVAudioEngineConfigurationChange` the backend
+  is stopped and restarted once with the same config (`device_changes`), or
+  moves to `state:"failed"` with `last_error` if restart fails. `start` can be
+  called again to recover.
+- **Interruptions**: screen lock (`com.apple.screenIsLocked`, also checked via
+  the session probe before start) and `NSWorkspace.willSleepNotification`
+  stop the tap, flush the partial tail, set `state:"interrupted"`,
+  increment `interruptions`, and **never auto-resume** — callers must call
+  `audio.capture.start` explicitly after unlock/wake.
+- **Errors**: no input device / engine failure maps to `failed` (`no audio
+  input device is available` etc.); missing permission to `permission`; locked
+  session to `screen_locked`; invalid config to `invalid_args`; running double
+  start to `busy`. Missing devices/permission never crash the helper.
+
+### Playback (`audio.play` / `audio.stop` / `audio.mute` / `audio.barge_in`)
+
+- **Input**: base64 little-endian PCM16 mono, ≤ 256 KiB raw (≈5.46 s at
+  24 kHz; helper request line limit 1 MiB also applies). Splits into frames
+  (`play_id` `play-N`, `audio_end_id` `audioend-N`), schedules float32 buffers
+  on `AVAudioPlayerNode` (`AVAudioEngine` converts to hardware output).
+- **Bounded queue**: 1024 frames / 240000 samples by default; overflow fails
+  `busy` atomically (no silent truncation) and does not touch the backend.
+  Appending while active requires the same sample rate (else `busy`) and keeps
+  the same play/audio-end ids. `audio.play` is `denied` while muted.
+- **Audio-end callbacks**: per-frame `dataPlayedBack` completions decrement
+  pending frames; when the stream drains, a completed `AudioPlaybackEnd`
+  (`play_id`, `audio_end_id`, `frames`, `samples`, `cancelled:false`) is
+  recorded (`playback.last_end`) and passed to the Swift `onAudioEnd` callback.
+  Stop/mute/barge-in/interrupt/failure emit cancelled ends with the reason and
+  flushed counts, invalidate the stream token so stale completions are ignored,
+  and call `backend.stop()`.
+- **Mute / barge-in**: `audio.mute {muted:true}` flushes playback (`mute`) and
+  stops speech (`mute`), sets player volume 0, and rejects new playback/TTS
+  with `denied`; unmuting restores the stored volume. `audio.barge_in` and
+  `audio.stop {barge_in:true}` cancel playback + speech in one call.
+  `tts.speak`/`audio.play` from a new turn should be preceded by barge-in or
+  mute when the host wants half-duplex behavior.
+- **No feedback loop by default**: captured frames are never routed into
+  playback and playback never starts capture. There is **no AEC/echo
+  cancellation** — hosts should mute capture consumers or barge-in TTS while
+  speaking (see limitations).
+
+### System TTS (`tts.*`, `AVSpeechSynthesizer`)
+
+- **Voice selection**: `voice` matches identifier (exact/CI), name (CI),
+  language exact, then language prefix; `language` alone resolves the first
+  matching voice. Unknown voice/language → `unsupported` (`voice not
+  available` / `language not available`), with bounded sanitized query text.
+  `tts.voices` exposes the catalog (`id`, `name`, `language`, `quality`).
+- **Parameters**: `text` required, trimmed non-empty, ≤ 2000 Unicode scalars
+  (`invalid_args` with char count, never the text). `rate` is a multiplier
+  over the system default (0.25–2.0, default 1.0 → AVSpeech rate 0.5, clamped
+  0.0–1.0); `pitch` 0.5–2.0; `volume` 0–1.
+- **Callbacks/lifecycle**: every `speak` allocates `utterance_id` `speech-N`
+  and `audio_end_id` `system-N` (monotonic across resets) and returns
+  `speech_fallback:true`. Backend delegate callbacks map to
+  started/finished/cancelled/error events: Swift `onEvent` observers receive
+  them, `audio.status.speech` exposes `speaking`, `current_utterance_id`,
+  `last_event`, `last_audio_end_id`, `last_stop_reason`, counters and
+  `last_error` (polled; no unsolicited JSONL events yet). `tts.stop`
+  (`reason`/`boundary`) calls `AVSpeechSynthesizer.stopSpeaking(at:)` with
+  `.immediate` or `.word`, records a cancelled event/`audio_end_id`, and
+  ignores late stale delegate callbacks. A new `tts.speak` cancels the active
+  utterance first (`interrupt`) and reports `replaced_*`.
+- **Errors**: empty/too-long/invalid args → `invalid_args`; unavailable
+  voice/language/backend unsupported → `unsupported`; backend failure →
+  `failed`; muted output → `denied`. Unsupported/failed speaks leave no active
+  utterance and can be retried. Spoken text and voice query contents are never
+  echoed in replies or stderr diagnostics.
+
+### Streaming / event protocol
+
+JSONL stdio and the current AF_UNIX loop are request/reply; pushing audio
+frames or utterance callbacks asynchronously would interleave with id-matched
+replies on the same connection. The implemented contract is therefore bounded
+polling:
+
+1. `audio.capture.start` then poll `audio.capture.read` (`pcm` is base64
+   little-endian PCM16, fixed 20 ms frames). `audio.capture.stop` flushes the
+   tail; drain once more before `cancel`.
+2. Playback completion and speech lifecycle via `audio.status` (`playback.last_end`,
+   `speech.last_event`/`last_audio_end_id`) or the Swift callbacks
+   (`AudioPlaybackService.onAudioEnd`, `SpeechService.onEvent`,
+   `AudioCaptureService.onFrame`).
+
+**Next socket-stream design (not implemented)**: keep JSONL request/reply for
+control, add an opt-in `audio.stream`/`tts.events` subscription that emits
+id-0 event lines (`{"id":0,"event":"audio.frame","seq":N,"timestamp_ms":...,"pcm":"..."}`,
+`{"id":0,"event":"audio.end","audio_end_id":...}`,
+`{"id":0,"event":"tts.event","kind":"started|finished|cancelled|error",...}`)
+on the owning socket, with per-connection bounded queues, credit/ack
+backpressure (e.g. max 4 unacked frames per client), the same 1 MiB frame cap
+and auth check on subscribe. Stdio stays strictly request/reply. This requires a
+protocol version bump before Rust integration.
+
+### Permissions, bounds and security
+
+- Microphone TCC belongs to the responsible process: use the signed
+  `goldendive.app` (`Goldendive --helper`) whose Info.plist carries
+  `NSMicrophoneUsageDescription`; a bare CLI binary may not be able to present
+  the prompt, and explicit permission requests should come from the owner/UI
+  path. No microphone/speaker/TCC changes are made by tests or smoke runs.
+- Payload bounds: `audio.play` ≤ 256 KiB raw (base64 ≤ 349528 chars);
+  `audio.capture.read` ≤ 512 KiB raw per call (default 64 KiB) and frame sizes
+  ≤ 96000 samples; TTS ≤ 2000 chars; voice query ≤ 80 chars; error messages
+  sanitized/bounded (`HelperText.sanitize`). Base64 PCM and spoken text are
+  never logged or included in error replies.
+- `audio.status`/`audio.capture.*`/`tts.*` are auth-gated exactly like every
+  other helper op (`HelperSession` checks `auth` before dispatch); `reset`
+  stops active capture/playback/speech and clears transient audio state, and
+  `shutdown`/`bye` stops audio before replying. Utterance ids and capture
+  sequence restart/reset rules are documented above (utterance ids stay
+  monotonic across reset; capture seq restarts per capture session).
+
+### Tests, real vs fake boundaries
+
+- All 183 Swift tests run without hardware: the 48 new tests (9 PCM/queue/
+  resampling, 11 capture state machine, 7 playback, 9 speech, 12 helper
+  ops/auth/validation) use fake capture/playback/speech backends, fake
+  permission/session probes and a fake speech synthesizer; no real microphone,
+  speaker, `AVSpeechSynthesizer.speak`, or TCC request is invoked. Existing 135
+  tests remain green.
+- Real AVFoundation code (`AVAudioCaptureBackend`, `AVAudioPlaybackBackend`,
+  `AVSpeechBackend`, `SystemAudioPermissionProbe`) is compiled/linked and
+  exercised by the production helper only for read-only catalog/preflight
+  queries in smoke (`audio.status`, `tts.voices`) and invalid-argument checks;
+  actual mic capture, speaker playback and spoken utterances are **not**
+  exercised in automated tests. Real-device validation remains owner-gated.
+- `scripts/smoke.py` includes a non-hardware `scenario_audio_ops` (status,
+  voices, validation, idle stop, shutdown) that never starts capture or speaks.
+
+### Known audio limitations / gaps
+
+- No acoustic echo cancellation, AGC, noise suppression, VAD or loopback
+  protection; capture and playback are independent. Hosts must mute/barge-in
+  to avoid TTS feedback.
+- Output/input use the system default device; no device UID/selection op,
+  sample-format negotiation beyond mono PCM16, or multi-channel capture.
+- No audio file playback/recording, no cloud TTS, no `AVSpeech` pause/resume,
+  no word-level progress events, no `audio.capture.read` after `cancel`.
+- Interruptions cover sleep/screen-lock notifications and engine configuration
+  changes; wake/unlock never auto-restarts capture or playback. The single
+  helper loop blocks while `audio.permission.request` waits for the prompt and
+  while `tts`/playback callbacks are handled; there is no async event push yet.
+- Pure linear resampling is the fallback/test path; the real capture backend
+  uses `AVAudioConverter`. `AVAudioEngine`/`AVAudioConverter`/`AVAudioPlayerNode`
+  callback behavior on real hardware (device unplug, Bluetooth/AirPods route
+  changes, sleep/wake) is not validated in CI.
+- Rust bridge integration is still pending: `crates/gd-stt` keeps the
+  fail-closed `AvSpeechBridge` placeholder, and `gd-platform`/helper client has
+  no `audio.*`/`tts.*` op wiring or PCM frame pump. Docs needing follow-up:
+  `docs/scope.md` C-04/E-03 status, `docs/acceptance.md` §2.5 evidence,
+  `docs/feature-inventory.md` (SD-13/SD-17) and `docs/audit/*` (owner-gated
+  real-device validation; not edited by this change).
+
 ## JSONL protocol
 
 - Transports: stdin/stdout by default, and AF_UNIX socket mode via
@@ -285,7 +491,11 @@ GOLDENDIVE_HELPER_TOKEN=dev-token .build/debug/GoldendiveNative \
 - Unknown/untrusted text is sanitized/bounded in error messages; typed text is
   never echoed. Window/display metadata and titles are returned only as normal
   query metadata.
-- TCC (Accessibility / Screen Recording) is owned by the responsible process.
+- Microphone TCC is preflighted read-only by `audio.status`/`audio.capture.start`
+  and requested only by `audio.permission.request`; no prompt occurs from
+  status/start, tests or smoke. Microphone/speaker access is never performed in
+  automated tests. No speaker permission exists on macOS.
+- TCC (Accessibility / Screen Recording / Microphone) is owned by the responsible process.
   For real P0 validation the signed `goldendive.app` must spawn this helper so
   TCC attaches to goldendive, not Terminal. Stale builds/permission refresh and
   `tccutil` reset are out of scope for this helper scaffold.
@@ -320,6 +530,12 @@ GOLDENDIVE_HELPER_TOKEN=dev-token .build/debug/GoldendiveNative \
   cannot create a second UID; tests cover the same-UID accept path and the pure
   peer-policy decision. The socket loop is single-threaded, so a long-running op
   delays other clients' requests (ops retain their own deadlines/timeouts).
+- Audio/TTS gaps: no AEC/echo cancellation or AGC; default system input/output
+  only (no device selection); no async audio/event stream (poll `audio.capture.read`
+  and `audio.status`); no audio file I/O; real `AVAudioEngine`/`AVAudioPlayerNode`/
+  `AVSpeechSynthesizer` behavior on hardware routes, interruptions and permission
+  prompts is owner-gated; Rust `gd-stt`/`gd-platform` integration not wired yet.
+  See [Audio capture, playback and system TTS](#audio-capture-playback-and-system-tts).
 - Signed bundle packaging is not part of this Swift package; `scripts/package-local.sh`
   embeds `GoldendiveNativeCore` into the ad-hoc `Goldendive --helper` app and
   smoke-tests `--helper --socket`.
@@ -332,7 +548,7 @@ Prerequisites: macOS 14+ arm64 and Xcode/Swift 6.3 (`swift --version`);
 ```sh
 cd native/macos-helper
 make build          # swift build -> .build/debug/GoldendiveNative
-make test           # swift test (135 unit tests)
+make test           # swift test (183 unit tests)
 make smoke          # builds + runs scripts/smoke.py against the binary
 make release        # swift build -c release
 ```
@@ -387,15 +603,26 @@ printf '%s\n' '{"id":1,"op":"health","auth":"dev-token"}' \
   - `CaptureModels.swift`, `CaptureBackend.swift`, `CaptureCodec.swift`,
     `CaptureOps.swift`, `CaptureDisplayOps.swift` — ScreenCaptureKit/
     CoreGraphics/ImageIO capture, display/region ops, Vision OCR, path writing.
+  - `AudioModels.swift`, `AudioRingBuffer.swift`, `AudioCapture.swift`,
+    `AudioPlayback.swift`, `SpeechSynthesis.swift`, `AVFoundationBackends.swift`,
+    `AudioOps.swift` — mono PCM16 models/validation, pure conversion/downmix/
+    linear resample, bounded frame queue/assembler, capture state machine,
+    playback queue/mute/barge-in, system TTS state machine/voice resolver,
+    real AVFoundation backends, and `AudioService` + `audio.*`/`tts.*` op
+    dispatch/validation.
 - `Sources/GoldendiveNative/main.swift` — delegates to `runHelperEntry()`
   (stdio by default; socket with `--socket`/`--serve-socket`).
-- `Tests/GoldendiveNativeTests/` — XCTest unit tests (135 total) covering
+- `Tests/GoldendiveNativeTests/` — XCTest unit tests (183 total) covering
   framing, parsing, auth, replies, dispatch, AX builder/security/caps/query/
   element/act with fake backends, capture/display/region/window payloads with
   fake backends, input plans/key mapping/typetarget/secure refusal/focus guard,
-  path symlink/traversal refusal, and socket launch/path/permissions/auth/
-  stale/single-instance/oversized/concurrency/shutdown behavior.
+  path symlink/traversal refusal, socket launch/path/permissions/auth/stale/
+  single-instance/oversized/concurrency/shutdown behavior, plus 48 audio/TTS
+  tests (`AudioPcmTests`, `AudioCaptureServiceTests`,
+  `AudioPlaybackServiceTests`, `SpeechServiceTests`, `AudioOpsTests`) using
+  `AudioTestDoubles.swift` fakes (no hardware/TCC/speech access).
 - `scripts/smoke.py` — spawns the binary and asserts JSONL behavior
   end-to-end, including permission fail-closed, capture shape/max_width
-  scaling, typetarget shape when granted, and socket transport behavior
-  (`--socket-only [--helper]` runs only socket checks).
+  scaling, typetarget shape when granted, non-hardware audio status/voices/
+  validation, and socket transport behavior (`--socket-only [--helper]` runs
+  only socket checks).
