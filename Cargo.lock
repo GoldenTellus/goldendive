@@ -507,7 +507,9 @@ dependencies = [
  "gd-plugin",
  "gd-protocol",
  "gd-safety",
+ "serde",
  "serde_json",
+ "sha2",
  "tokio",
 ]
 

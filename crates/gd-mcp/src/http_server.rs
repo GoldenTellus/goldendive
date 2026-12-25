@@ -90,6 +90,12 @@ impl McpHttpServer {
         self
     }
 
+    /// Enable per-client bearer tokens from a hot-reloading token store.
+    pub fn with_client_tokens(self, tokens: crate::client_tokens::TokenStore) -> Self {
+        let policy = self.state.policy.clone().with_client_tokens(tokens);
+        self.with_policy(policy)
+    }
+
     /// Apply `GOLDENDIVE_MCP_TOKEN` bearer auth (fail-closed if set but invalid).
     pub fn with_env_token(self) -> Result<Self, crate::policy::AuthPolicyError> {
         let auth = crate::policy::AuthPolicy::from_env()?;

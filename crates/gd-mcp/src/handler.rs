@@ -9,11 +9,11 @@ use gd_discovery::{default_catalog, ActionCatalog};
 use gd_plugin::PluginRuntime;
 use gd_protocol::Mode;
 use gd_safety::{Caller, EgressPolicy};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::handler_tools::optional_non_negative_f64;
 use crate::plan::{build_act_request, build_group, required_text_arg};
-use crate::registry::{ToolError, ToolHandler, ToolResult};
+use crate::registry::{CallIdentity, ToolError, ToolHandler, ToolResult};
 use crate::runtime::{backend_result, RuntimeBackend};
 use crate::tools;
 use crate::validate::validate_arguments;
@@ -152,6 +152,33 @@ impl CoreToolHandler {
 }
 
 impl ToolHandler for CoreToolHandler {
+    fn call_with_identity(
+        &self,
+        identity: &CallIdentity,
+        name: &str,
+        args: &Value,
+    ) -> Result<ToolResult, ToolError> {
+        if let Some(denied) = self.client_scope_denial(identity, name, args) {
+            return Ok(denied);
+        }
+        let mut result = self.call(name, args)?;
+        if identity.is_client_token() {
+            if let Some(object) = result
+                .structured_content
+                .as_mut()
+                .and_then(Value::as_object_mut)
+            {
+                if let Some(owner) = &identity.owner {
+                    object.insert("owner".into(), json!(owner));
+                }
+                if let Some(token_id) = &identity.token_id {
+                    object.insert("token_id".into(), json!(token_id));
+                }
+            }
+        }
+        Ok(result)
+    }
+
     fn call(&self, name: &str, args: &Value) -> Result<ToolResult, ToolError> {
         let Some(spec) = tools::tools().into_iter().find(|spec| spec.name == name) else {
             return Err(ToolError::new(
