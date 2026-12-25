@@ -39,6 +39,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>goldendive P0 local harness requests microphone access to verify voice input permissions.</string>
+  <key>NSAppleEventsUsageDescription</key><string>goldendive P0 local harness uses local diagnostics only.</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>
 PLIST
