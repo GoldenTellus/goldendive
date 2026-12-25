@@ -1,28 +1,74 @@
 import XCTest
 @testable import GoldendiveNativeCore
 
-final class UnimplementedOpsTests: XCTestCase {
-    func testNativeOpsReturnStructuredUnimplemented() {
-        let ops = ["frame", "act", "query", "hash", "click", "screenshot"]
+final class OpsDispatchTests: XCTestCase {
+    func testAllFormerlyUnimplementedOpsAreDispatched() {
+        let ops = [
+            "pid", "quit", "windows", "window", "element", "query", "frame", "hash",
+            "act", "click", "drag", "scroll", "type", "typetarget", "key",
+            "screenshot", "fullscreen", "region", "displays", "display_frame", "mirror_status"
+        ]
         for (index, op) in ops.enumerated() {
             let id = index + 10
-            var session = makeSession()
+            var session = opTestSession(
+                apps: StubRunningApps(),
+                windows: StubWindowListing(),
+                captureBackend: FakeCaptureBackend(),
+                displays: StubDisplayCatalog(),
+                accessibility: false,
+                screenRecording: false
+            )
             let line = #"{"id":\#(id),"op":"\#(op)","app":"Safari"}"#
             guard let reply = outcomeReply(handleLine(&session, line)) else {
                 XCTFail("expected reply for \(op)")
                 continue
             }
             let object = jsonObject(reply)
-            XCTAssertTrue(isJSONBool(object["ok"], false), op)
-            XCTAssertEqual(object["code"] as? String, "unimplemented", op)
             XCTAssertEqual(numberInt(object["id"]), id, op)
-            XCTAssertEqual(
-                object["error"] as? String,
-                "unimplemented: op '\(op)' is not implemented in the native helper skeleton",
+            XCTAssertNotEqual(object["code"] as? String, "unimplemented", op)
+            XCTAssertFalse(
+                (object["error"] as? String ?? "").contains("not implemented in the native helper skeleton"),
                 op
             )
-            XCTAssertNil(object["text"], op)
-            XCTAssertNil(object["elements"], op)
+        }
+    }
+
+    func testFormerlyUnimplementedOpsFailClosedOnMissingPermission() {
+        let accessibilityOps: [(String, String)] = [
+            ("act", #"{"id":%d,"op":"act","app":"Safari","index":1}"#),
+            ("click", #"{"id":%d,"op":"click","app":"Safari","target":[1,2]}"#),
+            ("drag", #"{"id":%d,"op":"drag","app":"Safari","from":[1,2],"to":[3,4]}"#),
+            ("scroll", #"{"id":%d,"op":"scroll","app":"Safari","target":[1,2]}"#),
+            ("type", #"{"id":%d,"op":"type","app":"Safari","text":"x"}"#),
+            ("key", #"{"id":%d,"op":"key","app":"Safari","key":"a"}"#),
+            ("typetarget", #"{"id":%d,"op":"typetarget","app":"Safari"}"#),
+            ("element", #"{"id":%d,"op":"element","app":"Safari","index":1}"#),
+            ("query", #"{"id":%d,"op":"query","app":"Safari"}"#)
+        ]
+        for (index, entry) in accessibilityOps.enumerated() {
+            let id = index + 100
+            var session = opTestSession(accessibility: false, screenRecording: false)
+            let line = String(format: entry.1, id)
+            let object = jsonObject(outcomeReply(handleLine(&session, line))!)
+            XCTAssertEqual(object["code"] as? String, "permission", entry.0)
+            XCTAssertTrue(
+                (object["error"] as? String ?? "").hasPrefix("permission:"), entry.0
+            )
+        }
+        let screenOps: [(String, String)] = [
+            ("frame", #"{"id":%d,"op":"frame","app":"Safari"}"#),
+            ("hash", #"{"id":%d,"op":"hash","app":"Safari"}"#),
+            ("screenshot", #"{"id":%d,"op":"screenshot"}"#),
+            ("fullscreen", #"{"id":%d,"op":"fullscreen"}"#),
+            ("region", #"{"id":%d,"op":"region","region":[0,0,10,10]}"#),
+            ("display_frame", #"{"id":%d,"op":"display_frame"}"#)
+        ]
+        for (index, entry) in screenOps.enumerated() {
+            let id = index + 200
+            var session = opTestSession(accessibility: false, screenRecording: false)
+            let line = String(format: entry.1, id)
+            let object = jsonObject(outcomeReply(handleLine(&session, line))!)
+            XCTAssertEqual(object["code"] as? String, "permission", entry.0)
         }
     }
 

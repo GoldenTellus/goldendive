@@ -12,12 +12,11 @@ public enum SessionOutcome {
     }
 }
 
-/// Protocol dispatcher for the macOS native helper scaffold.
+/// Protocol dispatcher for the macOS native helper.
 ///
-/// Truthfulness rule: operations that would need OS authority (screen capture,
-/// input injection, hashing, AX actions) return `unimplemented` and never touch
-/// OS input or pretend success. Implemented: `ping`/`health` (read-only TCC
-/// preflight), read-only `ax`, `reset`, and `shutdown`/`bye`.
+/// Every op validates arguments, checks permissions fail-closed, and returns a
+/// structured error instead of pretending success. Secure fields are never read
+/// (besides role/subrole/identifier for the security gate) or typed into.
 public struct HelperSession {
     public let pid: Int
     public let version: String
@@ -25,13 +24,11 @@ public struct HelperSession {
     private let permissions: PermissionProbing
     private var axService: AXQueryService
     private var state: HelperState
-
-    private static let knownUnimplementedOps: Set<String> = [
-        "frame", "act", "query", "hash",
-        "pid", "quit", "windows", "window", "element", "click", "drag", "scroll",
-        "type", "typetarget", "key", "screenshot", "fullscreen", "region", "displays",
-        "display_frame", "mirror_status"
-    ]
+    private let session: SessionProbing
+    private let appOps: AppOps
+    private let axOps: AXLiveOps
+    private var input: InputService
+    private let capture: CaptureService
 
     public init(
         pid: Int = Int(getpid()),
@@ -39,14 +36,29 @@ public struct HelperSession {
         auth: HelperAuth,
         permissions: PermissionProbing = SystemPermissionProbe(),
         axService: AXQueryService = AXQueryService(),
-        state: HelperState = HelperState()
+        state: HelperState = HelperState(),
+        apps: RunningApps = SystemRunningApps(),
+        appOps: AppOps? = nil,
+        axLive: AXLiveBackend = SystemAXLiveBackend(),
+        input: InputService? = nil,
+        capture: CaptureService? = nil,
+        session: SessionProbing = SystemSessionProbe()
     ) {
+        let ax = axService
         self.pid = pid
         self.version = version
         self.auth = auth
         self.permissions = permissions
-        self.axService = axService
+        self.axService = ax
         self.state = state
+        self.session = session
+        self.appOps = appOps ?? AppOps(apps: apps)
+        self.axOps = AXLiveOps(apps: apps, captures: ax.captures, live: axLive)
+        self.input = input ?? InputService(
+            apps: apps, captures: ax.captures, live: axLive,
+            session: session
+        )
+        self.capture = capture ?? CaptureService(apps: apps)
     }
 
     /// Parse and dispatch one request line. Returns nil for blank lines.
@@ -88,6 +100,7 @@ public struct HelperSession {
             )
         }
 
+        let status = permissions.current()
         switch request.op {
         case "ping":
             state.noteRequest()
@@ -99,10 +112,114 @@ public struct HelperSession {
             return .reply(Reply.success(id: id, payload: statusPayload()))
         case "ax":
             state.noteRequest()
-            let accessibility = permissions.current().accessibility
             return .reply(
-                axService.handle(id: id, fields: request.fields, accessibility: accessibility)
+                axService.handle(id: id, fields: request.fields, accessibility: status.accessibility)
             )
+        case "query":
+            state.noteRequest()
+            return .reply(
+                axService.handleQuery(
+                    id: id, fields: request.fields, accessibility: status.accessibility
+                )
+            )
+        case "element":
+            state.noteRequest()
+            return .reply(
+                axOps.handleElement(
+                    id: id, fields: request.fields, accessibility: status.accessibility
+                )
+            )
+        case "act":
+            state.noteRequest()
+            return .reply(
+                axOps.handleAct(
+                    id: id, fields: request.fields, accessibility: status.accessibility
+                )
+            )
+        case "pid":
+            state.noteRequest()
+            return .reply(appOps.handlePid(id: id, fields: request.fields))
+        case "windows":
+            state.noteRequest()
+            return .reply(appOps.handleWindows(id: id, fields: request.fields))
+        case "window":
+            state.noteRequest()
+            return .reply(appOps.handleWindow(id: id, fields: request.fields))
+        case "quit":
+            state.noteRequest()
+            return .reply(appOps.handleQuit(id: id, fields: request.fields))
+        case "click":
+            state.noteRequest()
+            return .reply(
+                input.handleClick(
+                    id: id, fields: request.fields, accessibility: status.accessibility
+                )
+            )
+        case "drag":
+            state.noteRequest()
+            return .reply(
+                input.handleDrag(
+                    id: id, fields: request.fields, accessibility: status.accessibility
+                )
+            )
+        case "scroll":
+            state.noteRequest()
+            return .reply(
+                input.handleScroll(
+                    id: id, fields: request.fields, accessibility: status.accessibility
+                )
+            )
+        case "type":
+            state.noteRequest()
+            return .reply(
+                input.handleType(
+                    id: id, fields: request.fields, accessibility: status.accessibility
+                )
+            )
+        case "typetarget":
+            state.noteRequest()
+            return .reply(
+                input.handleTypeTarget(
+                    id: id, fields: request.fields, accessibility: status.accessibility
+                )
+            )
+        case "key":
+            state.noteRequest()
+            return .reply(
+                input.handleKey(
+                    id: id, fields: request.fields, accessibility: status.accessibility
+                )
+            )
+        case "frame":
+            state.noteRequest()
+            return .reply(
+                capture.handleFrame(
+                    id: id, fields: request.fields,
+                    screenRecording: status.screenRecording
+                )
+            )
+        case "hash":
+            state.noteRequest()
+            return .reply(
+                capture.handleHash(
+                    id: id, fields: request.fields,
+                    screenRecording: status.screenRecording
+                )
+            )
+        case "screenshot", "fullscreen", "region", "display_frame":
+            state.noteRequest()
+            return .reply(
+                capture.handleCapture(
+                    id: id, op: request.op, fields: request.fields,
+                    screenRecording: status.screenRecording
+                )
+            )
+        case "displays":
+            state.noteRequest()
+            return .reply(capture.handleDisplays(id: id, fields: request.fields))
+        case "mirror_status":
+            state.noteRequest()
+            return .reply(capture.handleMirrorStatus(id: id, fields: request.fields))
         case "reset":
             if let app = request.fields["app"], !(app is String), !(app is NSNull) {
                 state.noteRequest()
@@ -115,6 +232,8 @@ public struct HelperSession {
                 )
             }
             let summary = state.reset()
+            axService.reset()
+            input.reset()
             return .reply(
                 Reply.success(
                     id: id,
@@ -133,15 +252,6 @@ public struct HelperSession {
             )
         default:
             state.noteRequest()
-            if HelperSession.knownUnimplementedOps.contains(request.op) {
-                return .reply(
-                    Reply.failure(
-                        id: id,
-                        code: HelperErrorCode.unimplemented,
-                        message: "op '\(request.op)' is not implemented in the native helper skeleton"
-                    )
-                )
-            }
             return .reply(
                 Reply.failure(
                     id: id,
@@ -159,7 +269,8 @@ public struct HelperSession {
             "version": version,
             "accessibility": status.accessibility,
             "screenRecording": status.screenRecording,
-            "auth_required": auth.isRequired
+            "auth_required": auth.isRequired,
+            "session": session.current().reason
         ]
     }
 

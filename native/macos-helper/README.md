@@ -1,135 +1,177 @@
-# GoldendiveNative — macOS helper scaffold
+# GoldendiveNative — macOS native helper
 
 Phase 0 native macOS helper (scope C-01, OS-06). It is **protocol-first and
-honest**: it implements the JSONL stdin/stdout envelope, request authentication,
-health/preflight reporting, reset, shutdown, and the **read-only `ax`** op
-(bounded accessibility tree). Screen capture, input injection, AX actions,
-hashing, and the remaining C-01 ops are **not implemented yet** and return a
-structured `unimplemented` error instead of pretending success.
+honest**: JSONL stdin/stdout envelope, request authentication, health/preflight
+reporting, reset/shutdown, the read-only `ax` op, query/element/action ops, app
+and window lifecycle, screen/display capture, and synthetic input. Every op
+validates arguments and fails closed on missing permissions; unsupported
+sub-features return a structured error instead of faking success.
 
 - Target: macOS 14+ Apple Silicon (arm64), Swift 6.3 / Xcode.
-- Dependencies: Foundation, AppKit, ApplicationServices, CoreGraphics only (no
-  third-party packages, no private APIs, no network).
+- Dependencies: Foundation, AppKit, ApplicationServices, CoreGraphics,
+  ScreenCaptureKit, ImageIO, UniformTypeIdentifiers, Vision (optional via
+  `#if canImport`), Carbon/IOSurface keycodes, IOKit. No third-party packages,
+  no private APIs, no network, no shelling out, no AppleScript for core ops.
 - Executable: `GoldendiveNative`.
 
 ## Status / operations
 
-| Op | Status | Behavior |
-|---|---|---|
-| `ping` | Implemented | `ok:true` with `pong`, `pid`, `version`, permission preflights, `auth_required`. |
-| `health` | Implemented | `ok:true` with `pid`, `version`, `accessibility`, `screenRecording`, `auth_required`. |
-| `reset` | Implemented | Clears transient in-memory counters; returns `reset:true`, `reset_count`, `cleared_requests`, `cleared_auth_failures`. Optional `app` accepts a string or null (no per-app state exists yet). |
-| `shutdown`, `bye` | Implemented | Replies `{"ok":true,"shutdown":true,"pid":N}` then exits 0. |
-| `ax` | Implemented (read-only) | Resolves a running app (`app` = bundle id or localized/display name) and returns a bounded accessibility tree (`text`, `elements`, `capture_id`, `table`, `app`, `frame`, ...). See [`ax`](#ax-read-only) below. |
-| `frame`, `act`, `query`, `hash` | Not implemented | `ok:false`, `code:"unimplemented"`, `error:"unimplemented: op '<op>' ..."`. |
-| Other C-01 ops (`pid`, `quit`, `windows`, `window`, `element`, `click`, `drag`, `scroll`, `type`, `typetarget`, `key`, `screenshot`, `fullscreen`, `region`, `displays`, `display_frame`, `mirror_status`) | Not implemented | Same structured `unimplemented` error. |
-| Any other op | Unknown | `ok:false`, `code:"unsupported"`, `error:"unsupported: unknown op '<sanitized>'"`. |
+All C-01 ops are implemented on real macOS APIs:
 
-`ping`/`health` permissions come from read-only preflight calls:
-`AXIsProcessTrusted()` and `CGPreflightScreenCaptureAccess()`. Neither prompts
-the user, and neither grants authority for any action. Reported values reflect
-the TCC responsible process (when launched from Terminal they belong to the
-terminal, not a signed app bundle).
-
-`reset` only clears the scaffold's counters because no AX action tables, capture
-caches, or input state exist yet. The monotonic `ax` capture counter is kept
-across `reset` (scope C-02 stale-id monotonicity); future in-memory state must be
-cleared there.
-
-### `ax` (read-only)
-
-Request: `{"id":N,"op":"ax","auth":"<token>","app":"<bundle id or name>"}`. `app`
-must be a non-empty JSON string (whitespace trimmed); auth is enforced before the
-op runs. The helper **never launches or activates** an app.
-
-- Resolution uses `NSRunningApplication` via `NSWorkspace.shared.runningApplications`:
-  exact `bundleIdentifier` first, then exact case-insensitive `localizedName` or
-  bundle `CFBundleDisplayName`/`CFBundleName`. Multiple matching PIDs are
-  ambiguous (no guessing/instance pick); helper processes with the same name
-  count. No match returns `not_found`.
-- Permission is fail-closed and checked before resolution/app reads:
-  `!AXIsProcessTrusted()` returns `{"ok":false,"code":"permission","error":"permission: accessibility permission is not granted"}`
-  without prompting.
-- Tree source: `AXUIElementCreateApplication(pid)`, then main window →
-  focused window → first window → app element fallback. Only public read-only
-  calls are used: `AXUIElementCopyAttributeValue` and
-  `AXUIElementCopyMultipleAttributeValues`. A 0.5 s AX messaging timeout is set
-  on the application element and on **each element before its first attribute
-  read**; this is per-element, not a global wall-clock deadline (caps bound total
-  work).
-- Fail-closed security gate (before any other attribute or children): only
-  **role, subrole and identifier** are read first. `attributeUnsupported` and
-  `noValue` for subrole/identifier are treated as absent; any other error
-  (`cannotComplete`, `apiDisabled`, timeout, `invalidUIElement`, `failure`, …)
-  skips that node **and its subtree** and marks `truncated:true`. A missing,
-  empty, non-string or errored role also skips the node/subtree fail-closed.
-  Only after the gate passes are title/description/placeholder/help/enabled/
-  position/size read; post-gate property errors are ignored (optional fields
-  omitted) and do not mark truncation. Children are requested last, after the
-  gate and secure checks.
-- Bounds: at most **150 elements** (`AXElements.elements.maxItems`), depth **24**,
-  **1200 visited nodes**, **80 children per node**; single-line text fields and
-  `role` are cleaned and capped at **200 chars** (+ `…`, humanized/capped after
-  cleaning). Traversal stops at the caps. `truncated:true` is set when the reader
-  hits depth/visited/children caps or drops nodes/subtrees due to gate/children
-  read errors (secure skips and cycle/duplicate skips are intentional and do not
-  set truncation), OR when the builder caps elements/depth/children; the reader
-  and builder truncation flags are OR-ed into the payload. Cycles/duplicate
-  elements are suppressed with CFHash+CFEqual in the reader and identity checks
-  in the builder.
-- Coordinates: `x`/`y`/`w`/`h` are rounded `AXPosition`/`AXSize` global screen
-  points. If an element exposes no frame they are `0` (documented sentinel, never
-  fabricated coordinates); `frame` is omitted when no window frame is available.
-- Element fields mirror protocol `AXElement` where practical: `n` (1-based,
-  sequential), `role` (humanized AX role, e.g. `text field`/`button`), `title`,
-  `label` (AXDescription), `placeholder`, `id` (AXIdentifier), `help`, `enabled`,
-  `can_type` (`true` for editable text roles unless disabled, `false` otherwise),
-  `ancestor` (nearest named non-window ancestor, only for unnamed elements),
-  `dialog` (nearest sheet/dialog/alert ancestor title + description — never
-  descendant text), `layer` (nearest `menu`/`popover`/`sheet`/`dialog` ancestor),
-  and `x`/`y`/`w`/`h`. **`value` is intentionally never read or emitted**, and
-  secure fields are never listed.
-- `text` format is OpenSkydive-like and deterministic: header
-  `Window: "<title>", App: <app>.` (or `App: <app>.` with no window title), then
-  one line per element `<n> <role> ...` indented by tab per depth with optional
-  `(disabled)`, `Description:`, `Placeholder:`, `Help:`, `ID:`, `Layer:`,
-  `Dialog:`, `Ancestor:` attributes.
-
-Success payload (fields flattened into the normal reply envelope):
-
-```json
-{
-  "id": 1, "ok": true,
-  "text": "Window: \"Main\", App: Demo App.\n1 window Main\n\t2 button Search",
-  "capture_id": "c1", "table": "t1",
-  "app": "Demo App", "bundle_id": "com.example.demo", "pid": 123,
-  "frame": [640, 480],
-  "elements": [
-    {"n": 1, "role": "window", "title": "Main", "x": 10, "y": 20, "w": 640, "h": 480},
-    {"n": 2, "role": "button", "title": "Search", "enabled": true, "can_type": false, "x": 700, "y": 130, "w": 68, "h": 28}
-  ],
-  "element_count": 2, "truncated": false
-}
-```
-
-`capture_id` = `c<N>` and `table` = `t<N>` from the same monotonic per-process
-counter (incremented once per successful `ax`; deterministic for a given request
-sequence; not reset by `reset`). `frame` is `[width, height]`; `bundle_id`,
-`frame`, and empty optional element fields are omitted. This is a helper JSONL
-payload, not an `ax.result`/`ax.elements` event emission; no index/action table
-is retained (so stale-index actions do not exist yet).
-
-Error codes for `ax` (always `{"id":N,"ok":false,"code":"...","error":"<code>: ..."}`
-with no payload fields):
-
-| code | when |
+| Op | Behavior |
 |---|---|
-| `invalid_args` | missing/non-string/empty `app` (validated before permission). |
-| `permission` | accessibility not trusted (no prompt, no app/AX reads). |
-| `not_found` | no running app matches the query. |
-| `ambiguous` | more than one running PID matches (`error` includes count). |
-| `failed` | AX read failed for another reason (message sanitized/bounded). |
-| `auth_failed` | token configured and missing/mismatched (checked before `ax`). |
+| `ping`, `health` | `ok:true` with `pid`, `version`, `accessibility`, `screenRecording`, `auth_required`, `session` (`active` / `locked` / `not-on-console` / `no-session`); `ping` adds `pong`. Read-only TCC preflight + IOKit/CGSession lock state. |
+| `reset` | Clears transient in-memory state (AX capture tables, clicked-target state, request/auth counters). Returns `reset:true`, `reset_count`, `cleared_requests`, `cleared_auth_failures`. Monotonic `capture_id` sequence is retained. Optional `app` accepts string/null (state is cleared globally). |
+| `shutdown`, `bye` | Replies `{"ok":true,"shutdown":true,"pid":N}` then exits 0. |
+| `ax` | Read-only bounded AX tree; stores snapshot metadata for `element`/`act`/`click`/`scroll`. Secure fields/subtrees are never listed or read (`AXValue` is never read). See [`ax`](#ax-read-only). |
+| `query` | Bounded AX read filtered by `role`, `title`, `label`, `id`, `text`/`query`, `match` (`contains` default / `exact`), `limit` (1–150, default 50). Returns matching existing snapshot indices and stores a capture. |
+| `element` | Resolves an index/token from an `ax`/`query` capture (fresh AX re-walk with staleness check) or `want {id?, text?}`; returns live centre `x`/`y` (global points), `label`, `role`, `n`, `capture_id`, `table`. |
+| `act` | Performs a whitelisted AX action (`AXPress`, `AXConfirm`, `AXShowMenu`, `AXShowDefaultUI`, `AXShowAlternateUI`, `AXPick`, `AXCancel`, `AXIncrement`, `AXDecrement`, `AXOpen`, `AXRaise`, `AXScroll*`, or `focus`) on a snapshot element. Menu bar items are refused. |
+| `pid` | Frontmost app when `app` is omitted; otherwise the running app matching `app` (bundle id or name). Returns `pid`, `app`, `bundle_id`, `frontmost`. Never launches an app. |
+| `windows` | Lists windows via `CGWindowListCopyWindowInfo`: default on-screen layer-0 windows ≥ 50×50 (`all:true` includes other layers/sizes, `onscreen:false` includes off-screen, optional `app` filter). Each row has `id`, `windowId`, `pid`, `app`, `title`, `x`, `y`, `width`, `height`, `layer`, `onscreen`, `alpha`, `scale`, `display_id`. |
+| `window` | Explicit `window` id, or the main window of `app` (or frontmost when omitted). Returns the same fields as a `windows` row. |
+| `quit` | `NSRunningApplication.terminate()` on a running app, waiting up to `timeout_ms` (500–15000, default 5000). Returns `state`: `quit` / `not-running` / `running`, plus `app`, `name`, `pid` where known. Refuses Finder/Dock/loginwindow/SystemUIServer/ControlCenter/NotificationCenter/WindowManager and the helper itself. Never launches or force-quits. |
+| `click` | AX action or pointer click. Target is a snapshot element (`target`/`index`/`token`) or coordinates (`target` `[x,y]`, or `x`,`y`). Supports `button` (`left`/`right`/`middle`), `count` 1–10, `hold_ms` 0–5000 (default 22), `modifiers` (`cmd`/`shift`/`alt`/`ctrl`/`fn`), `route` (`background` default, `foreground`/`hid`), `window`+`size`. Left single click prefers `AXPress` on elements; editable fields get `AXFocus`; right click prefers `AXShowMenu`; multi-click prefers `AXOpen`; otherwise falls back to a pointer click at the element centre. |
+| `drag` | `from`/`to` points (`[x,y]` or `{x,y}`), optional `modifiers`, `window`+`size`, `steps` 2–64 (default 14; 14-step interpolation), `route`. |
+| `scroll` | `target` snapshot element or coordinates, `direction` (`up`/`down`/`left`/`right`, default `down`), `pages` > 0 (clamped 0.1–10). Element targets try AX scroll actions on the element/ancestors first; otherwise wheel ticks (`360 px/page`, ≤60 px per tick, ≥14 ms apart). Supports `window`+`size`, `route`. |
+| `type` | Unicode text (`\n`→Return, `\t`→Tab, CJK/emoji via UTF-16). Prefers non-secure editable target insertion via `AXSelectedText`/`AXValue` with readback, falling back to per-character CGEvent Unicode key events. Refuses secure focus/target and ambiguous multi-field targets. |
+| `typetarget` | Read-only report: `found`, `fields`, `focused_role`, `secure`, `focus_secure`, `source` (`clicked`/`focused`/`only`/`clicked_focus`), `refusal`, `refused`, `role`, `label`, `multiline`, `window`. Secure focus returns `secure:true`/`focus_secure:true` with a refusal; no label/value is exposed. |
+| `key` | xdotool-style key/chord (`Return`, `Escape`, `super+a`, `ctrl+shift+Tab`, keysym aliases), `repeat` 1–200. Sends to target in background via window-targeted CGEvent `postToPid`; `route:"foreground"` posts to HID. Refuses while a secure field has focus. |
+| `frame` | Window capture with ScreenCaptureKit single-shot (`SCScreenshotManager`), `max_width`, `format` (`png` default / `jpeg`), `quality`, `ocr`, `path`/`output`, optional `window` id. Returns `png` or `jpeg` base64 (unless `path`), `width`, `height`, `scale`, `origin`, `window`/`windowId`, `hash`, `app`, `pid`, `display_id`, `format`, `mime`, `bytes`, optional OCR `text`. `stream:true` returns `unsupported`. |
+| `hash` | FNV-1a 32-bit lowercase hex over the encoded PNG bytes of the window's current capture; returns `hash`, `width`, `height`, `window`, `app`, `pid`. |
+| `screenshot` | Generic capture: region when region fields are present, display when `display`/`display_id` is present, window when `app`/`window` is present, else the main display. Same capture payload schema as `frame`/`fullscreen`/`region`. |
+| `fullscreen`, `display_frame` | Capture a display (`display`/`display_id`, default main) via ScreenCaptureKit. Returns display metadata (`display_id`, `origin`, `scale`, `display_scale`, `rotation`, `display_name`) and image fields. |
+| `region` | Capture a global-point rectangle (`region`/`rect` `[x,y,w,h]` or `{x,y,width,height}`, or `x`/`y`/`width`/`height`), optional `display`/`display_id`. The region must lie within one display. Returns `region`, `origin`, `display_id`, `origin`, `display_origin`, `scale`, `rotation`, `display_scale`, and image fields. |
+| `displays` | CoreGraphics display inventory: `id`/`display_id`, `uuid`, `name`, `x`,`y`,`width`,`height`, `origin`, `size`, `pixel_width`,`pixel_height`, `pixel_size`, `scale`, `rotation`, `main`, `builtin`, `mirrored`, `mirror_of`, `mirror_group`, `online`, `active`, `asleep`; plus `main_display_id`, `coordinate_space`. No TCC permission required. |
+| `mirror_status` | Mirror grouping from CoreGraphics: `mirrored`, `display_count`, `display_ids`, `mirror_groups:[{master, ids, mirrors}]`, `main_display_id`, `coordinate_space`. No TCC permission required. |
+| Any other op | `ok:false`, `code:"unsupported"`, `error:"unsupported: unknown op '<sanitized>'"`. |
+
+### Error codes
+
+`auth_failed`, `invalid_args`, `permission`, `not_found`, `ambiguous`,
+`unimplemented`, `unsupported`, `failed`, `needs_focus`, `screen_locked`,
+`timeout`, `denied`, `stale`, `busy`.
+
+Error replies are `{"id":N,"ok":false,"code":"...","error":"<code>: ..."}`
+with no payload fields. `error` is sanitized/bounded; the auth token and typed
+text/password contents never appear in replies or errors.
+
+## Coordinate and pixel conventions
+
+- Global screen points: CoreGraphics top-left origin (`CGDisplayBounds`,
+  `CGWindowList`). AX frames and `windows`/`window`/`element` are already in
+  this space.
+- Window capture pixels: `frame`/`hash` return `width`/`height` in captured
+  pixels and `scale = width / windowFrame.width` (capture pixels per point,
+  reduced by `max_width`). `origin` is the window frame's global points origin.
+- Display capture: `displays` reports `bounds` in global points (`origin`,
+  `size`), native `pixel_size`, and backing `scale`; `rotation` is degrees from
+  `CGDisplayRotation`. `display_frame`/`fullscreen` return actual captured pixel
+  `width`/`height` and `scale = width / displayBounds.width`.
+- `click`/`drag`/`scroll` coordinates are **global screen points** by default.
+  When `size` (`[w,h]` or `{width,height}`) is supplied, coordinates are in the
+  pixel space of the window's captured frame (window from `window`/`window_id`/
+  `wid`, else the app's main window), converted by
+  `global = windowFrame.origin + pixel * windowFrame.size / size`.
+- Element indices are 1-based snapshot indices. Pass `capture_id`, `token`
+  (`"c7:17"`), or `target` (`17` or `"c7:17"`); omitting all uses the app's
+  latest capture. A capture owned by another pid, a pruned capture id, or a
+  live element that no longer matches the snapshot fails with `stale`.
+
+## AX and actions
+
+The read-only `ax` op resolves a running app (`app` = bundle id or
+localized/display name) and returns a bounded tree (`text`, `elements`,
+`capture_id`, `table`, `app`, `frame`, ...). It never launches or activates an
+app. Tree source is `AXUIElementCreateApplication(pid)` main → focused → first
+window → app element; only public read-only calls are used; 0.5 s per-element
+AX messaging timeout; fail-closed gate reads only role/subrole/identifier first.
+Bounds: 150 elements, depth 24, 1200 visited nodes, 80 children/node, 200-char
+cleaned text. `x`/`y`/`w`/`h` are rounded global screen points.
+
+Security boundary for AX: if **role, subrole or identifier** contains
+`secure`, `password` or `passcode` (case-insensitive), the element and its
+subtree are skipped fail-closed. `AXValue` is never read for `ax`; `value` is
+never emitted. A missing/empty/errored gate attribute skips the node/subtree
+and marks `truncated` (secure skips do not). `element`/`act`/`click`/`scroll`
+re-walk the live tree with the same gate, verify the snapshot element is still
+the same (role/title/label/placeholder/id/frame), and refuse secure elements.
+Menu bar items (`AXMenuBarItem`, descendants of a menu bar) are refused by
+`act`/`click`. `ax` success payload shape is unchanged from the scaffold
+(`capture_id`/`table` share a monotonic per-process counter, not reset).
+
+`query` uses the same bounded reader/builder and filter; it stores a capture so
+returned `n` values can be used by `element`/`act`/`click`/`scroll`.
+`element` with `want` scores live elements by `id` exact (3), label/title exact
+(2), prefix (1).
+
+`act` action names are canonicalized (`press` → `AXPress`, `focus` → special
+`AXFocus`). Unknown actions are `invalid_args`; a missing AX action is `failed`.
+
+## Input semantics and safety
+
+- All input ops validate arguments before touching OS state, then fail closed:
+  `!AXIsProcessTrusted()` → `permission`; non-active session → `screen_locked`;
+  `IsSecureEventInputEnabled()` → `denied`; targeting a secure focus/target →
+  `denied`; wrong target for `route:"foreground"` → `needs_focus`.
+- Background route (default) posts window-targeted `NSEvent`/CGEvent via
+  `CGEventPostToPid`; foreground route (`"foreground"`/`"hid"`) requires the
+  target app to be frontmost and posts to `.cghidEventTap`. `"skylight"` is
+  not implemented in this public-API helper and returns `unsupported`.
+- Pointer events never move the pointer in background route. Foreground scroll
+  warps the pointer to the point (documented behavior).
+- `type` target selection follows the upstream rules: clicked field → focused
+  editable → clicked non-field focus (`clicked_focus`) → the window's only
+  field; two or more fields with no click/focus is refused (`invalid_args`
+  with a refusal message). Secure focus/target is refused (`denied`) and never
+  contains the typed text. Non-secure editable targets try `AXSelectedText`
+  (then `AXValue` append) with readback (`verified:true`, `effect:"confirmed"`)
+  and otherwise post per-character Unicode key events (`verified:false`,
+  `effect:"unverifiable"`). Unicode including Chinese and emoji uses
+  `CGEvent.keyboardSetUnicodeString`; `\n`/`\t` become Return/Tab.
+- `key` parses xdotool-style specs and keysym aliases, validates `repeat`
+  1–200, and refuses while a secure field is focused. `click`/`drag`/`scroll`
+  return `via` (`ax-press`/`ax-focus`/`ax-menu`/`ax-open`/`ax-scroll`/
+  `pid-events`/`hid-events`) and `effect` (`unverifiable` unless AX readback
+  proved a change).
+- Focus guard for background `type`/`key`: captures the front app and target
+  windows before input; if the target grabbed the front and no new CG window or
+  on-screen panel appeared, the previous front app is re-activated. Replies
+  include camelCase `focusTaken`, `focusMs`, `frontChanged`,
+  `frontChangedReason` when relevant.
+- `typetarget` always returns `secure`/`focus_secure` and a `refusal` for
+  secure or ambiguous focus; it never returns a secure label/value. `type`
+  re-checks and refuses with `denied` for secure focus, `invalid_args` for
+  ambiguity.
+
+## Capture semantics and permissions
+
+- `frame`, `hash`, `screenshot`, `fullscreen`, `region`, `display_frame` fail
+  closed with `permission` when `CGPreflightScreenCaptureAccess()` is false
+  (message: `screen recording permission is not granted`).
+- Window capture: `SCShareableContent` + `SCContentFilter(desktopIndependentWindow:)`
+  + `SCScreenshotManager.captureImage`, with one 150 ms retry. Off-screen,
+  hidden, or other-Space windows produce a `failed` error explaining that
+  macOS is not rendering them. `max_width` scales the SCK capture; the
+  returned `width`/`height` are the actual pixel dimensions. `scale` is the
+  effective capture pixels per window point.
+- Display capture: `SCContentFilter(display:excludingWindows:[])` +
+  `SCScreenshotManager.captureImage`, one retry. Native capture size is
+  `display.bounds * display.scale` (backing pixels; e.g. 1920×1080 pt @2x →
+  3840×2160). Region capture takes the full display and crops using the
+  display's global bounds and actual capture pixel size, then scales down for
+  `max_width`.
+- Base64 fields: PNG bytes under `png`, JPEG bytes under `jpeg`; always also
+  `format`, `mime`, `width`, `height`, `bytes`, `hash`, and optional OCR
+  `text:[{text,x,y,width,height,confidence}]` (Vision, zh-Hans/zh-Hant/en-US,
+  top-left pixel coordinates). When `path` (or `output`) is given the file is
+  written atomically and base64 is omitted; `path` must be absolute, must not
+  contain `..`, must have an existing directory parent, and refuses overwriting
+  a symlink or directory (`denied`/`invalid_args`/`failed`).
+- `hash` = FNV-1a 32-bit lowercase hex (`String(hash, radix: 16)`) over the
+  encoded PNG bytes of a fresh window capture.
+- `frame` default format is PNG; `screenshot`/`fullscreen`/`region`/`display_frame`
+  accept PNG/JPEG and `quality` 0–1. `max_width` is 1–8192.
 
 ## JSONL protocol
 
@@ -146,22 +188,18 @@ with no payload fields):
   Blank/whitespace-only lines are ignored.
 - Request: `{"id":N,"op":"...","auth":"<token>","app":"...",...}` where `id` is
   a non-negative integer (`u64`; floats, booleans, strings, and negatives are
-  rejected). Extra fields (`app`, etc.) are passed to the dispatcher.
+  rejected).
 - Reply: `{"id":N,"ok":bool,"code":"...","error":"...",<payload fields flattened>}`.
-  `code`/`error` are omitted on success. `error` is prefixed with the code
-  (`"<code>: <message>"`) for compatibility with helper error text conventions.
-  Payload keys from the caller can never override `id`/`ok`/`code`/`error`.
-- Implemented error codes now: `auth_failed`, `invalid_args`, `permission`,
-  `not_found`, `ambiguous`, `unimplemented`, `unsupported`, `failed` (also the
-  fallback if reply encoding ever fails).
+  `code`/`error` are omitted on success. Payload keys can never override
+  `id`/`ok`/`code`/`error`.
 
 Example exchange (development mode, no token configured):
 
 ```json
 {"id":1,"op":"health"}
-{"id":1,"ok":true,"pid":12345,"version":"0.1.0","accessibility":false,"screenRecording":false,"auth_required":false}
-{"id":2,"op":"ax","app":"Safari"}
-{"id":2,"ok":false,"code":"permission","error":"permission: accessibility permission is not granted"}
+{"id":1,"ok":true,"pid":12345,"version":"0.1.0","accessibility":true,"screenRecording":true,"auth_required":false,"session":"active"}
+{"id":2,"op":"displays"}
+{"id":2,"ok":true,"display_count":1,"main_display_id":1,"coordinate_space":"global points, top-left origin (CGDisplayBounds)","displays":[...]}
 {"id":3,"op":"shutdown"}
 {"id":3,"ok":true,"shutdown":true,"pid":12345}
 ```
@@ -170,56 +208,66 @@ Example exchange (development mode, no token configured):
 
 - Token source: environment variable **`GOLDENDIVE_HELPER_TOKEN`** only. It is
   never accepted from argv/CLI flags and is never logged or included in
-  replies. (The helper does not parse `--token` or any token option.)
+  replies.
 - Token present and non-empty: **every request** (including `ping`, `health`,
-  `reset`, `ax`, `shutdown`, `bye`, and unimplemented/unknown ops) must include
-  `"auth"` matching the token. Comparison is constant-time over UTF-8 bytes.
-  Missing, non-string, or mismatched `auth` yields
+  `reset`, `shutdown`, `bye`, and unknown ops) must include `"auth"` matching
+  the token. Comparison is constant-time over UTF-8 bytes. Missing, non-string,
+  or mismatched `auth` yields
   `{"id":N,"ok":false,"code":"auth_failed","error":"auth_failed: missing or invalid auth token"}`.
   Malformed/non-UTF-8 lines are answered `invalid_args` id 0 before auth is
-  checked (they carry no request id/op).
-- Token absent or empty: development mode. The helper starts, prints a warning
-  to stderr, and `health` reports `"auth_required": false`. Requests need no
-  `auth`. This is intended only for local piped smoke tests/dev usage; do not
-  expose a no-token helper to other processes.
-- Auth failure is counted and cleared by an authenticated `reset`; rejected
-  `reset` requests never clear state.
-- Local-only boundary: this scaffold uses stdio only. Socket file permissions
-  (0600), directory 0700, same-UID peer checks, and single-instance locking from
-  C-01/B-06 remain to be implemented with the socket transport.
+  checked.
+- Token absent or empty: development mode (stderr warning, `auth_required:false`).
+- Auth failure is counted and cleared by an authenticated `reset`.
+- Local-only boundary: this scaffold uses stdio only; socket permissions
+  (0600), directory 0700, same-UID peer checks, and single-instance locking
+  remain to be implemented with the socket transport.
 
 ## Security / TCC notes
 
-- No input injection, no CGEvent/AX UI actions, no screen capture, and no
-  private APIs are called. `health` performs read-only permission preflights;
-  `ax` performs only read-only AX queries and never prompts.
-- `ax` hard security boundary: the secure-field heuristic is explicit and
-  case-insensitive — if **role, subrole or identifier** contains `secure`,
-  `password` or `passcode`, the element is treated as secure. This can
-  false-positive (e.g. an identifier containing `secure`) and intentionally
-  skips the element/subtree fail-closed. The gate reads only role/subrole/
-  identifier first: role-subrole-secure fields stop before identifier/props/
-  children; identifier-secure fields stop before title/description/placeholder/
-  help/enabled/position/size and before children are requested. Their subtrees
-  never appear or get traversed; `AXValue` is never read for any element
-  (`value` never emitted). A missing/empty/errored gate attribute skips the node
-  and subtree fail-closed. No text content that may be a credential is returned
-  beyond normal non-secure titles/labels/placeholders/help. Errors echo only a
-  sanitized/bounded `app` query or system message; auth tokens and `auth` values
-  never appear in replies, errors, or logs.
-- The token must come from env/Keychain of the spawning process; do not put it
-  in scripts committed to the repo or in argv. Same-user processes can read the
-  environment of a process they can inspect; the real socket transport will add
-  file permissions and peer checks.
+- No private APIs, no AppleScript, no shelling out, no network. The helper now
+  calls real ScreenCaptureKit/CoreGraphics/AppKit/ApplicationServices/Vision
+  APIs for capture, input, AX actions and app/window queries.
+- Secure fields/password boxes: never read (`AXValue` never read; labels/
+  titles not read for secure elements), never listed, never typed into. Secure
+  AX traversal skips subtrees before properties/children. `type`/`key` fail
+  closed on secure focus (`denied`); `typetarget` reports `secure`/
+  `focus_secure` and a refusal; AX dump never emits secure values.
+- Unknown/untrusted text is sanitized/bounded in error messages; typed text is
+  never echoed. Window/display metadata and titles are returned only as normal
+  query metadata.
 - TCC (Accessibility / Screen Recording) is owned by the responsible process.
   For real P0 validation the signed `goldendive.app` must spawn this helper so
   TCC attaches to goldendive, not Terminal. Stale builds/permission refresh and
-  `tccutil` reset are out of scope for this scaffold.
+  `tccutil` reset are out of scope for this helper scaffold.
 - **P0 real-device validation remains owner-gated** (`docs/audit/user-actions.md`
   §1): signing/notarization, signed app bundling under
   `Contents/Helpers/GoldendiveNative.app`, TCC grants, input monitoring, driver
-  installation, and T1–T8 real-device matrices are not performed by this
-  scaffold.
+  installation, and T1–T8 real-device matrices are not performed here.
+
+## Known gaps / honest limitations
+
+- `frame {stream:true}` is not implemented (`unsupported`); poll `frame`.
+- SkyLight/private background routes are not implemented (`route:"skylight"` →
+  `unsupported`); background input uses public `CGEventPostToPid`, which may be
+  ignored by some Electron/Chromium surfaces. Foreground `route:"foreground"`
+  uses `CGEventPost(.cghidEventTap)` and requires the target to be frontmost.
+- Background `scroll` relies on AX scroll actions first and then
+  `CGEventPostToPid` wheel events; macOS may drop background wheel events on
+  some versions. No public fallback is available without private SkyLight APIs.
+- Focus guard detects new CG windows and on-screen panels, not AX `AXSheet`
+  changes explicitly.
+- `reset` clears capture and clicked-target state but does not send `AXCancel`
+  to close context/pop-up menus opened by an earlier click; menu bar titles are
+  always refused by `act`/`click`.
+- Main-window selection uses `CGWindowList` (first on-screen layer-0 window
+  ≥ 50×50, else first layer-0 off-screen); it does not use the private
+  `_AXUIElementGetWindow` mapping.
+- `displays`/`mirror_status` enumerate online displays; off-screen Spaces are
+  reported only through window `onscreen:false` and capture failures for
+  non-rendered windows.
+- OCR uses Vision and returns line-level boxes; it is only run when `ocr:true`.
+- Helper IPC socket/auth transport, single-instance lock, and signed bundle
+  packaging are not part of this package yet.
 
 ## Build, run, test
 
@@ -229,7 +277,7 @@ Prerequisites: macOS 14+ arm64 and Xcode/Swift 6.3 (`swift --version`);
 ```sh
 cd native/macos-helper
 make build          # swift build -> .build/debug/GoldendiveNative
-make test           # swift test (78 unit tests)
+make test           # swift test (118 unit tests)
 make smoke          # builds + runs scripts/smoke.py against the binary
 make release        # swift build -c release
 ```
@@ -255,46 +303,38 @@ printf '%s\n' '{"id":1,"op":"health","auth":"dev-token"}' \
 - `Package.swift` — macOS 14+ package; library `GoldendiveNativeCore` +
   executable `GoldendiveNative`.
 - `Sources/GoldendiveNativeCore/`
-  - `LineIO.swift` — 1 MiB newline framer, stdin reader, stdout/stderr writer.
-  - `Protocol.swift` — `Reply` envelope and flattened JSONL encoding.
-  - `RequestParser.swift` — JSON/UTF-8/id/op validation.
-  - `Auth.swift` — env token resolution and constant-time comparison.
-  - `Permissions.swift` — read-only AX/Screen Recording preflight.
-  - `HelperState.swift` — minimal in-memory counter state cleared by `reset`.
-  - `HelperSession.swift` — protocol dispatcher.
-  - `Version.swift` — helper version string.
-  - `AXModel.swift` / `AXText.swift` — AX raw/snapshot/element models, bounds,
-    secure-field detection, role and single-line text helpers.
-  - `AXTreeBuilder.swift` — pure bounded tree builder, secure subtree skipping,
-    caps/cycle handling, deterministic indices and text rendering.
-  - `AXReadBackend.swift` — injectable AX attribute read layer and public
-    ApplicationServices backend mapping `attributeUnsupported`/`noValue` to
-    absent and other errors to fail-closed outcomes.
-  - `AXReader.swift` / `AXReaderWalk.swift` / `AXReadSupport.swift` — read-only
-    AX tree reader with fail-closed role/subrole/identifier gate, per-element
-    timeout, CFHash+CFEqual cycle tracking, caps and truncation reporting.
-  - `AppResolver.swift` — running-app resolution (`NSRunningApplication`) and pure
-    bundle-id/localized-name selection with `not_found`/`ambiguous`.
-  - `AXOperation.swift` — `ax` op validation, permission gate, error mapping and
-    flat response payload.
+  - `LineIO.swift`, `Protocol.swift`, `RequestParser.swift`, `Auth.swift`,
+    `HelperState.swift`, `Version.swift`, `HelperSession.swift` — envelope,
+    framing, auth, counters, dispatcher.
+  - `Permissions.swift`, `SessionProbe.swift` — read-only TCC preflight and
+    pure/injectable session lock detection (`screen_locked`).
+  - `JSONSupport.swift`, `OpErrors.swift`, `Coordinates.swift` — strict JSON
+    field parsing, sanitization, FNV-1a, structured errors, window/display/
+    coordinate math.
+  - `KeyMapping.swift`, `InputPlanning.swift` — xdotool/keysym mapping, Unicode
+    text strokes, click/drag/scroll plans.
+  - `AXModel.swift`, `AXText.swift`, `AXTreeBuilder.swift`, `AXReadBackend.swift`,
+    `AXReader.swift`, `AXReaderWalk.swift`, `AXReadSupport.swift`,
+    `AXOperation.swift`, `AXQueryOps.swift` — bounded read-only AX tree,
+    secure gate, query/element store (`AXCaptureStore.swift`).
+  - `AppResolver.swift`, `AppBackends.swift`, `AppOps.swift`, `DisplayOps.swift`
+    — app/window inventory, quit, CoreGraphics display/mirror metadata.
+  - `AXLiveBackend.swift`, `SystemAXLiveHelpers.swift`, `AXActionOps.swift`,
+    `AXElementOps.swift`, `InputState.swift` — live AX element re-walk,
+    staleness check, `act`, clicked-target tracking.
+  - `InputBackend.swift`, `SystemInputMouse.swift`, `InputRequest.swift`,
+    `InputOps.swift`, `DragOps.swift`, `FocusGuardOps.swift`, `ScrollOps.swift`,
+    `TypeOps.swift`, `KeyOps.swift`, `TypingTarget.swift` — CGEvent/AX input,
+    secure/ambiguity refusal, focus guard.
+  - `CaptureModels.swift`, `CaptureBackend.swift`, `CaptureCodec.swift`,
+    `CaptureOps.swift`, `CaptureDisplayOps.swift` — ScreenCaptureKit/
+    CoreGraphics/ImageIO capture, display/region ops, Vision OCR, path writing.
 - `Sources/GoldendiveNative/main.swift` — wiring, stdio loop, shutdown/EOF.
-- `Tests/GoldendiveNativeTests/` — XCTest unit tests (framing, parsing, auth,
-  replies, session dispatch, unimplemented ops, AX builder/security/caps,
-  reader gate ordering/errors/truncation via fake backend, app selection,
-  `ax` op payload/error/auth/permission).
-- `scripts/smoke.py` — spawns the binary and asserts JSONL behavior end-to-end,
-  including `ax` permission fail-closed and bounded-shape checks when granted.
-
-## Not in this scaffold / next steps
-
-- AF_UNIX listener with 0600 socket/0700 directory, same-UID check, flock,
-  concurrent request ids, stale-helper restart, and control socket.
-- AX actions/reads beyond the read-only tree (`act`/`query`/`hash`, click/type/
-  key, element index table/stale capture verification, owner-index conflict,
-  menu guard, typetarget, Electron `AXManualAccessibility`, media annotations,
-  `ax.directory`/`ax.controls` and table IDs for actions), `frame`/screenshot
-  ops, and the rest of C-01/C-02/C-03; `ax` does not yet emit `ax.result`/
-  `ax.elements` protocol events (only its JSONL payload).
-- Double-layer safety in the helper (high-risk app denylist and secure-field
-  action refusal; read-only `ax` already skips secure fields).
-- Signed app bundle packaging and real-device TCC/driver validation (owner-gated).
+- `Tests/GoldendiveNativeTests/` — XCTest unit tests (118 total) covering
+  framing, parsing, auth, replies, dispatch, AX builder/security/caps/query/
+  element/act with fake backends, capture/display/region/window payloads with
+  fake backends, input plans/key mapping/typetarget/secure refusal/focus guard,
+  path symlink/traversal refusal.
+- `scripts/smoke.py` — spawns the binary and asserts JSONL behavior
+  end-to-end, including permission fail-closed, capture shape/max_width
+  scaling, and typetarget shape when granted.

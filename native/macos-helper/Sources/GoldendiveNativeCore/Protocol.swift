@@ -10,6 +10,12 @@ public enum HelperErrorCode {
     public static let unimplemented = "unimplemented"
     public static let unsupported = "unsupported"
     public static let failed = "failed"
+    public static let needsFocus = "needs_focus"
+    public static let screenLocked = "screen_locked"
+    public static let timeout = "timeout"
+    public static let denied = "denied"
+    public static let stale = "stale"
+    public static let busy = "busy"
 }
 
 /// Reply shape matching `gd-platform` `HelperReply`:
