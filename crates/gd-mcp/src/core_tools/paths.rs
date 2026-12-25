@@ -212,7 +212,7 @@ fn normalize_input(raw: &str, home: &Path) -> Result<Normalized, ToolError> {
     } else {
         PathBuf::from(raw)
     };
-    if path.is_absolute() {
+    if path.is_absolute() || path.has_root() {
         let normalized = normalize_components(&path)?;
         ensure_not_forbidden(&normalized)?;
         Ok(Normalized::Absolute(normalized))
