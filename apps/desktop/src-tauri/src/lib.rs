@@ -40,6 +40,12 @@ pub fn run() {
                 )?;
             }
             panel_windows::install_main_cleanup(app.handle());
+            if let Some(service) = app.try_state::<Arc<session::SessionService>>() {
+                let handle = app.handle().clone();
+                service
+                    .inner()
+                    .set_event_sink(Arc::new(session::TauriSessionEventSink::new(handle)));
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

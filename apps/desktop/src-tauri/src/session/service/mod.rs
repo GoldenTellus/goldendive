@@ -24,6 +24,7 @@ use crate::session::error::SessionError;
 use crate::session::planner::mode_from_str;
 use crate::session::redact::Redactor;
 use crate::session::runtime::DesktopTaskRuntime;
+use crate::session::stream::SessionEventSink;
 use crate::session::types::{SessionTaskView, StopTaskResult, SubmitTaskRequest};
 
 mod convert;
@@ -91,6 +92,11 @@ impl SessionService {
 
     pub fn runtime(&self) -> &Arc<DesktopTaskRuntime> {
         &self.runtime
+    }
+
+    /// Attach the Tauri progress event sink once the app handle exists.
+    pub fn set_event_sink(&self, sink: Arc<dyn SessionEventSink>) {
+        self.runtime.set_event_sink(sink);
     }
 
     fn redactor(&self) -> Redactor {

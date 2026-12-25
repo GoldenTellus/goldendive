@@ -11,6 +11,7 @@ pub mod planner;
 pub mod redact;
 pub mod runtime;
 pub mod service;
+pub mod stream;
 pub mod types;
 mod util;
 
@@ -21,6 +22,10 @@ pub use commands::{
 pub use error::SessionError;
 pub use runtime::DesktopTaskRuntime;
 pub use service::SessionService;
+pub use stream::{
+    map_engine_event, SessionEventSink, SessionStepEvent, TaskEventSink, TauriSessionEventSink,
+    SESSION_STEP_EVENT,
+};
 pub use types::{
     PendingApprovalView, ReceiptView, SessionHistoryEntry, SessionHistoryView, SessionStateEvent,
     SessionStatusView, SessionTaskView, StopTaskResult, SubmitTaskRequest, TaskErrorView,
