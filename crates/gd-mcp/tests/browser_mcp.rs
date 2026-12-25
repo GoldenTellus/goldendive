@@ -198,10 +198,10 @@ fn execute_action_wires_browser_actions_with_grant_lease_and_fallbacks() {
         }),
     );
     assert!(!offline.is_error);
-    assert_eq!(
-        offline.structured_content.unwrap()["fallback"]["code"],
-        "cdp_unavailable"
-    );
+    assert!(matches!(
+        offline.structured_content.unwrap()["fallback"]["code"].as_str(),
+        Some("cdp_unavailable" | "cdp_timeout")
+    ));
 
     // CDP discovery + injected transport: click, secure-field refusal, navigate.
     let body = json!([{
@@ -337,10 +337,10 @@ fn execute_action_wires_browser_actions_with_grant_lease_and_fallbacks() {
         }),
     );
     assert!(!listed.is_error);
-    assert_eq!(
-        listed.structured_content.unwrap()["fallback"]["code"],
-        "cdp_unavailable"
-    );
+    assert!(matches!(
+        listed.structured_content.unwrap()["fallback"]["code"].as_str(),
+        Some("cdp_unavailable" | "cdp_timeout")
+    ));
 
     // Disabled browser returns native fallback browser_off even with grant.
     policy

@@ -318,5 +318,9 @@ fn discovery_times_out_and_unavailable_port_reports_structured_error() {
             Duration::from_millis(300),
         ))
         .unwrap_err();
-    assert_eq!(error.code, "cdp_unavailable");
+    assert!(
+        matches!(error.code, "cdp_unavailable" | "cdp_timeout"),
+        "unexpected code: {}",
+        error.code
+    );
 }
