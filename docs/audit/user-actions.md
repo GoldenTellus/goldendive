@@ -4,9 +4,9 @@
 
 ## 1. 真机 Spike 1/6（Skypro 反检测/输入可见性）
 
-> 前置：P0（构建/固定签名主 App 与 helper）尚未完成：`native/macos-helper/` 目前仅有 Swift JSONL 协议骨架（`ping`/`health`/`reset`/`shutdown`；AX/输入/抓屏等为 `unimplemented`；尚无 socket、签名打包与真机 TCC 验证），`apps/desktop` 与 `scripts/` 尚未创建，`scripts/install_vhid.sh` 当前不存在。以下步骤待 P0 与安装脚本落地后才可执行，**不要按现命令直接运行**。
+> 前置：P0（构建/固定签名主 App 与 helper）尚未完成：`native/macos-helper/` 已具备 Swift JSONL 协议骨架与只读 `ax` 树查询（`ping`/`health`/`reset`/`shutdown`/`ax`；输入/抓屏/act/query 等为 `unimplemented`；尚无 socket、签名打包与真机 TCC 验证），`apps/desktop` 与 `scripts/` 尚未创建，`scripts/install_vhid.sh` 当前不存在。以下步骤待 P0 与安装脚本落地后才可执行，**不要按现命令直接运行**。
 
-- [ ] P0：构建/固定签名主 App 与 helper（helper 协议骨架已落地；签名 App 打包/helper bundle 与真机权限验证仍待交付）
+- [ ] P0：构建/固定签名主 App 与 helper（helper 协议骨架 + 只读 AX 已落地；签名 App 打包/helper bundle 与真机权限验证仍待交付）
 - [ ] P1：管理员安装 Karabiner-DriverKit-VirtualHIDDevice v9（待脚本交付后按 `sudo scripts/install_vhid.sh` 执行；现阶段如需可暂按上游安装步骤手动安装）
 - [ ] P2：系统设置 → 登录项与扩展 → 驱动程序扩展：启用 Karabiner
 - [ ] P3：授予权限：屏幕录制（重启生效）、辅助功能、输入监控、麦克风；确认 TCC 列表只出现 goldendive 主 App
