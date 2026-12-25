@@ -25,9 +25,26 @@ import {
   type PanelId,
   type PanelSnapshot,
 } from "./panelWindows";
+import {
+  SESSION_HISTORY_LIMIT,
+  SESSION_STATE_EVENT,
+  type PendingApproval,
+  type SessionHistory,
+  type SessionRunStatus,
+  type SessionStateEvent,
+  type SessionTask,
+  type StopTaskResult,
+  type SubmitTaskInput,
+} from "./session";
+import { createMockSessionStatus } from "./sessionMock";
 
 export * from "./bridgeTypes";
 export { createMockBackendData, mockBridge, mockPanelSpecs } from "./bridgeMock";
+export {
+  createMockSessionHistory,
+  createMockSessionPanelState,
+  createMockSessionStatus,
+} from "./sessionMock";
 
 async function defaultInvoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const api = await import("@tauri-apps/api/core");
@@ -46,8 +63,51 @@ export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+interface NormalizedIpcError {
+  message: string;
+  code?: string;
+  status?: number;
+}
+
+function normalizeError(error: unknown): NormalizedIpcError {
+  if (error instanceof Error) {
+    const extra = error as Error & { code?: unknown; status?: unknown };
+    return {
+      message: error.message,
+      code: typeof extra.code === "string" ? extra.code : undefined,
+      status: typeof extra.status === "number" ? extra.status : undefined,
+    };
+  }
+  if (typeof error === "object" && error !== null) {
+    const obj = error as { message?: unknown; code?: unknown; status?: unknown };
+    const message =
+      typeof obj.message === "string" ? obj.message : JSON.stringify(error) ?? "unknown IPC error";
+    return {
+      message,
+      code: typeof obj.code === "string" ? obj.code : undefined,
+      status: typeof obj.status === "number" ? obj.status : undefined,
+    };
+  }
+  if (typeof error === "string") {
+    try {
+      const parsed = JSON.parse(error) as { message?: unknown; code?: unknown; status?: unknown };
+      if (parsed && typeof parsed === "object" && typeof parsed.message === "string") {
+        return {
+          message: parsed.message,
+          code: typeof parsed.code === "string" ? parsed.code : undefined,
+          status: typeof parsed.status === "number" ? parsed.status : undefined,
+        };
+      }
+    } catch {
+      // Plain string error; fall through.
+    }
+    return { message: error };
+  }
+  return { message: String(error) };
+}
+
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return normalizeError(error).message;
 }
 
 function ipcUnavailableHelper(message: string): HelperHealth {
@@ -85,9 +145,9 @@ function ipcUnavailableStatus(message: string): BackendStatus {
     liveProbe: false,
     backendWiring: `Tauri backend_status command failed: ${message}. No live state is reported.`,
     session: {
-      state: "inactive",
-      simulated: true,
-      detail: "No live session. The UI blocks session/frame capture until explicit onboarding consent; backend session wiring is pending.",
+      state: "blocked",
+      simulated: false,
+      detail: `Tauri backend_status command failed: ${message}. No live session state is claimed.`,
     },
     helper: ipcUnavailableHelper(message),
     relay: ipcUnavailableRelay(message),
@@ -127,6 +187,58 @@ function ipcUnavailablePermissions(message: string): PermissionStatus {
   };
 }
 
+function unavailableSessionStatus(message: string): SessionRunStatus {
+  const base = createMockSessionStatus();
+  const detail = `Tauri session_status command failed: ${message}. No live session state is reported.`;
+  return {
+    ...base,
+    state: "unavailable",
+    simulated: false,
+    liveProbe: false,
+    helper: {
+      state: "unavailable",
+      available: false,
+      code: "ipc_error",
+      simulated: false,
+      liveProbe: false,
+      detail,
+      socketPath: "",
+    },
+    socketPath: "",
+    helperAvailable: false,
+    activeTaskId: null,
+    activeStatus: null,
+    pendingApproval: null,
+    queue: {
+      ...base.queue,
+      active: 0,
+      waitingApproval: 0,
+      historyCount: 0,
+      detail: "session command failed (IPC error); no queue state is reported",
+    },
+    approval: { pending: false, count: 0, approvalId: null, name: null },
+    historyCount: 0,
+    detail,
+    limitations: [detail],
+  };
+}
+
+function unavailableSessionHistory(): SessionHistory {
+  return { entries: [], limit: SESSION_HISTORY_LIMIT, count: 0, simulated: false };
+}
+
+function submitArgs(input: SubmitTaskInput): Record<string, unknown> {
+  const args: Record<string, unknown> = { instruction: input.instruction };
+  if (input.apps !== undefined) args.apps = input.apps;
+  if (input.mode !== undefined) args.mode = input.mode;
+  if (input.maxTurns !== undefined) args.maxTurns = input.maxTurns;
+  if (input.maxSeconds !== undefined) args.maxSeconds = input.maxSeconds;
+  if (input.approve !== undefined) args.approve = input.approve;
+  if (input.approvalSeconds !== undefined) args.approvalSeconds = input.approvalSeconds;
+  if (input.driveConsent !== undefined) args.driveConsent = input.driveConsent;
+  return args;
+}
+
 export function createTauriBridge(
   invokeFn: TauriInvoke,
   listenFn?: TauriListen,
@@ -142,6 +254,25 @@ export function createTauriBridge(
     } catch (error) {
       const message = errorMessage(error);
       return { data: unavailable(message), source: "tauri", error: `${command} failed: ${message}` };
+    }
+  }
+  async function sessionCall<T>(
+    command: string,
+    unavailable: (message: string) => T,
+    args?: Record<string, unknown>,
+  ): Promise<BridgeData<T>> {
+    try {
+      const data = args === undefined ? await invokeFn<T>(command) : await invokeFn<T>(command, args);
+      return { data, source: "tauri" };
+    } catch (error) {
+      const info = normalizeError(error);
+      return {
+        data: unavailable(info.message),
+        source: "tauri",
+        error: `${command} failed: ${info.message}`,
+        errorCode: info.code,
+        errorStatus: info.status,
+      };
     }
   }
   const unavailablePanels = (message: string) => createUnavailablePanelSnapshot(message);
@@ -173,6 +304,36 @@ export function createTauriBridge(
         return await listen<PanelSnapshot>(PANEL_STATE_EVENT, (event) => handler(event.payload));
       } catch {
         // Missing capability / non-Tauri runtime: commands still return snapshots.
+        return () => {};
+      }
+    },
+    getSessionStatus: () =>
+      sessionCall("session_status", (message) => unavailableSessionStatus(message)),
+    submitTask: (input: SubmitTaskInput) =>
+      sessionCall<SessionTask | null>("submit_task", () => null, submitArgs(input)),
+    approveTask: (approvalId: string, approved: boolean) =>
+      sessionCall<SessionTask | null>("approve_task", () => null, { approvalId, approved }),
+    stopTask: (taskId?: string) =>
+      sessionCall<StopTaskResult | null>(
+        "stop_task",
+        () => null,
+        taskId === undefined ? undefined : { taskId },
+      ),
+    getTaskStatus: (taskId?: string) =>
+      sessionCall<SessionTask | null>(
+        "task_status",
+        () => null,
+        taskId === undefined ? undefined : { taskId },
+      ),
+    getTaskHistory: () => sessionCall("task_history", () => unavailableSessionHistory()),
+    listPendingApproval: () =>
+      sessionCall<PendingApproval | null>("list_pending_approval", () => null),
+    subscribeSessionState: async (handler: (event: SessionStateEvent) => void) => {
+      const listen = listenFn ?? defaultListen;
+      try {
+        return await listen<SessionStateEvent>(SESSION_STATE_EVENT, (event) => handler(event.payload));
+      } catch {
+        // Missing capability / non-Tauri runtime: commands still return state.
         return () => {};
       }
     },

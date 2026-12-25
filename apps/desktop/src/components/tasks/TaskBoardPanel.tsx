@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Button } from "glisse";
+import type { SessionPanelState } from "../../lib/session";
+import { LiveTaskBoardPanel } from "./LiveTaskBoardPanel";
 import { Card, DemoBanner, EmptyState, Notice, StatusPill } from "../ui";
 import {
   SIX_CLOCK_DISPLAY_LOCATIONS,
@@ -19,7 +21,12 @@ import {
   type TaskBoardState,
 } from "../../lib/taskBoard";
 
-export function TaskBoardPanel() {
+export function TaskBoardPanel({ session }: { session?: SessionPanelState }) {
+  if (session?.source === "tauri") return <LiveTaskBoardPanel session={session} />;
+  return <DemoTaskBoardPanel />;
+}
+
+function DemoTaskBoardPanel() {
   const [baseNow] = useState(() => Date.now());
   const [offsetMs, setOffsetMs] = useState(0);
   const [state, setState] = useState<TaskBoardState>(() => seedDemoTasks(baseNow));
@@ -49,8 +56,8 @@ export function TaskBoardPanel() {
       testId="task-board"
     >
       <DemoBanner>
-        In-memory demo tasks with a simulated clock; no task store or ClockReport stream is wired. Use the clock buttons to
-        observe 6s completion and 20s removal.
+        Web preview demo only: in-memory demo tasks with a simulated clock. Real session tasks come from the Tauri
+        session service; no TaskStore or ClockReport stream is wired.
       </DemoBanner>
       <div className="gd-toolbar-row" style={{ marginTop: 12 }}>
         <Button size="sm" variant="glass" onClick={() => advance(1000)}>

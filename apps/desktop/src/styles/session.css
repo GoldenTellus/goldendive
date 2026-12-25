@@ -1,0 +1,47 @@
+/* Session / Run panel form controls (Glisse theme variables only). */
+
+.gd-session-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.gd-session-textarea,
+.gd-session-input {
+  width: 100%;
+  min-width: 0;
+  color: var(--gd-text);
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid var(--gd-border);
+  border-radius: 12px;
+  padding: 8px 10px;
+  font: inherit;
+  line-height: 1.45;
+}
+
+.gd-session-textarea {
+  resize: vertical;
+  min-height: 74px;
+  font-family: var(--gd-mono);
+  font-size: 12px;
+}
+
+.gd-session-input {
+  max-width: 220px;
+}
+
+.gd-session-textarea:disabled,
+.gd-session-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.gd-session-form .gd-row {
+  flex-wrap: wrap;
+}
+
+.gd-session-form .gd-row-control {
+  flex: 1 1 240px;
+  justify-content: flex-start;
+}

@@ -37,8 +37,7 @@ pub const LIMITATION_SHARING: &str =
     "sharingType is set via Tauri content_protected (true -> .none, false -> .readOnly); no runtime CGWindowList probe is run.";
 pub const LIMITATION_VIBRANCY: &str =
     "NSVisualEffectView vibrancy is not wired; the window is transparent WebView content only.";
-pub const LIMITATION_EVENT_TAP: &str =
-    "CGEventTap and other global input hooks are not wired.";
+pub const LIMITATION_EVENT_TAP: &str = "CGEventTap and other global input hooks are not wired.";
 pub const LIMITATION_COLLECTION: &str =
     "visible_on_all_workspaces maps to NSWindowCollectionBehaviorCanJoinAllSpaces only; fullScreenAuxiliary/stationary/ignoresCycle are not exposed by Tauri 2.";
 pub const SNAPSHOT_LIMITATIONS: [&str; 5] = [

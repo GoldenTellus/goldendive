@@ -62,7 +62,7 @@ export function StatusSummary({ backend, onboarding, resumeNotice, onNavigate }:
             value={
               <>
                 <div>
-                  Target app: <strong>none</strong> (no live session)
+                  Target app: <strong>none</strong> (no active task; submit in Session / Run)
                 </div>
                 <div>
                   Recipients:{" "}
@@ -155,12 +155,23 @@ export function StatusSummary({ backend, onboarding, resumeNotice, onNavigate }:
           </div>
         ) : null}
         <Row label="Backend session" hint={backend.status.session.detail}>
-          <StatusPill tone="warn">{backend.status.session.state}</StatusPill>
+          <StatusPill
+            tone={
+              backend.status.session.state === "ready"
+                ? "ok"
+                : backend.status.session.state === "blocked"
+                  ? "warn"
+                  : "neutral"
+            }
+          >
+            {backend.status.session.state}
+          </StatusPill>
           {backend.status.session.simulated ? <StatusPill tone="neutral">stub / mock</StatusPill> : null}
+          <StatusPill tone="info">session_status wired</StatusPill>
         </Row>
         <Row
           label="Consent gate (UI)"
-          hint="Consent alone does not create a session in this shell; Rust/SafetyGate remains authoritative once wired."
+          hint="Consent is a UI gate; the session service still requires a reachable helper and runs dry-run by default. Rust SafetyGate stays authoritative for confirmations and drive consent."
         >
           <StatusPill tone={gate.sessionAllowed ? "ok" : "bad"}>
             {gate.sessionAllowed ? "session allowed by consent" : "session blocked"}

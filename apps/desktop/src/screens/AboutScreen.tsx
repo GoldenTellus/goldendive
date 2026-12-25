@@ -19,7 +19,7 @@ export interface AboutScreenProps {
 }
 
 const COMMAND_NOTES: Record<(typeof TAURI_COMMANDS)[number], string> = {
-  backend_status: "real compile metadata + concurrent read-only helper/relay socket probes (structured unavailable on missing/refused/timeout/malformed); session remains stub; simulated=false",
+  backend_status: "real compile metadata + concurrent read-only helper/relay socket probes (structured unavailable on missing/refused/timeout/malformed); session state is ready/blocked based on helper availability; simulated=false",
   app_version: "real package version + compile profile; Tauri version string",
   helper_health: "read-only Unix-socket JSONL health probe (~/.local/state/goldendive/native.sock, GOLDENDIVE_HELPER_SOCKET, or socketPath arg; GOLDENDIVE_HELPER_TOKEN auth); never starts the helper",
   relay_state: "read-only control-socket status probe ($TMPDIR/goldendive-input-relay-<uid>.sock, GOLDENDIVE_INPUT_RELAY_SOCK, or socketPath arg); parses safety/counters/bridge/taps; unavailable if worker not running; never arms relay",
@@ -30,6 +30,13 @@ const COMMAND_NOTES: Record<(typeof TAURI_COMMANDS)[number], string> = {
   close_panel: "destroy a secondary panel window and reset its click-through override to the spec default",
   hide_panels: "hide all open secondary panel windows (windows stay alive; open_panel shows them again)",
   set_panel_click_through: "set ignore_cursor_events on an open panel window (allowlisted id + bool; default from spec)",
+  session_status: "real helper probe + session summary: socket, mode (dry-run default), active task, queue, pending approval; simulated=false",
+  submit_task: "in-process gd-mcp ControlPlane /agent/task + LiveRuntimeBackend/helper socket; deterministic line-DSL planner (optional model planner when provider config + key exist); 400 invalid args, 409 conflict, 503 helper/planner unavailable; dry-run default, background explicit, drive needs consent + confirmation",
+  approve_task: "allow/deny the active pending SafetyGate/consent approval; timeout counts as deny; no step runs before Allow",
+  stop_task: "stop the active task or a specific task id; cancels pending approval or cooperative engine cancellation",
+  task_status: "last 30 steps/receipts for a task (default: most recent); redacted, bounded",
+  task_history: "bounded in-memory local history (32 entries, in-memory only, no raw instruction/typed text, redacted)",
+  list_pending_approval: "pending approval payload for the active task, if any; enriched with remaining/expired window",
 };
 
 export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProps) {
@@ -136,12 +143,14 @@ export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProp
             </Row>
           ) : null}
           <Row label="Session state" hint={backend.status.session.detail}>
-            <StatusPill tone="warn">{backend.status.session.state}</StatusPill>
+            <StatusPill tone={backend.status.session.state === "ready" ? "ok" : backend.status.session.state === "blocked" ? "warn" : "neutral"}>
+              {backend.status.session.state}
+            </StatusPill>
             {backend.status.session.simulated ? <StatusPill tone="neutral">stub / mock</StatusPill> : null}
           </Row>
           <Row
             label="Consent / onboarding gate"
-            hint={`Onboarding progress ${progress.seenCount}/${progress.totalSteps}. UI gate only; Rust/SafetyGate is authoritative once wired.`}
+            hint={`Onboarding progress ${progress.seenCount}/${progress.totalSteps}. UI gate only; the session service requires a reachable helper and Rust/SafetyGate stays authoritative for confirmations/drive consent.`}
           >
             <StatusPill tone={consent.valid ? "ok" : "bad"}>
               {consent.valid ? `consent valid (${consent.recipients.length} recipients)` : `consent ${consent.reason}`}
@@ -254,7 +263,7 @@ export function AboutScreen({ backend, onboarding, onNavigate }: AboutScreenProp
         <div className="gd-stack">
           <ul className="gd-list">
             <li className="gd-list-item">Native macOS panels/windows: secondary HUD/Draw/Point/Task board/Output WebView windows are created via Tauri commands, but NSPanel nonactivating style, screenSaver level, click-through hit rects, multi-Space/multi-display geometry, sharingType runtime probe (CGWindowList), NSVisualEffectView and CGEventTap remain unimplemented; Tauri maps on-top to floating level and sharingType via content_protected.</li>
-            <li className="gd-list-item">Backend wiring: helper health and relay status are read-only socket probes; session lifecycle, helper start/stop (TCC-identity-safe spawn), relay arm/disarm from the UI, gd-mcp/provider calls, Keychain key storage, local model install/download, TaskStore/history persistence and ClockReport stream are not wired yet.</li>
+            <li className="gd-list-item">Backend wiring: helper health and relay status are read-only socket probes; the in-process session service now wires session_status/submit_task/approve_task/stop_task/task_status/task_history/list_pending_approval through gd-mcp ControlPlane + LiveRuntimeBackend to the helper socket (dry-run default). Still unwired: helper start/stop (TCC-identity-safe spawn), relay arm/disarm from the UI, multi-turn gd-agent Session, Keychain key storage, local model install/download, persisted TaskStore/history (history is in-memory bounded) and ClockReport stream.</li>
             <li className="gd-list-item">Voice: hotkeys/voice key, microphone capture, STT/TTS, waveforms, barge-in and pause semantics — settings only.</li>
             <li className="gd-list-item">UI completeness: 14 Settings panels (subset present), en/zh-Hans/zh-Hant i18n, light theme, shortcut recording, screenshot/behavior regression, VoiceOver/reduced-motion/increased-contrast audit.</li>
             <li className="gd-list-item">Native tester self-check panel and offline diagnostics export/bundle — not wired.</li>

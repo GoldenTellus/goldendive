@@ -8,6 +8,7 @@ import { ConfirmCard } from "../components/home/ConfirmCard";
 import { EscMatrixPanel } from "../components/home/EscMatrixPanel";
 import { SharingPanel } from "../components/home/SharingPanel";
 import { NativePanelsPanel } from "../components/panels/NativePanelsPanel";
+import { SessionRunPanel } from "../components/session/SessionRunPanel";
 
 export interface HomeScreenProps {
   backend: BackendSnapshot;
@@ -25,6 +26,7 @@ export function HomeScreen({ backend, onboarding, settings, onUpdateSettings, on
       <div className="gd-grid-wide">
         <StatusSummary backend={backend} onboarding={onboarding} resumeNotice={resumeNotice} onNavigate={onNavigate} />
       </div>
+      <SessionRunPanel className="gd-grid-wide" />
       <HudPanel />
       <NativePanelsPanel backend={backend} settings={settings} />
       <ConfirmCard defaultSeconds={settings.confirmSeconds} defaultManualOnly={settings.confirmManualOnly} />

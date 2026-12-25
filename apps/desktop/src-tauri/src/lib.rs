@@ -1,20 +1,25 @@
 //! goldendive desktop shell host (Tauri 2).
 //! Commands are intentionally typed and honest: helper/relay status are read-only
 //! Unix-socket probes (live-or-unavailable, no helper start/relay arm), permission
-//! preflight is a real read-only macOS probe, panel specs come from gd-desktop, and
+//! preflight is a real read-only macOS probe, panel specs come from gd-desktop,
 //! secondary panel windows are real Tauri WebView windows with documented native
-//! limitations. The session lifecycle remains a documented stub.
+//! limitations, and the in-process session service wires `/agent/task` through
+//! gd-mcp ControlPlane/LiveRuntimeBackend to the helper socket (dry-run default).
 
 pub mod panel_specs;
 pub mod panel_windows;
 pub mod permissions;
 pub mod probe;
+pub mod session;
 pub mod status;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(panel_windows::PanelManager::default())
+        .manage(std::sync::Arc::new(
+            session::SessionService::from_environment(),
+        ))
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -38,6 +43,13 @@ pub fn run() {
             panel_windows::close_panel,
             panel_windows::hide_panels,
             panel_windows::set_panel_click_through,
+            session::commands::session_status,
+            session::commands::submit_task,
+            session::commands::approve_task,
+            session::commands::stop_task,
+            session::commands::task_status,
+            session::commands::task_history,
+            session::commands::list_pending_approval,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

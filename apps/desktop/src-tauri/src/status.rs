@@ -11,11 +11,15 @@ use serde::Serialize;
 use crate::probe::{self, HelperHealth, RelayState};
 
 pub const WIRING_DETAIL: &str =
-    "Read-only live probes: helper health over the helper Unix socket and relay worker status over the control socket. Session lifecycle, helper start and relay arming are not wired in this shell; start the helper/relay manually.";
-pub const SESSION_DETAIL: &str =
-    "No live session. The UI blocks session/frame capture until explicit onboarding consent; backend session wiring is pending.";
+    "Real helper/relay Unix-socket probes plus an in-process session service: gd-mcp ControlPlane /agent/task + LiveRuntimeBackend over the helper socket (deterministic line-DSL planner; optional model planner when provider config + key exist). Dry-run is the default; background is explicit; drive requires explicit consent + confirmation. Helper start and relay arming remain manual.";
+pub const SESSION_READY_DETAIL: &str =
+    "Session service ready: helper socket available. Use session_status/submit_task; dry-run does not dispatch OS input, background requires explicit mode, drive requires explicit consent + confirmation.";
+pub const SESSION_UNAVAILABLE_DETAIL: &str =
+    "Session service wired but the helper socket is unavailable; submit_task returns a structured 503 helper error instead of simulating success.";
+pub const SESSION_UNSUPPORTED_DETAIL: &str =
+    "Session service is Unix helper-socket only; helper probing/submission is unsupported on this platform.";
 
-pub const COMMANDS: [&str; 11] = [
+pub const COMMANDS: [&str; 18] = [
     "backend_status",
     "app_version",
     "helper_health",
@@ -27,6 +31,13 @@ pub const COMMANDS: [&str; 11] = [
     "close_panel",
     "hide_panels",
     "set_panel_click_through",
+    "session_status",
+    "submit_task",
+    "approve_task",
+    "stop_task",
+    "task_status",
+    "task_history",
+    "list_pending_approval",
 ];
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -77,6 +88,25 @@ pub fn build_profile() -> &'static str {
 /// Compose a status payload from real compile metadata and probe results.
 pub fn status_snapshot_from(helper: HelperHealth, relay: RelayState) -> BackendStatus {
     let live_probe = helper.live_probe || relay.live_probe;
+    let session = if helper.available {
+        SessionStatus {
+            state: "ready",
+            simulated: false,
+            detail: SESSION_READY_DETAIL,
+        }
+    } else if helper.code == "unsupported" {
+        SessionStatus {
+            state: "blocked",
+            simulated: false,
+            detail: SESSION_UNSUPPORTED_DETAIL,
+        }
+    } else {
+        SessionStatus {
+            state: "blocked",
+            simulated: false,
+            detail: SESSION_UNAVAILABLE_DETAIL,
+        }
+    };
     BackendStatus {
         app_name: "goldendive",
         version: env!("CARGO_PKG_VERSION"),
@@ -86,11 +116,7 @@ pub fn status_snapshot_from(helper: HelperHealth, relay: RelayState) -> BackendS
         simulated: false,
         live_probe,
         backend_wiring: WIRING_DETAIL,
-        session: SessionStatus {
-            state: "inactive",
-            simulated: true,
-            detail: SESSION_DETAIL,
-        },
+        session,
         helper,
         relay,
         commands: COMMANDS.to_vec(),
@@ -207,7 +233,7 @@ mod tests {
     }
 
     #[test]
-    fn status_combines_live_probes_and_marks_session_stub() {
+    fn status_combines_live_probes_and_ready_session() {
         let status = status_snapshot_from(live_helper(), live_relay());
         assert_eq!(status.app_name, "goldendive");
         assert_eq!(status.version, env!("CARGO_PKG_VERSION"));
@@ -219,12 +245,16 @@ mod tests {
         assert_eq!(status.relay.state, "running");
         assert!(status.relay.available);
         assert!(!status.relay.simulated);
-        assert_eq!(status.session.state, "inactive");
-        assert!(status.session.simulated);
-        assert_eq!(status.commands.len(), 11);
+        assert_eq!(status.session.state, "ready");
+        assert!(!status.session.simulated);
+        assert!(status.session.detail.contains("session_status"));
+        assert_eq!(status.commands.len(), 18);
         assert!(status.commands.contains(&"open_panel"));
         assert!(status.commands.contains(&"set_panel_click_through"));
-        assert!(status.backend_wiring.contains("Read-only live probes"));
+        assert!(status.commands.contains(&"session_status"));
+        assert!(status.commands.contains(&"submit_task"));
+        assert!(status.commands.contains(&"task_history"));
+        assert!(status.backend_wiring.contains("in-process session service"));
     }
 
     #[test]
@@ -254,7 +284,9 @@ mod tests {
         assert_eq!(status.relay.code, "unavailable");
         assert!(!status.relay.simulated);
         assert!(status.relay.live_probe);
-        assert!(status.session.simulated);
+        assert_eq!(status.session.state, "blocked");
+        assert!(!status.session.simulated);
+        assert!(status.session.detail.contains("503"));
     }
 
     #[test]
@@ -291,8 +323,8 @@ mod tests {
         let status = status_snapshot();
         assert_eq!(status.app_name, "goldendive");
         assert!(!status.simulated);
-        assert_eq!(status.session.state, "inactive");
-        assert!(status.session.simulated);
+        assert!(!status.session.simulated);
+        assert_eq!(status.session.state, "blocked");
         // On Unix a probe was attempted; on other platforms we report unsupported.
         if cfg!(unix) {
             assert!(status.live_probe);

@@ -18,6 +18,8 @@ import {
 } from "../../lib/outputCard";
 import { updateSettings } from "../../lib/settings";
 import type { DesktopSettings } from "../../lib/settings";
+import type { SessionPanelState } from "../../lib/session";
+import { OutputCardLive } from "./OutputCardLive";
 
 const PERSISTENT_ITEMS = [
   { value: "none", label: "None" },
@@ -32,7 +34,22 @@ function initialCard(settings: DesktopSettings): OutputCardState {
   return createOutputCard({ seconds: settings.outputSeconds });
 }
 
-export function OutputCardPanel({ settings, onChange }: { settings: DesktopSettings; onChange: (next: DesktopSettings) => void }) {
+export function OutputCardPanel({
+  settings,
+  onChange,
+  session,
+}: {
+  settings: DesktopSettings;
+  onChange: (next: DesktopSettings) => void;
+  session?: SessionPanelState;
+}) {
+  if (session?.source === "tauri") {
+    return <OutputCardLive settings={settings} session={session} />;
+  }
+  return <OutputCardDemo settings={settings} onChange={onChange} />;
+}
+
+function OutputCardDemo({ settings, onChange }: { settings: DesktopSettings; onChange: (next: DesktopSettings) => void }) {
   const [card, setCard] = useState<OutputCardState>(() => initialCard(settings));
 
   function resize(seconds: number) {
@@ -64,8 +81,8 @@ export function OutputCardPanel({ settings, onChange }: { settings: DesktopSetti
       testId="output-card"
     >
       <DemoBanner>
-        Local output-card timer demo; the Output card panel window (when opened) is a minimal Tauri WebView window with no
-        live result stream yet.
+        Web preview demo only: local output-card timer. Real session results appear here when Tauri session data is
+        present; the Output card panel window remains a minimal WebView window.
       </DemoBanner>
       <div
         className="gd-output-preview"

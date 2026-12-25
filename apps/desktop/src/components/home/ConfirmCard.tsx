@@ -114,7 +114,8 @@ export function ConfirmCard({ defaultSeconds, defaultManualOnly }: { defaultSeco
       testId="confirm-card"
     >
       <DemoBanner>
-        Local demo timer; no Rust confirm request is sent. Rust/SafetyGate re-validates timeout with its own clock.
+        UI semantics demo only; real task approvals appear in the Session / Run panel and are enforced by Rust SafetyGate.
+        This card sends no confirm request.
       </DemoBanner>
       <div
         className="gd-preview-card"

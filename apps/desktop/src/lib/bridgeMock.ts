@@ -26,6 +26,8 @@ import {
   type PermissionStatus,
   type RelayState,
 } from "./bridgeTypes";
+import { MOCK_SESSION_DETAIL } from "./session";
+import { createMockSessionHistory, createMockSessionStatus } from "./sessionMock";
 
 export function createMockBackendData(): {
   status: BackendStatus;
@@ -66,7 +68,7 @@ export function createMockBackendData(): {
     session: {
       state: "inactive",
       simulated: true,
-      detail: "No live session. The UI blocks session/frame capture until explicit onboarding consent.",
+      detail: MOCK_SESSION_DETAIL,
     },
     helper,
     relay,
@@ -175,6 +177,30 @@ export const mockBridge: DesktopBridge = {
     return { data: createMockPanelSnapshot(), source: "mock", error: MOCK_PANEL_DETAIL };
   },
   async subscribePanelState() {
+    return () => {};
+  },
+  async getSessionStatus() {
+    return { data: createMockSessionStatus(), source: "mock" };
+  },
+  async submitTask() {
+    return { data: null, source: "mock", error: MOCK_SESSION_DETAIL };
+  },
+  async approveTask() {
+    return { data: null, source: "mock", error: MOCK_SESSION_DETAIL };
+  },
+  async stopTask() {
+    return { data: null, source: "mock", error: MOCK_SESSION_DETAIL };
+  },
+  async getTaskStatus() {
+    return { data: null, source: "mock" };
+  },
+  async getTaskHistory() {
+    return { data: createMockSessionHistory(), source: "mock" };
+  },
+  async listPendingApproval() {
+    return { data: null, source: "mock" };
+  },
+  async subscribeSessionState() {
     return () => {};
   },
 };
