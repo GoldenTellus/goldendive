@@ -136,3 +136,111 @@ fn search_supports_tokens_guides_and_plugin_ids() {
     assert_eq!(with_plugin.search("jianying confirm").len(), 1);
     assert_eq!(with_plugin.plugin_actions("jianying").len(), 1);
 }
+
+#[test]
+fn core_entries_cover_f04_actions_and_readback_metadata() {
+    let c = default_catalog();
+    let core: Vec<_> = c
+        .entries()
+        .iter()
+        .filter(|entry| entry.id.starts_with("core."))
+        .collect();
+    assert_eq!(core.len(), 10);
+    let expectations: [(&str, &[&str]); 10] = [
+        (
+            "core.appearance",
+            &["mode", "dark", "light", "toggle", "readback"],
+        ),
+        (
+            "core.files",
+            &[
+                "list",
+                "rename",
+                "read_pdf",
+                "renames",
+                ".ssh",
+                ".gnupg",
+                ".aws",
+                ".kube",
+                ".config",
+                "keychains",
+                "readback",
+            ],
+        ),
+        (
+            "core.reminders",
+            &[
+                "add", "list", "complete", "title", "due_date", "due_time", "notes", "readback",
+            ],
+        ),
+        (
+            "core.shortcuts",
+            &[
+                "create",
+                "list",
+                "run",
+                "sign",
+                "show_result",
+                "show_alert",
+                "show_notification",
+                "speak_text",
+                "open_url",
+                "readback",
+            ],
+        ),
+        (
+            "core.numbers",
+            &["create_table", "read_table", "rows", "readback"],
+        ),
+        (
+            "core.pages",
+            &[
+                "write_document",
+                "text",
+                "save_path",
+                "open_with",
+                "readback",
+            ],
+        ),
+        (
+            "core.textedit",
+            &[
+                "write_document",
+                "text",
+                "save_path",
+                "open_with",
+                "readback",
+            ],
+        ),
+        (
+            "core.quicktime",
+            &[
+                "info",
+                "seek",
+                "sample_frames",
+                "find_color",
+                "start",
+                "end",
+                "count",
+                "readback",
+            ],
+        ),
+        (
+            "core.keynote",
+            &["update_chart", "chart_type", "legend", "readback"],
+        ),
+        ("core.hand_to_user", &["pause", "continue", "reason", "app"]),
+    ];
+    for (id, terms) in expectations {
+        let guide = c
+            .guide(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .guide
+            .to_ascii_lowercase();
+        for term in terms {
+            assert!(guide.contains(term), "{id} guide missing '{term}': {guide}");
+        }
+    }
+    assert!(c.guide("core.sh").is_none());
+    assert!(c.guide("core.files.rename_all").is_none());
+}

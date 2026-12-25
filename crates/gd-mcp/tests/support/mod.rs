@@ -194,3 +194,5 @@ pub fn initialize_body() -> &'static str {
 pub fn ping_body(id: u64) -> String {
     format!(r#"{{"jsonrpc":"2.0","id":{id},"method":"ping"}}"#)
 }
+
+pub mod core_tools;
