@@ -14,13 +14,16 @@
 | `tokio-tungstenite` | 0.30（rustls-tls-webpki-roots） | MIT | 真实 provider WebSocket/实时 |
 | `thiserror` | 2.x | MIT OR Apache-2.0 | 错误类型 |
 | `futures-util` | 0.3 | MIT OR Apache-2.0 | Stream/异步组合 |
+| `calamine` | 0.41.0 | MIT | Excel `.xlsx` 读取（owner 于 2026-12-26 批准；需 MSRV 1.89） |
+| `rust_xlsxwriter` | 0.107.0（default-features=false） | MIT OR Apache-2.0 | Excel `.xlsx` 写入（owner 批准） |
 
-所有 Rust 依赖均来自 crates.io；无 git 依赖。`Cargo.lock` 当前解析 **178** 个 crate（含传递依赖）。
+所有 Rust 依赖均来自 crates.io；无 git 依赖。`Cargo.lock` 当前解析 **208** 个 crate（含 calamine/rust_xlsxwriter 传递依赖）；workspace `rust-version` 为 **1.89**（calamine 0.41/zip 9 要求）。
 
 ## 审计结果（本地执行）
 
-- `cargo audit`：扫描 Cargo.lock 178 个依赖，**0 vulnerabilities**（RustSec advisory DB 1691 条）。
-- `cargo deny check`：`advisories ok, bans ok, licenses ok, sources ok`。
+- `cargo audit`：扫描 Cargo.lock 208 个依赖，**0 vulnerabilities**（RustSec advisory DB 1691 条）。
+- `cargo deny check`（含 calamine 0.41/rust_xlsxwriter 0.107 后）：`advisories ok, bans ok, licenses ok, sources ok`。
+- 旧版 calamine 0.35/rust_xlsxwriter 0.95 因 RUSTSEC-2026-0628 / RUSTSEC-2026-0548 被拒绝，故使用最新版本；新传递依赖许可（zip/quick-xml MIT、flate2/zopfli/zlib-rs、cfb/uuid/byteorder/memchr/constant_time_eq 等）均在 deny 白名单/组合许可内。
   - 策略见根 `deny.toml`：
     - advisories：yanked = deny，无 ignore；
     - licenses：仅允许 MIT / Apache-2.0 / Apache-2.0 WITH LLVM-exception / BSD-2/3 / ISC / Unicode-3.0 / Unicode-DFS-2016 / Zlib / CC0-1.0 / BSL-1.0 / MPL-2.0 / CDLA-Permissive-2.0，以及 goldendive 自有 workspace crate 的 PolyForm-Noncommercial-1.0.0；
