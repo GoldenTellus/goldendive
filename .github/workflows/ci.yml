@@ -43,3 +43,16 @@ jobs:
         run: swift test --package-path native/macos-helper
       - name: Swift release build
         run: swift build -c release --package-path native/macos-helper
+
+  security-supply-chain:
+    name: security (cargo audit + deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-audit and cargo-deny
+        run: cargo install --locked cargo-audit cargo-deny
+      - name: cargo audit
+        run: cargo audit
+      - name: cargo deny check
+        run: cargo deny check

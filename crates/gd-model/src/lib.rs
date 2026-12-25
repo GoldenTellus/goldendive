@@ -10,6 +10,7 @@ mod http_error;
 mod http_head;
 pub mod provider;
 pub mod sse;
+pub mod transport;
 
 pub use failure::{classify_message, classify_status, FailureKind};
 pub use guard::{Delta, GuardEvent, StreamGuard};
