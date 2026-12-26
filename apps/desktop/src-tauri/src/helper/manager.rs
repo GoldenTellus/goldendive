@@ -29,7 +29,7 @@ use crate::probe::{self, HelperHealth};
 pub const HELPER_BINARY_ENV: &str = "GOLDENDIVE_HELPER_BIN";
 /// Executable names accepted for the native helper bundled beside the Tauri app.
 pub const BUNDLED_HELPER_BINARY_NAMES: &[&str] = &["goldendive-helper", "GoldendiveHelper"];
-pub const HELPER_TCC_NOTE: &str = "The helper is spawned from the app bundle (bundled goldendive-helper sidecar when present, otherwise this app's own executable) so macOS can attribute Accessibility, Screen Recording and Input Monitoring TCC grants to the app. Ad-hoc/unsigned rebuilds can change that identity and require re-granting permissions. This shell never runs tccutil, prompts for permissions, or modifies TCC.";
+pub const HELPER_TCC_NOTE: &str = "The helper is spawned from the app bundle's bundled goldendive-helper sidecar when present (otherwise this app's own executable). Ad-hoc/unsigned rebuilds give each executable its own cdhash identity, so macOS may require separate or re-granted Accessibility, Screen Recording, Input Monitoring and Microphone permissions for the app and/or helper; verify in System Settings. This shell never runs tccutil, prompts for permissions, or modifies TCC.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelperTimeouts {
@@ -243,10 +243,28 @@ pub(crate) fn resolve_helper_binary(
     if let Some(parent) = current.parent() {
         for name in BUNDLED_HELPER_BINARY_NAMES {
             let candidate = parent.join(name);
-            if candidate.is_file() {
+            if is_executable_regular_file(&candidate) {
                 return Ok(candidate);
             }
         }
     }
     Ok(current.to_path_buf())
+}
+
+fn is_executable_regular_file(path: &Path) -> bool {
+    let Ok(metadata) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    if !metadata.file_type().is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        metadata.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
 }

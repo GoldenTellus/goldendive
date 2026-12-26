@@ -22,7 +22,7 @@ while [ "$#" -gt 0 ]; do
     --debug) PROFILE="debug"; shift ;;
     --release) PROFILE="release"; shift ;;
     -h|--help)
-      sed -n '1,16p' "$0"; exit 0 ;;
+      sed -n '1,14p' "$0"; exit 0 ;;
     -*)
       echo "unknown option: $1" >&2; exit 2 ;;
     *)
@@ -66,9 +66,17 @@ if [ "$PROFILE" = "debug" ]; then
 fi
 npx tauri "${TAURI_ARGS[@]}"
 
-BUNDLE_DIR="$TAURI_DIR/target/$PROFILE/bundle/macos"
-BUILT_APP="$(find "$BUNDLE_DIR" -maxdepth 1 -type d -name '*.app' 2>/dev/null | head -n 1)"
-[ -n "$BUILT_APP" ] || { echo "Tauri app bundle not found under $BUNDLE_DIR" >&2; exit 1; }
+TARGET_DIR="${CARGO_TARGET_DIR:-$TAURI_DIR/target}"
+case "$TARGET_DIR" in
+  /*) ;;
+  *) TARGET_DIR="$TAURI_DIR/$TARGET_DIR" ;;
+esac
+BUNDLE_DIR="$TARGET_DIR/$PROFILE/bundle/macos"
+shopt -s nullglob
+BUILT_APPS=("$BUNDLE_DIR"/*.app)
+shopt -u nullglob
+[ "${#BUILT_APPS[@]}" -gt 0 ] || { echo "Tauri app bundle not found under $BUNDLE_DIR" >&2; exit 1; }
+BUILT_APP="${BUILT_APPS[0]}"
 
 echo "==> Staging $APP"
 mkdir -p "$OUT"
@@ -83,6 +91,8 @@ EXE_NAME="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Content
 [ -x "$APP/Contents/MacOS/$EXE_NAME" ] || { echo "bundle main executable missing: $EXE_NAME" >&2; exit 1; }
 /usr/libexec/PlistBuddy -c 'Print :NSMicrophoneUsageDescription' "$APP/Contents/Info.plist" >/dev/null \
   || { echo "bundle Info.plist is missing NSMicrophoneUsageDescription" >&2; exit 1; }
+/usr/libexec/PlistBuddy -c 'Print :NSAppleEventsUsageDescription' "$APP/Contents/Info.plist" >/dev/null \
+  || { echo "bundle Info.plist is missing NSAppleEventsUsageDescription" >&2; exit 1; }
 
 echo "==> Ad-hoc signing helper sidecar and app bundle"
 codesign --force --sign - --identifier "$MAIN_ID" "$APP/Contents/MacOS/$SIDECAR_NAME"
@@ -107,4 +117,4 @@ fi
 echo "==> Staged $APP"
 echo "Bundle id: $MAIN_ID; main: $EXE_NAME; helper sidecar: Contents/MacOS/$SIDECAR_NAME"
 echo "Launch with: open \"$APP\""
-echo "TCC note: after rebuilding ad-hoc, re-check Accessibility, Screen Recording, Input Monitoring and Microphone for Goldendive."
+echo "TCC note: the ad-hoc sidecar has its own cdhash; after rebuilding, check Accessibility, Screen Recording, Input Monitoring and Microphone in System Settings for both the app and helper as needed."

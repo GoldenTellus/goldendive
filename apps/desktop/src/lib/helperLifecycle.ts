@@ -47,7 +47,7 @@ export interface HelperLifecycleStatus {
 }
 
 export const HELPER_TCC_NOTE =
-  "The helper is spawned from this app's own executable so macOS attributes Accessibility, Screen Recording and Input Monitoring TCC grants to this app's code identity. Ad-hoc/unsigned rebuilds can change that identity and require re-granting permissions. This shell never runs tccutil, prompts for permissions, or modifies TCC.";
+  "The helper is spawned from the app bundle's bundled goldendive-helper sidecar when present (otherwise this app's own executable). Ad-hoc/unsigned rebuilds give each executable its own cdhash identity, so macOS may require separate or re-granted Accessibility, Screen Recording, Input Monitoring and Microphone permissions for the app and/or helper; verify in System Settings. This shell never runs tccutil, prompts for permissions, or modifies TCC.";
 
 export const MOCK_HELPER_LIFECYCLE_DETAIL =
   "Web preview mock: the helper lifecycle (helper_start/helper_stop/helper_status) requires the Tauri desktop runtime. No process is spawned or stopped in the browser preview.";

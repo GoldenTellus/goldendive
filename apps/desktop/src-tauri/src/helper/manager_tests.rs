@@ -1084,14 +1084,37 @@ fn resolve_helper_binary_accepts_capitalized_sidecar_and_ignores_directories() {
     std::fs::create_dir_all(&macos).unwrap();
     let current = macos.join("goldendive-desktop");
     write_fake_binary(&current, 0o755);
-    // A directory named like the preferred sidecar must not win.
+    // A directory or non-executable file named like the preferred sidecar must not win.
     std::fs::create_dir_all(macos.join("goldendive-helper")).unwrap();
     let capitalized = macos.join("GoldendiveHelper");
     write_fake_binary(&capitalized, 0o755);
-
     assert_eq!(
         resolve_helper_binary(None, Some("   "), Some(&current)).unwrap(),
         capitalized
+    );
+
+    std::fs::remove_dir_all(macos.join("goldendive-helper")).unwrap();
+    write_fake_binary(&macos.join("goldendive-helper"), 0o644);
+    assert_eq!(
+        resolve_helper_binary(None, None, Some(&current)).unwrap(),
+        capitalized
+    );
+}
+
+#[test]
+fn resolve_helper_binary_rejects_symlinked_sidecar() {
+    let temp = TempDir::new("resolve-symlink");
+    let macos = temp.path().join("Contents").join("MacOS");
+    std::fs::create_dir_all(&macos).unwrap();
+    let current = macos.join("goldendive-desktop");
+    write_fake_binary(&current, 0o755);
+    let target = temp.path().join("outside-helper");
+    write_fake_binary(&target, 0o755);
+    std::os::unix::fs::symlink(&target, macos.join("goldendive-helper")).unwrap();
+
+    assert_eq!(
+        resolve_helper_binary(None, None, Some(&current)).unwrap(),
+        current
     );
 }
 

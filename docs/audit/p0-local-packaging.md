@@ -46,7 +46,7 @@
   4. `src-tauri/Info.plist` 提供 `NSMicrophoneUsageDescription`/`NSAppleEventsUsageDescription`；
   5. ad-hoc 签名 helper 与 app，并 smoke helper stdio health + AF_UNIX socket 模式。
 - 与 P0 harness 的区别：`package-local.sh` 继续用于 P0 AppKit harness；正式产品壳使用 `apps/desktop` 的 Tauri/React 实现。
-- 限制：仍是 ad-hoc（无 Developer ID/notarization）；Tauri 侧 helper 是同 bundle 内独立 sidecar，实际 TCC 授权/重建后重授权与签名身份仍需真机验证；Tauri shell 自身仍拒绝 `--helper`（防止误启动第二个 GUI）。
+- 限制：仍是 ad-hoc（无 Developer ID/notarization）；Tauri 侧 helper 是同 bundle 内独立 sidecar（独立 cdhash），实际 TCC 授权/重建后重授权与签名身份仍需真机验证，可能需要在系统设置中分别授权 app/helper；Tauri shell 自身仍拒绝 `--helper`（防止误启动第二个 GUI）。
 
 ## 使用与限制（免费 ad-hoc）
 

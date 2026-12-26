@@ -129,7 +129,7 @@ export function HelperLifecycleView({
       ) : null}
 
       <Notice tone="info">
-        <strong>{t("helper.tccIdentity")}</strong> {HELPER_TCC_NOTE}
+        <strong>{t("helper.tccIdentity")}</strong> {preflight.tccNote || HELPER_TCC_NOTE}
       </Notice>
 
       <div className="gd-row" style={{ justifyContent: "flex-end", gap: 8 }}>
