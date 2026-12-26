@@ -17,6 +17,7 @@ pub mod probe;
 pub mod provider_config;
 pub mod session;
 pub mod status;
+pub mod traces_settings;
 pub mod voice;
 
 use std::sync::Arc;
@@ -36,6 +37,7 @@ pub fn run() {
     let session_service = Arc::new(session_service);
     let memory_settings = Arc::new(memory_settings::MemorySettingsService::from_environment());
     let browser_settings = Arc::new(browser_settings::BrowserSettingsService::from_environment());
+    let traces_settings = Arc::new(traces_settings::TraceSettingsService::from_environment());
     let voice_service = Arc::new(voice::VoiceService::from_environment_with_auth(
         helper_manager.shared_auth(),
     ));
@@ -49,6 +51,7 @@ pub fn run() {
         .manage(consent_service)
         .manage(memory_settings)
         .manage(browser_settings)
+        .manage(traces_settings)
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -101,6 +104,7 @@ pub fn run() {
             browser_settings::commands::browser_settings_set,
             browser_settings::commands::browser_settings_ack,
             browser_settings::commands::browser_settings_mcp_grant,
+            traces_settings::commands::traces_settings_get,
             voice::commands::voice_status,
             voice::commands::voice_start,
             voice::commands::voice_poll,
