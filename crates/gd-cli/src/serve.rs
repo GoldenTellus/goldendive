@@ -359,8 +359,12 @@ pub fn start(mut options: ServeOptions) -> Result<ServeHandle, CliError> {
     let browser_controller = Arc::new(gd_mcp::BrowserController::new(browser_policy.clone()));
     let provider_service =
         gd_config::ProviderConfigService::from_config_path(Some(cfg_path.clone()));
+    let memory_service = gd_live::memory::MemorySettingsService::from_path(Some(
+        paths.state_dir.join(gd_live::memory::MEMORY_DB_FILE),
+    ));
     let mut plane = ControlPlane::default()
         .with_provider_service(provider_service)
+        .with_memory_service(memory_service)
         .with_catalog(&catalog)
         .with_browsers(browser_policy)
         .with_shutdown_flag(shutdown.clone());

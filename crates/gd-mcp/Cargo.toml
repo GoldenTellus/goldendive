@@ -10,6 +10,7 @@ rust-version.workspace = true
 gd-config = { path = "../gd-config" }
 gd-core = { path = "../gd-core" }
 gd-discovery = { path = "../gd-discovery" }
+gd-live = { path = "../gd-live" }
 gd-model = { path = "../gd-model" }
 gd-plugin = { path = "../gd-plugin" }
 gd-platform = { path = "../gd-platform" }

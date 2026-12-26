@@ -425,6 +425,7 @@ version = "0.1.0"
 dependencies = [
  "gd-config",
  "gd-core",
+ "gd-live",
  "gd-macos-client",
  "gd-mcp",
  "gd-platform",
@@ -486,6 +487,7 @@ dependencies = [
  "gd-protocol",
  "gd-stt",
  "rusqlite",
+ "serde",
  "serde_json",
  "tokio",
  "tokio-tungstenite",
@@ -508,6 +510,7 @@ dependencies = [
  "gd-config",
  "gd-core",
  "gd-discovery",
+ "gd-live",
  "gd-model",
  "gd-platform",
  "gd-plugin",

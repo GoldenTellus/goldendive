@@ -30,6 +30,7 @@ mod redact;
 mod redact_match;
 mod redact_scan;
 mod schema;
+mod service;
 mod stats;
 mod store;
 mod tasks;
@@ -39,6 +40,10 @@ pub use cipher::{MemoryCipher, NoopCipher};
 pub use error::MemoryError;
 pub use hot::{MemoryStore, TurnRecord};
 pub use redact::{MemoryRedactor, REDACTION_MARK};
+pub use service::{
+    MemoryActionView, MemorySettingsError, MemorySettingsService, MemorySettingsView,
+    MemoryTableStatsView, MEMORY_DB_FILE,
+};
 pub use store::SqliteMemoryStore;
 pub use types::{
     BlobDims, BlobRecord, CheckpointState, FileRecord, GcReport, HistoryItemRecord, MemoryBudget,
