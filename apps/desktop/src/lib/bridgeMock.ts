@@ -44,6 +44,10 @@ import {
   memoryActionUnavailable,
   memorySettingsUnavailable,
 } from "./memorySettings";
+import {
+  MOCK_BROWSER_SETTINGS_DETAIL,
+  browserSettingsUnavailable,
+} from "./browserSettings";
 import { MOCK_SESSION_DETAIL } from "./session";
 import { createMockSessionHistory, createMockSessionStatus } from "./sessionMock";
 import {
@@ -314,6 +318,38 @@ export const mockBridge: DesktopBridge = {
       data: memoryActionUnavailable(MOCK_MEMORY_SETTINGS_DETAIL, "mock", "memory_settings_clear"),
       source: "mock",
       error: MOCK_MEMORY_SETTINGS_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async getBrowserSettings() {
+    return {
+      data: browserSettingsUnavailable(MOCK_BROWSER_SETTINGS_DETAIL, "mock", "browser_settings_get"),
+      source: "mock",
+      error: MOCK_BROWSER_SETTINGS_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async setBrowserEnabled() {
+    return {
+      data: browserSettingsUnavailable(MOCK_BROWSER_SETTINGS_DETAIL, "mock", "browser_settings_set"),
+      source: "mock",
+      error: MOCK_BROWSER_SETTINGS_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async ackBrowserFirstUse() {
+    return {
+      data: browserSettingsUnavailable(MOCK_BROWSER_SETTINGS_DETAIL, "mock", "browser_settings_ack"),
+      source: "mock",
+      error: MOCK_BROWSER_SETTINGS_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async setBrowserMcpGrant() {
+    return {
+      data: browserSettingsUnavailable(MOCK_BROWSER_SETTINGS_DETAIL, "mock", "browser_settings_mcp_grant"),
+      source: "mock",
+      error: MOCK_BROWSER_SETTINGS_DETAIL,
       errorCode: "mock",
     };
   },

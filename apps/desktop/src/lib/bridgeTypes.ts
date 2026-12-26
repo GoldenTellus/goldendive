@@ -11,6 +11,7 @@ import type { PanelId, PanelMonitor, PanelSnapshot } from "./panelWindows";
 import type { ProviderConfigInput, ProviderConfigView } from "./providerConfig";
 import type { ConsentStatusView } from "./consent";
 import type { MemoryActionView, MemorySettingsView } from "./memorySettings";
+import type { BrowserSettingsView } from "./browserSettings";
 import type {
   VoiceDispatchMode,
   VoiceDispatchView,
@@ -305,6 +306,10 @@ export const TAURI_COMMANDS = [
   "memory_settings_get",
   "memory_settings_gc",
   "memory_settings_clear",
+  "browser_settings_get",
+  "browser_settings_set",
+  "browser_settings_ack",
+  "browser_settings_mcp_grant",
   "voice_status",
   "voice_start",
   "voice_poll",
@@ -365,6 +370,10 @@ export interface DesktopBridge {
   getMemorySettings(): Promise<BridgeData<MemorySettingsView>>;
   gcMemory(): Promise<BridgeData<MemoryActionView>>;
   clearMemory(confirm: boolean): Promise<BridgeData<MemoryActionView>>;
+  getBrowserSettings(): Promise<BridgeData<BrowserSettingsView>>;
+  setBrowserEnabled(browser: string, enabled: boolean): Promise<BridgeData<BrowserSettingsView>>;
+  ackBrowserFirstUse(): Promise<BridgeData<BrowserSettingsView>>;
+  setBrowserMcpGrant(granted: boolean): Promise<BridgeData<BrowserSettingsView>>;
   voiceStatus(): Promise<BridgeData<VoiceStatusView>>;
   voiceStart(input?: VoiceStartRequest): Promise<BridgeData<VoiceOutcomeView>>;
   voicePoll(): Promise<BridgeData<VoiceOutcomeView>>;

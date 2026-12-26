@@ -18,6 +18,7 @@ import {
 import { HelperLifecyclePanel } from "../components/helper/HelperLifecyclePanel";
 import { ProviderByokPanel } from "../components/settings/ProviderByokPanel";
 import { MemorySettingsPanel } from "../components/settings/MemorySettingsPanel";
+import { BrowserSettingsPanel } from "../components/settings/BrowserSettingsPanel";
 import { useI18n } from "../hooks/useI18n";
 import type { MessageKey } from "../lib/i18n";
 
@@ -46,6 +47,7 @@ const SECTIONS: SectionDef[] = [
   { id: "model", titleKey: "settings.section.model", keywords: "model output card timeout helper relay byok provider recipients", panel: ModelOutputPanel },
   { id: "permissions", titleKey: "settings.section.permissions", keywords: "accessibility screen recording microphone input monitoring tcc karabiner driver", panel: PermissionsSummaryPanel },
   { id: "memory", titleKey: "settings.section.memory", keywords: "memory fastbrain sqlite ttl quota gc clear tasks files history blobs", panel: () => <MemorySettingsPanel /> },
+  { id: "browsers", titleKey: "settings.section.browsers", keywords: "browser chrome chromium edge brave arc safari cdp browser control mcp grant", panel: () => <BrowserSettingsPanel /> },
   { id: "about", titleKey: "settings.section.about", keywords: "version diagnostics telemetry logs", panel: AboutSummaryPanel },
 ];
 

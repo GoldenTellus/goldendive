@@ -233,6 +233,19 @@ Dark Glisse styling (`data-theme="dark"`, `--lg-*` variables, Glisse components:
   TaskBoard renders `LiveTaskBoardPanel` + live steps; Output renders
   `OutputCardLive` with persisted output settings. Draw/Point remain explicit
   placeholders until ink/point executors exist.
+- **Browser control settings** (`src/components/settings/BrowserSettingsPanel.tsx`
+  + `src-tauri/src/browser_settings/`): reads/writes the shared gd-mcp
+  `BrowserPolicy` (`state_dir/browsers.json`) through App-only Tauri commands:
+  per-browser switches (Chrome/Chromium/Edge/Brave/Arc/Safari), first-use
+  acknowledgement and `mcpBrowserControl` grant/revoke; corrupt config is shown
+  fail-closed and all writes are disabled while fail-closed. Web preview shows
+  the explicit mock notice.
+- **Fastbrain memory settings** (`src/components/settings/MemorySettingsPanel.tsx`
+  + `src-tauri/src/memory_settings/`): real `memory_settings_get/gc/clear`
+  wrapping `gd_live::SqliteMemoryStore` on `state_dir/fastbrain-memory.sqlite`
+  (four-table stats, TTL/quota policy, explicit GC, explicit confirmation before
+  clear; missing DB is read-only and not created on view; symlink DB fails
+  closed). Web preview remains an explicit mock.
 - **Panel monitor selection** (`src/components/panels/NativePanelsPanel.tsx`):
   calls Tauri `panel_monitors` in the Tauri runtime, shows a primary/auto plus
   per-monitor selector (name/primary/geometry/scale) and passes the validated monitor
@@ -263,7 +276,7 @@ Dark Glisse styling (`data-theme="dark"`, `--lg-*` variables, Glisse components:
 | Session / frame capture | **UI consent gate + backend session** | UI consent blocks session/frame capture until recorded; the backend session service still requires a reachable helper (structured 503 otherwise) and runs dry-run by default. No frame capture/media path is wired yet. |
 | Task board, history, output card, confirmation timer, HUD/overlay/point demos | **Real session data when present; demo only in preview** | Tauri Task board/Output/History render live session tasks/results/history; web preview keeps the labeled demo timers/clocks. Confirmation card remains a semantics demo; real approvals use Session / Run. No native TaskStore/DB or OS input in demos. |
 | Onboarding/consent/settings storage | **Real local persistence** | `localStorage` keys `goldendive.onboarding.v1` / `goldendive.settings.v1`; Rust/SafetyGate is authoritative for task confirmations/drive consent. |
-| Tauri commands | **23 registered** | Existing 11 (`backend_status`, `app_version`, `helper_health`, `relay_state`, `permission_status`, `panel_specs`, `panel_state`, `open_panel`, `close_panel`, `hide_panels`, `set_panel_click_through`) + 7 session commands (`session_status`, `submit_task`, `approve_task`, `stop_task`, `task_status`, `task_history`, `list_pending_approval`) + 3 helper lifecycle (`helper_start`, `helper_stop`, `helper_status`) + 2 BYOK config (`provider_config_get`, `provider_config_save`). |
+| Tauri commands | **40 registered** | See `TAURI_COMMANDS` in `src/lib/bridgeTypes.ts` and `AboutScreen.tsx` command notes: probes/panels/session/helper/provider/consent/browser settings/voice commands. Custom Tauri commands are callable by app webviews; policy layers (e.g. `BrowserSource::App`) remain authoritative. |
 
 No network requests, telemetry, Keychain access, passwords/keys or upstream brand
 assets are included in this shell.
@@ -477,11 +490,10 @@ Notes:
    pause semantics; local model download/install/cancel.
 5. **Point/overlay/draw**: real per-display Point panels, canvas ink, draw elements,
    overlay windows, mark/ring rendering and forward flow.
-6. **UI completeness**: remaining Settings panels (Skills, Memory, Connected Agents,
-   Service details, Browsers, History/Traces, Support), en/zh-Hans/zh-Hant i18n,
-   light theme, shortcut recording/conflict detection, VoiceOver/keyboard/reduced-
-   motion/contrast audit, screenshot/behavior regression, Tester self-check panel,
-   offline diagnostics export.
+6. **UI completeness**: remaining Settings panels (Skills, Connected Agents,
+   Service details, History/Traces, Support), shortcut recording/conflict detection,
+   VoiceOver/keyboard/reduced-motion/contrast audit, screenshot/behavior regression,
+   Tester self-check panel, offline diagnostics export.
 7. **Packaging/CI**: replace placeholder icons with original assets, signing/notar-
    ization, bundle metadata/entitlements, and add the `apps/desktop` job to CI
    (npm test/build + src-tauri cargo test/check). Re-audit npm dependencies (the PoC

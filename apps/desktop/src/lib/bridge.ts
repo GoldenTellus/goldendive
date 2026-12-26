@@ -39,6 +39,10 @@ import {
   type MemorySettingsView,
 } from "./memorySettings";
 import {
+  browserSettingsUnavailable,
+  type BrowserSettingsView,
+} from "./browserSettings";
+import {
   PANEL_STATE_EVENT,
   createUnavailablePanelSnapshot,
   type PanelId,
@@ -387,6 +391,27 @@ export function createTauriBridge(
       };
     }
   }
+  async function browserSettingsCall(
+    command: string,
+    args?: Record<string, unknown>,
+  ): Promise<BridgeData<BrowserSettingsView>> {
+    try {
+      const data =
+        args === undefined
+          ? await invokeFn<BrowserSettingsView>(command)
+          : await invokeFn<BrowserSettingsView>(command, args);
+      return { data, source: "tauri" };
+    } catch (error) {
+      const info = normalizeError(error);
+      return {
+        data: browserSettingsUnavailable(info.message, info.code ?? "ipc_error", command),
+        source: "tauri",
+        error: `${command} failed: ${info.message}`,
+        errorCode: info.code,
+        errorStatus: info.status,
+      };
+    }
+  }
   const unavailablePanels = (message: string) => createUnavailablePanelSnapshot(message);
   return {
     kind: "tauri",
@@ -508,6 +533,12 @@ export function createTauriBridge(
         memoryActionUnavailable,
         { confirm },
       ),
+    getBrowserSettings: () => browserSettingsCall("browser_settings_get"),
+    setBrowserEnabled: (browser: string, enabled: boolean) =>
+      browserSettingsCall("browser_settings_set", { browser, enabled }),
+    ackBrowserFirstUse: () => browserSettingsCall("browser_settings_ack"),
+    setBrowserMcpGrant: (granted: boolean) =>
+      browserSettingsCall("browser_settings_mcp_grant", { granted }),
     voiceStatus: () =>
       lifecycleCall<VoiceStatusView>("voice_status", (message) =>
         voiceStatusUnavailable(message, "ipc_error", "voice_status"),
