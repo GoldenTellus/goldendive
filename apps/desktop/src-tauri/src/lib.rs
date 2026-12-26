@@ -6,6 +6,7 @@
 //! limitations, and the in-process session service wires `/agent/task` through
 //! gd-mcp ControlPlane/LiveRuntimeBackend to the helper socket (dry-run default).
 
+pub mod consent;
 pub mod helper;
 pub mod panel_specs;
 pub mod panel_windows;
@@ -28,6 +29,8 @@ pub fn run() {
     if let Some(store) = session::open_default_task_store() {
         session_service = session_service.with_task_store(store);
     }
+    let consent_service = Arc::new(consent::ConsentService::from_environment());
+    session_service = session_service.with_consent(consent_service.clone());
     let session_service = Arc::new(session_service);
     let voice_service = Arc::new(voice::VoiceService::from_environment_with_auth(
         helper_manager.shared_auth(),
@@ -39,6 +42,7 @@ pub fn run() {
         .manage(voice_service)
         .manage(helper_manager)
         .manage(provider_config)
+        .manage(consent_service)
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -81,6 +85,9 @@ pub fn run() {
             helper::commands::helper_status,
             provider_config::commands::provider_config_get,
             provider_config::commands::provider_config_save,
+            consent::commands::consent_status,
+            consent::commands::consent_record,
+            consent::commands::consent_revoke,
             voice::commands::voice_status,
             voice::commands::voice_start,
             voice::commands::voice_poll,

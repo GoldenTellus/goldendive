@@ -29,6 +29,10 @@ import {
   type ProviderConfigView,
 } from "./providerConfig";
 import {
+  consentStatusUnavailable,
+  type ConsentStatusView,
+} from "./consent";
+import {
   PANEL_STATE_EVENT,
   createUnavailablePanelSnapshot,
   type PanelId,
@@ -448,6 +452,20 @@ export function createTauriBridge(
         "provider_config_save",
         (message) => providerConfigUnavailable(message, "ipc_error", "provider_config_save"),
         { input },
+      ),
+    getConsentStatus: () =>
+      lifecycleCall<ConsentStatusView>("consent_status", (message) =>
+        consentStatusUnavailable(message, "ipc_error", "consent_status"),
+      ),
+    recordConsent: (recipients: string[], disclosureVersion = 1) =>
+      lifecycleCall<ConsentStatusView>(
+        "consent_record",
+        (message) => consentStatusUnavailable(message, "ipc_error", "consent_record"),
+        { recipients, disclosureVersion },
+      ),
+    revokeConsent: () =>
+      lifecycleCall<ConsentStatusView>("consent_revoke", (message) =>
+        consentStatusUnavailable(message, "ipc_error", "consent_revoke"),
       ),
     voiceStatus: () =>
       lifecycleCall<VoiceStatusView>("voice_status", (message) =>

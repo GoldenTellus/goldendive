@@ -5,6 +5,7 @@ import { RecipientList } from "./RecipientList";
 import type { OnboardingState } from "../../lib/onboarding";
 import { acknowledgeConsent, evaluateConsent, revokeConsent } from "../../lib/onboarding";
 import { useI18n } from "../../hooks/useI18n";
+import { createBridge } from "../../lib/bridge";
 
 export function ConsentStep({
   state,
@@ -17,6 +18,8 @@ export function ConsentStep({
   const validity = evaluateConsent(state);
   const recipientKey = validity.recipients.join("|");
   const [checked, setChecked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [backendError, setBackendError] = useState<string | null>(null);
 
   useEffect(() => {
     // Any recipient change requires a fresh explicit acknowledgement.
@@ -27,9 +30,36 @@ export function ConsentStep({
     if (!validity.valid) setChecked(false);
   }, [validity.valid]);
 
-  function recordConsent() {
-    if (!checked) return;
-    onChange(acknowledgeConsent(state));
+  async function recordConsent() {
+    if (!checked || busy) return;
+    const next = acknowledgeConsent(state);
+    setBusy(true);
+    const result = await createBridge().recordConsent(
+      next.consent?.recipients ?? [],
+      next.consent?.disclosureVersion,
+    );
+    setBusy(false);
+    // The Tauri backend is authoritative; a failed backend write must not be
+    // reported as recorded. The web preview has no backend and stays a demo.
+    if (result.source === "tauri" && result.error) {
+      setBackendError(result.error);
+      return;
+    }
+    setBackendError(null);
+    onChange(next);
+  }
+
+  async function revoke() {
+    if (busy) return;
+    setBusy(true);
+    const result = await createBridge().revokeConsent();
+    setBusy(false);
+    if (result.source === "tauri" && result.error) {
+      setBackendError(result.error);
+      return;
+    }
+    setBackendError(null);
+    onChange(revokeConsent(state));
   }
 
   return (
@@ -46,6 +76,7 @@ export function ConsentStep({
         <RecipientList selection={state.model} showScopes />
       </div>
 
+      {backendError ? <Notice tone="bad">{backendError}</Notice> : null}
       {state.consent && validity.valid ? (
         <Notice tone="ok">
           {t("consent.recorded", {
@@ -54,7 +85,7 @@ export function ConsentStep({
             version: state.consent.disclosureVersion,
           })}
           <div style={{ marginTop: 8 }}>
-            <Button size="sm" variant="glass" onClick={() => onChange(revokeConsent(state))}>
+            <Button size="sm" variant="glass" loading={busy} onClick={() => void revoke()}>
               {t("consent.revoke")}
             </Button>
           </div>
@@ -86,7 +117,7 @@ export function ConsentStep({
             </label>
           </div>
           <div className="gd-button-row">
-            <Button variant="filled" onClick={recordConsent} disabled={!checked} data-testid="record-consent">
+            <Button variant="filled" loading={busy} onClick={() => void recordConsent()} disabled={!checked || busy} data-testid="record-consent">
               {t("consent.record")}
             </Button>
             <StatusPill tone={validity.valid ? "ok" : "bad"}>

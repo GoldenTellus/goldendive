@@ -34,6 +34,11 @@ import {
   createMockProviderConfigView,
   MOCK_PROVIDER_CONFIG_DETAIL,
 } from "./providerConfig";
+import {
+  MOCK_CONSENT_DETAIL,
+  consentStatusUnavailable,
+  type ConsentStatusView,
+} from "./consent";
 import { MOCK_SESSION_DETAIL } from "./session";
 import { createMockSessionHistory, createMockSessionStatus } from "./sessionMock";
 import {
@@ -249,6 +254,35 @@ export const mockBridge: DesktopBridge = {
       data: createMockProviderConfigView(),
       source: "mock",
       error: MOCK_PROVIDER_CONFIG_DETAIL,
+    };
+  },
+  async getConsentStatus() {
+    const data: ConsentStatusView = {
+      path: "",
+      recorded: false,
+      valid: false,
+      state: "mock",
+      disclosureVersion: 1,
+      recipients: [],
+      agreedAtMs: null,
+      error: MOCK_CONSENT_DETAIL,
+    };
+    return { data, source: "mock" };
+  },
+  async recordConsent() {
+    return {
+      data: consentStatusUnavailable(MOCK_CONSENT_DETAIL, "mock", "consent_record"),
+      source: "mock",
+      error: MOCK_CONSENT_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async revokeConsent() {
+    return {
+      data: consentStatusUnavailable(MOCK_CONSENT_DETAIL, "mock", "consent_revoke"),
+      source: "mock",
+      error: MOCK_CONSENT_DETAIL,
+      errorCode: "mock",
     };
   },
   async voiceStatus() {

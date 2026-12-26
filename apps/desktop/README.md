@@ -28,6 +28,18 @@ ADR-0001 UI invariants.
 > missing helper/planner returns a structured 503. Every stubbed or demo surface is
 > labeled in the UI and in the tables below.
 
+## Backend consent gate
+
+First-use disclosure consent is persisted by the Rust backend, not only the
+webview: `consent_status` / `consent_record` / `consent_revoke` manage
+`StatePaths.state_dir/consent.json` (schema version 1, current disclosure
+version 1, normalized recipient hosts, atomic 0600 write in a 0700 state dir;
+symlinks, loose permissions, unknown fields and stale versions fail closed).
+`SessionService::submit_task` rejects with HTTP-like `403 consent_required`
+before any task is planned or dispatched when no valid backend consent exists.
+The onboarding consent step records/revokes through the bridge; the web preview
+still labels backend persistence as mock/unavailable and never claims success.
+
 ## Provenance
 
 - Source: `spikes/tauri-glisse-poc` on `main` (`5738c6c`), the approved Tauri 2 +

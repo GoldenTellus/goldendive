@@ -43,7 +43,7 @@
 - fast-path 测试（允许/拒绝条件）、fast-path 撤回（held 键/鼠标）、`ordered_verdict` 顺序复检、`typed_line` 整行检查、unknown 不重放、重复动作跳过、stuck 3 次、done/拒绝余行。
 - 确认协议：60s 默认超时=拒绝（UI 可配 1–10s、悬停暂停；/agent/task approval_seconds 5–900 默认 300）、`withdrawn`、`confirmations=false` 特例、owner 直接任务特例、只读意图 `readonly_mode` 硬拒绝 `blocked_readonly`。
 - 高风险 denylist（macOS + 未来 Windows 列表；含 iPhone Mirroring）、密码框零输入、Keychain 注入、chatguard、WeChat 前台、锁屏/非控制台拒绝、自动暂停（锁屏/息屏/休眠/切换用户立即暂停关麦；唤醒不自动恢复；静默超时默认 5 分钟、0/1/3/5/10、仅实时活跃且无任务/输入/审批计时、环境低噪不重置、语音/转写重置、超时收起小岛、显式唤起恢复）。
-- 首次使用披露/接收方：逐字披露、接收方计算与变更重确认、布局变化复核、菜单栏显示、同意前零会话/零抓帧、首次 Demo dry-run。
+- 首次使用披露/接收方：逐字披露、接收方计算与变更重确认、布局变化复核、菜单栏显示、同意前零会话/零抓帧、首次 Demo dry-run。桌面后端新增 `consent.json`（`StatePaths.state_dir`，0600/0700 原子写，symlink/宽松权限/未知字段/过期版本 fail-closed）与 `consent_status/record/revoke` Tauri 命令；`SessionService::submit_task` 在未记录/无效/过期 consent 时返回 403 `consent_required`（`apps/desktop/src-tauri/src/consent/`，4 个单元/门禁测试 + `consentBridge.test.ts`）。
 - **SecureFieldMask 帧级测试**：bounds 遮黑、无法判定/AX 关闭/iframe 超预算/SecureInput 开启整帧扣住不发送、Private 帧不含绘制层（helper 侧已落 `native/macos-helper/Tests/GoldendiveNativeTests/{SecureFieldMaskPipelineTests,SystemSecureMaskProbeTests,SecureMaskGeometryTests}.swift`，覆盖所有抓帧 op 的 mask/withhold/clear、编码前像素/哈希/OCR 遮黑与 `denied: secure_frame_withheld:`）。
 - 双层执行安全：helper 请求鉴权、helper 侧 high-risk/密码拒绝、secure 字段遮盖、socket 权限/跨 UID 拒绝、路径越界/symlink 拒绝。
 - per-client token/trust 安全回归：空 `allowedApps` 拒绝全部应用、高风险管理器/终端/镜像拒绝授予、通配符拒绝、token/trust 文件 symlink 拒绝与 0600/0700、损坏文件 fail-closed（含热加载期间损坏）、secret 不落盘/不打印（仅 create 一次）、`/mcp` 白名单范围拦截、非 MCP 403；见 §2.1 测试清单。
