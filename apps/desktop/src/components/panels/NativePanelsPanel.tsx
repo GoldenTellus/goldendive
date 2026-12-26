@@ -1,7 +1,9 @@
-import { Button } from "glisse";
+import { useEffect, useState } from "react";
+import { Button, Select } from "glisse";
 import type { BackendSnapshot } from "../../hooks/useBackend";
 import type { DesktopSettings } from "../../lib/settings";
-import type { PanelEntry } from "../../lib/panelWindows";
+import { panelMonitorLabel, type PanelEntry, type PanelMonitor } from "../../lib/panelWindows";
+import { createBridge } from "../../lib/bridge";
 import { Card, Notice, StatusPill } from "../ui";
 import { useI18n } from "../../hooks/useI18n";
 
@@ -32,6 +34,28 @@ export function NativePanelsPanel({ backend, settings, compact = false }: Native
   const panels = backend.panels;
   const canControl = backend.source === "tauri" && panels.supported;
   const pointEnabled = settings.point.enabled;
+  const [monitors, setMonitors] = useState<PanelMonitor[]>([]);
+  const [monitorError, setMonitorError] = useState<string | null>(null);
+  const [selectedMonitor, setSelectedMonitor] = useState<number | undefined>(undefined);
+
+  useEffect(() => {
+    if (backend.source !== "tauri") return;
+    let cancelled = false;
+    void createBridge().getPanelMonitors().then((result) => {
+      if (cancelled || result.source !== "tauri") return;
+      setMonitors(result.data);
+      setMonitorError(result.error ?? null);
+      if (
+        selectedMonitor !== undefined &&
+        !result.data.some((monitor) => monitor.index === selectedMonitor)
+      ) {
+        setSelectedMonitor(undefined);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [backend.source, selectedMonitor]);
   return (
     <Card
       title={t("native.title")}
@@ -54,6 +78,34 @@ export function NativePanelsPanel({ backend, settings, compact = false }: Native
         <Notice tone="info">{t("native.liveNotice")}</Notice>
       )}
       {backend.panelError ? <Notice tone="warn">{backend.panelError}</Notice> : null}
+      {monitorError ? <Notice tone="warn">{monitorError}</Notice> : null}
+      {canControl ? (
+        <div className="gd-toolbar-row" style={{ marginTop: 10, alignItems: "center", gap: 10 }}>
+          <Select
+            aria-label={t("native.monitorAria")}
+            value={selectedMonitor === undefined ? "auto" : String(selectedMonitor)}
+            items={[
+              { value: "auto", label: t("native.monitorAuto") },
+              ...monitors.map((monitor) => ({
+                value: String(monitor.index),
+                label: panelMonitorLabel(monitor),
+              })),
+            ]}
+            onValueChange={(value) => {
+              if (value === "auto") {
+                setSelectedMonitor(undefined);
+                return;
+              }
+              const index = Number(value);
+              if (Number.isInteger(index) && monitors.some((monitor) => monitor.index === index)) {
+                setSelectedMonitor(index);
+              }
+            }}
+          />
+          <StatusPill tone="neutral">{t("native.monitorCount", { count: monitors.length })}</StatusPill>
+        </div>
+      ) : null}
+      {canControl ? <div className="gd-hint">{t("native.monitorHint")}</div> : null}
       <div className="gd-button-row" style={{ marginTop: 10 }}>
         <Button
           size="sm"
@@ -109,7 +161,7 @@ export function NativePanelsPanel({ backend, settings, compact = false }: Native
                   size="sm"
                   variant="filled"
                   disabled={openDisabled}
-                  onClick={() => void backend.openPanel(entry.kind)}
+                  onClick={() => void backend.openPanel(entry.kind, selectedMonitor)}
                 >
                   {entry.open ? t("common.show") : t("common.open")}
                 </Button>

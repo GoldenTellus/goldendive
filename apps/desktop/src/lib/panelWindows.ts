@@ -100,6 +100,27 @@ export interface PanelEntry {
   limitations: string[];
 }
 
+export interface PanelPoint {
+  x: number;
+  y: number;
+}
+
+export interface PanelMonitor {
+  index: number;
+  name: string | null;
+  width: number;
+  height: number;
+  scaleFactor: number;
+  position: PanelPoint;
+  primary: boolean;
+}
+
+export function panelMonitorLabel(monitor: PanelMonitor): string {
+  const base = monitor.name?.trim() || `Display ${monitor.index + 1}`;
+  const primary = monitor.primary ? " (primary)" : "";
+  return `${base}${primary} · ${monitor.width}×${monitor.height} @${monitor.scaleFactor.toFixed(2)}x`;
+}
+
 export interface PanelSnapshot {
   panels: PanelEntry[];
   openCount: number;

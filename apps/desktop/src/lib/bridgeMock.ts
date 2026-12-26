@@ -187,6 +187,9 @@ export const mockBridge: DesktopBridge = {
   async getPanelState() {
     return { data: createMockPanelSnapshot(), source: "mock" };
   },
+  async getPanelMonitors() {
+    return { data: [], source: "mock", error: MOCK_PANEL_DETAIL };
+  },
   async openPanel() {
     return { data: createMockPanelSnapshot(), source: "mock", error: MOCK_PANEL_DETAIL };
   },
