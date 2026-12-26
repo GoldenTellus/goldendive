@@ -20,6 +20,7 @@ export const zhHansB: Partial<Record<MessageKey, string>> = {
   "settings.section.model": "模型与服务",
   "settings.section.permissions": "权限",
   "settings.section.about": "关于",
+  "settings.section.historyTraces": "历史 / 轨迹",
   "settings.general.language": "语言",
   "settings.general.languageHint": "桌面外壳的界面语言；默认跟随系统语言。",
   "settings.general.theme": "主题",

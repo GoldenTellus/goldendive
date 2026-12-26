@@ -19,6 +19,7 @@ export const enSettings = {
   "settings.section.model": "Model & Service",
   "settings.section.permissions": "Permissions",
   "settings.section.about": "About",
+  "settings.section.historyTraces": "History / Traces",
   "settings.general.language": "Language",
   "settings.general.languageHint": "UI language for the desktop shell; the default follows the system language.",
   "settings.general.theme": "Theme",
