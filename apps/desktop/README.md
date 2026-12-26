@@ -12,7 +12,8 @@ ADR-0001 UI invariants.
 > Unix-socket probes (live-or-unavailable; no relay arming). Helper process
 > lifecycle commands (`helper_status` / `helper_start` / `helper_stop`) are
 > explicit-only (never auto-started): start preflights the helper binary/TCC,
-> spawns the current app executable with safe argv `[--helper, --socket, PATH]`,
+> spawns the bundled `goldendive-helper` sidecar (falling back to the current
+> executable for single-binary builds) with safe argv `[--helper, --socket, PATH]`,
 > passes a generated auth token only through the child env and keeps it in memory
 > (never logged/disk), waits for readiness, respects foreign/live sockets and
 > cleans up on failure; stop is authenticated `shutdown` → SIGTERM → SIGKILL with
@@ -67,6 +68,22 @@ npx tauri dev          # Tauri dev window (GUI; manual)
 npx tauri build --debug --no-bundle
 npx tauri build --debug --bundles app
 ```
+
+Local ad-hoc packaging of the real Tauri app with its bundled native helper
+sidecar (from repository root):
+
+```sh
+./scripts/package-desktop.sh --debug     # faster local build -> dist/desktop/Goldendive.app
+./scripts/package-desktop.sh             # release build -> dist/desktop/Goldendive.app
+open dist/desktop/Goldendive.app
+```
+
+The script builds `native/macos-helper` product `GoldendiveNative`, builds the
+React frontend + Tauri `.app` bundle, copies the helper to
+`Contents/MacOS/goldendive-helper`, adds the macOS microphone/Apple Events usage
+descriptions from `src-tauri/Info.plist`, ad-hoc signs both binaries, and smoke
+tests helper stdio health + AF_UNIX socket mode. It is a local ad-hoc package
+(no Developer ID/notarization); rebuilding may require re-granting TCC.
 
 Rust backend tests (from `apps/desktop/src-tauri`):
 
@@ -292,11 +309,12 @@ TCC/drivers/LaunchDaemons/`/Applications` are untouched.
     memory (`SharedHelperAuth`, scoped to the started socket); errors/details/
     status JSON/logs never include it; bounded child output is redacted.
   - Spawn: `Command` with argv `["--helper", "--socket", PATH]` (no shell), stdin
-    null, bounded stdout/stderr capture. Default program is `current_exe()`;
-    `GOLDENDIVE_HELPER_BIN` can point at the helper-capable `Goldendive` app
-    binary. The Tauri shell's own `--helper` guard exits with a clear diagnostic
-    (exit 2) instead of launching a second GUI, so Start fails honestly unless a
-    helper-capable binary is configured/embedded.
+    null, bounded stdout/stderr capture. Resolution order: constructor override →
+    `GOLDENDIVE_HELPER_BIN` → sibling bundled `goldendive-helper`/`GoldendiveHelper`
+    beside the current executable → current executable (single-binary builds). The
+    Tauri shell's own `--helper` guard exits with a clear diagnostic (exit 2)
+    instead of launching a second GUI; packaged builds bundle the sidecar via
+    `scripts/package-desktop.sh`.
   - Socket path: command argument → `GOLDENDIVE_HELPER_SOCKET` → `StatePaths`
     default `~/.local/state/goldendive/native.sock`; absolute, ≤103 bytes, parent
     created/validated owner-only 0700; never follows symlinks; existing invalid/

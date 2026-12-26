@@ -27,7 +27,9 @@ use crate::permissions;
 use crate::probe::{self, HelperHealth};
 
 pub const HELPER_BINARY_ENV: &str = "GOLDENDIVE_HELPER_BIN";
-pub const HELPER_TCC_NOTE: &str = "The helper is spawned from this app's own executable so macOS attributes Accessibility, Screen Recording and Input Monitoring TCC grants to this app's code identity. Ad-hoc/unsigned rebuilds can change that identity and require re-granting permissions. This shell never runs tccutil, prompts for permissions, or modifies TCC.";
+/// Executable names accepted for the native helper bundled beside the Tauri app.
+pub const BUNDLED_HELPER_BINARY_NAMES: &[&str] = &["goldendive-helper", "GoldendiveHelper"];
+pub const HELPER_TCC_NOTE: &str = "The helper is spawned from the app bundle (bundled goldendive-helper sidecar when present, otherwise this app's own executable) so macOS can attribute Accessibility, Screen Recording and Input Monitoring TCC grants to the app. Ad-hoc/unsigned rebuilds can change that identity and require re-granting permissions. This shell never runs tccutil, prompts for permissions, or modifies TCC.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelperTimeouts {
@@ -179,15 +181,13 @@ impl HelperManager {
     }
 
     fn resolve_binary(&self) -> Result<PathBuf, String> {
-        if let Some(path) = &self.binary_override {
-            return Ok(path.clone());
-        }
-        if let Ok(raw) = std::env::var(HELPER_BINARY_ENV) {
-            if !raw.trim().is_empty() {
-                return Ok(PathBuf::from(raw.trim()));
-            }
-        }
-        std::env::current_exe().map_err(|error| format!("current executable unavailable: {error}"))
+        let env_value = std::env::var(HELPER_BINARY_ENV).ok();
+        let current_exe = std::env::current_exe().ok();
+        resolve_helper_binary(
+            self.binary_override.as_deref(),
+            env_value.as_deref(),
+            current_exe.as_deref(),
+        )
     }
 
     fn resolve_socket(&self, explicit: Option<&str>) -> Result<PathBuf, (&'static str, String)> {
@@ -219,4 +219,34 @@ impl HelperManager {
             },
         }
     }
+}
+
+/// Resolve the helper executable in priority order:
+/// explicit constructor override, `GOLDENDIVE_HELPER_BIN`, a bundled sidecar
+/// beside the current executable (`goldendive-helper` or `GoldendiveHelper`),
+/// then the current executable itself for single-binary deployments.
+pub(crate) fn resolve_helper_binary(
+    binary_override: Option<&Path>,
+    env_value: Option<&str>,
+    current_exe: Option<&Path>,
+) -> Result<PathBuf, String> {
+    if let Some(path) = binary_override {
+        return Ok(path.to_path_buf());
+    }
+    if let Some(raw) = env_value {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            return Ok(PathBuf::from(trimmed));
+        }
+    }
+    let current = current_exe.ok_or_else(|| "current executable unavailable".to_string())?;
+    if let Some(parent) = current.parent() {
+        for name in BUNDLED_HELPER_BINARY_NAMES {
+            let candidate = parent.join(name);
+            if candidate.is_file() {
+                return Ok(candidate);
+            }
+        }
+    }
+    Ok(current.to_path_buf())
 }
