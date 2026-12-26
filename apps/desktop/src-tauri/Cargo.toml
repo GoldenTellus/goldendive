@@ -34,5 +34,6 @@ gd-platform = { path = "../../../crates/gd-platform" }
 gd-protocol = { path = "../../../crates/gd-protocol" }
 gd-safety = { path = "../../../crates/gd-safety" }
 gd-stt = { path = "../../../crates/gd-stt" }
+gd-trace = { path = "../../../crates/gd-trace" }
 
 [workspace]

@@ -39,6 +39,10 @@ import {
   type MemorySettingsView,
 } from "./memorySettings";
 import {
+  traceSettingsUnavailable,
+  type TraceSettingsView,
+} from "./traceSettings";
+import {
   browserSettingsUnavailable,
   type BrowserSettingsView,
 } from "./browserSettings";
@@ -532,6 +536,12 @@ export function createTauriBridge(
         "memory_settings_clear",
         memoryActionUnavailable,
         { confirm },
+      ),
+    getTraceSettings: (limit?: number) =>
+      lifecycleCall<TraceSettingsView>(
+        "traces_settings_get",
+        (message) => traceSettingsUnavailable(message, "ipc_error", "traces_settings_get"),
+        limit === undefined ? undefined : { limit },
       ),
     getBrowserSettings: () => browserSettingsCall("browser_settings_get"),
     setBrowserEnabled: (browser: string, enabled: boolean) =>

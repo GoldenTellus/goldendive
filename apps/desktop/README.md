@@ -252,6 +252,11 @@ Dark Glisse styling (`data-theme="dark"`, `--lg-*` variables, Glisse components:
   refresh); `SupportPanel` shows the same snapshot plus consent/session gate and
   a local copy-only diagnostics summary that omits keys, tokens, transcripts and
   prompts. No upload, telemetry or file export.
+- **Local trace diagnostics** (`src/components/settings/TraceSettingsPanel.tsx`
+  + `src-tauri/src/traces_settings/`): read-only `traces_settings_get` over
+  `state_dir/traces/traces*.jsonl` (file sizes, active-file tail capped at 256 KiB
+  and ≤100 newest events, redacted via gd-trace; symlink dir/file fail closed;
+  no export/clear). Web preview remains an explicit mock.
 - **Panel monitor selection** (`src/components/panels/NativePanelsPanel.tsx`):
   calls Tauri `panel_monitors` in the Tauri runtime, shows a primary/auto plus
   per-monitor selector (name/primary/geometry/scale) and passes the validated monitor
@@ -497,7 +502,7 @@ Notes:
 5. **Point/overlay/draw**: real per-display Point panels, canvas ink, draw elements,
    overlay windows, mark/ring rendering and forward flow.
 6. **UI completeness**: remaining Settings panels (Skills, Connected Agents,
-   Service details, History/Traces, Support), shortcut recording/conflict detection,
+   Service details, Support), shortcut recording/conflict detection,
    VoiceOver/keyboard/reduced-motion/contrast audit, screenshot/behavior regression,
    Tester self-check panel, offline diagnostics export.
 7. **Packaging/CI**: replace placeholder icons with original assets, signing/notar-

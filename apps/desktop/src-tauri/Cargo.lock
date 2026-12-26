@@ -1234,6 +1234,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "gd-trace"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "gdk"
 version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1487,6 +1495,7 @@ dependencies = [
  "gd-protocol",
  "gd-safety",
  "gd-stt",
+ "gd-trace",
  "log",
  "serde",
  "serde_json",

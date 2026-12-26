@@ -18,6 +18,7 @@ import {
 import { HelperLifecyclePanel } from "../components/helper/HelperLifecyclePanel";
 import { ProviderByokPanel } from "../components/settings/ProviderByokPanel";
 import { MemorySettingsPanel } from "../components/settings/MemorySettingsPanel";
+import { TraceSettingsPanel } from "../components/settings/TraceSettingsPanel";
 import { BrowserSettingsPanel } from "../components/settings/BrowserSettingsPanel";
 import { ServicePanel, SupportPanel } from "../components/settings/ServiceSupportPanels";
 import { useI18n } from "../hooks/useI18n";
@@ -49,6 +50,7 @@ const SECTIONS: SectionDef[] = [
   { id: "permissions", titleKey: "settings.section.permissions", keywords: "accessibility screen recording microphone input monitoring tcc karabiner driver", panel: PermissionsSummaryPanel },
   { id: "memory", titleKey: "settings.section.memory", keywords: "memory fastbrain sqlite ttl quota gc clear tasks files history blobs", panel: () => <MemorySettingsPanel /> },
   { id: "browsers", titleKey: "settings.section.browsers", keywords: "browser chrome chromium edge brave arc safari cdp browser control mcp grant", panel: () => <BrowserSettingsPanel /> },
+  { id: "traces", titleKey: "settings.section.historyTraces", keywords: "history traces logs jsonl redacted local diagnostics", panel: () => <TraceSettingsPanel /> },
   { id: "service", titleKey: "settings.section.service", keywords: "service helper relay session tauri commands probes status", panel: ServicePanel },
   { id: "support", titleKey: "settings.section.support", keywords: "support diagnostics local copy log privacy telemetry", panel: SupportPanel },
   { id: "about", titleKey: "settings.section.about", keywords: "version diagnostics telemetry logs", panel: AboutSummaryPanel },

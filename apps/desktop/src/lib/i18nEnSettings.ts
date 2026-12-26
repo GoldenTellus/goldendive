@@ -21,6 +21,7 @@ export const enSettings = {
   "settings.section.service": "Service",
   "settings.section.support": "Support",
   "settings.section.about": "About",
+  "settings.section.historyTraces": "History / Traces",
   "settings.general.language": "Language",
   "settings.general.languageHint": "UI language for the desktop shell; the default follows the system language.",
   "settings.general.theme": "Theme",

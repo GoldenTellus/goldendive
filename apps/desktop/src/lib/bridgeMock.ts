@@ -45,6 +45,10 @@ import {
   memorySettingsUnavailable,
 } from "./memorySettings";
 import {
+  MOCK_TRACE_SETTINGS_DETAIL,
+  traceSettingsUnavailable,
+} from "./traceSettings";
+import {
   MOCK_BROWSER_SETTINGS_DETAIL,
   browserSettingsUnavailable,
 } from "./browserSettings";
@@ -318,6 +322,14 @@ export const mockBridge: DesktopBridge = {
       data: memoryActionUnavailable(MOCK_MEMORY_SETTINGS_DETAIL, "mock", "memory_settings_clear"),
       source: "mock",
       error: MOCK_MEMORY_SETTINGS_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async getTraceSettings() {
+    return {
+      data: traceSettingsUnavailable(MOCK_TRACE_SETTINGS_DETAIL, "mock", "traces_settings_get"),
+      source: "mock",
+      error: MOCK_TRACE_SETTINGS_DETAIL,
       errorCode: "mock",
     };
   },
