@@ -19,6 +19,7 @@ use gd_model::{
 };
 use serde_json::{json, Map, Value};
 
+use crate::agent_events::AgentEventBroker;
 use crate::channel::{
     handle_channel_request, ChannelHub, CHANNEL_ATTACH_PATH, CHANNEL_CALL_PATH, CHANNEL_TOOLS_PATH,
 };
@@ -458,6 +459,7 @@ pub struct ControlPlane {
     provider_service: Option<ProviderConfigService>,
     provider_test_loopback: bool,
     memory_service: Option<MemorySettingsService>,
+    agent_events: AgentEventBroker,
     guides: Vec<Value>,
     browser_policy: Option<crate::browser::BrowserPolicy>,
     shutdown: Option<Arc<AtomicBool>>,
@@ -474,6 +476,7 @@ impl Default for ControlPlane {
             provider_service: None,
             provider_test_loopback: false,
             memory_service: None,
+            agent_events: AgentEventBroker::default(),
             guides: Vec::new(),
             browser_policy: None,
             shutdown: None,
@@ -584,6 +587,11 @@ impl ControlPlane {
         self
     }
 
+    /// Shared bounded agent task event broker backing `GET /agent/events`.
+    pub fn agent_events(&self) -> &AgentEventBroker {
+        &self.agent_events
+    }
+
     /// Populate `/guides` from the discovery catalog.
     pub fn with_catalog(mut self, catalog: &ActionCatalog) -> Self {
         self.guides = guides_from_catalog(catalog);
@@ -625,10 +633,12 @@ impl ControlPlane {
         let snapshot = task.snapshot();
         state.insert(task);
         if active {
-            state.active = Some(task_id);
+            state.active = Some(task_id.clone());
         } else {
             state.active = None;
         }
+        self.agent_events
+            .publish(&task_id, "task.started", snapshot.clone());
         Ok(snapshot)
     }
 
@@ -674,8 +684,10 @@ impl ControlPlane {
         };
         if !still_running {
             state.active = None;
-            state.last = Some(active_id);
+            state.last = Some(active_id.clone());
         }
+        self.agent_events
+            .publish(&active_id, "task.approved", snapshot.clone());
         Ok(snapshot)
     }
 
@@ -726,7 +738,9 @@ impl ControlPlane {
             snapshot
         };
         state.active = None;
-        state.last = Some(active_id);
+        state.last = Some(active_id.clone());
+        self.agent_events
+            .publish(&active_id, "task.stopped", snapshot.clone());
         Ok(snapshot)
     }
 

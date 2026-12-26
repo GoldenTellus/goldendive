@@ -1,6 +1,7 @@
 //! HTTP action/stream types shared by the stateful endpoint and channel SSE.
 use std::time::Duration;
 
+use crate::agent_events::AgentEventSubscription;
 use crate::channel::subscriptions::ChannelSubscription;
 use crate::http::HttpResponse;
 use crate::session_stream::{SseSubscription, StreamRecv};
@@ -15,6 +16,7 @@ pub enum HttpAction {
 pub enum StreamSource {
     Session(SseSubscription),
     Channel(ChannelSubscription),
+    AgentEvents(AgentEventSubscription),
 }
 
 pub struct HttpStream {
@@ -28,19 +30,20 @@ impl StreamSource {
         match self {
             Self::Session(subscription) => subscription.recv_timeout(timeout),
             Self::Channel(subscription) => subscription.recv_timeout(timeout),
+            Self::AgentEvents(subscription) => subscription.recv_timeout(timeout),
         }
     }
 
     pub(crate) fn session_id(&self) -> Option<&str> {
         match self {
             Self::Session(subscription) => Some(subscription.session_id()),
-            Self::Channel(_) => None,
+            Self::Channel(_) | Self::AgentEvents(_) => None,
         }
     }
 
     pub(crate) fn is_alive(&self) -> bool {
         match self {
-            Self::Session(_) => true,
+            Self::Session(_) | Self::AgentEvents(_) => true,
             Self::Channel(subscription) => subscription.is_alive(),
         }
     }
