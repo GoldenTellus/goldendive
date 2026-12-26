@@ -37,6 +37,17 @@
 - 后续：把打包切换为 **主 App 单二进制 + `--helper` 子模式**——主 App 以 `current_exe --helper` 启动同一可执行文件的 helper 进程，保留 JSONL 协议与进程隔离，同时共享同一 bundle/cdhash，使 macOS TCC 权限统一到主 App `Goldendive` 一行；这是免费条件下首选方案（不再以独立 `GoldendiveNative.app` 作为最终形态）。
 - 不采用：免费自签名证书（TCC 无保证）、进程内 dylib（崩溃/FFI 风险高）作为首选。
 
+## 正式 Tauri Shell 本地打包（2026-12-26）
+
+- `scripts/package-desktop.sh [--debug|--release] [output-dir]`（默认 release，输出 `dist/desktop/Goldendive.app`）：
+  1. `swift build -c release --package-path native/macos-helper --product GoldendiveNative` 构建 helper；
+  2. `npm ci`（缺 `node_modules` 时）+ `npx tauri build --bundles app` 构建真实 `apps/desktop` React/Tauri `.app`；
+  3. 把 helper 复制到 `Contents/MacOS/goldendive-helper`（与 Tauri 主可执行同目录；helper manager 自动解析，支持 `GOLDENDIVE_HELPER_BIN` 覆盖）；
+  4. `src-tauri/Info.plist` 提供 `NSMicrophoneUsageDescription`/`NSAppleEventsUsageDescription`；
+  5. ad-hoc 签名 helper 与 app，并 smoke helper stdio health + AF_UNIX socket 模式。
+- 与 P0 harness 的区别：`package-local.sh` 继续用于 P0 AppKit harness；正式产品壳使用 `apps/desktop` 的 Tauri/React 实现。
+- 限制：仍是 ad-hoc（无 Developer ID/notarization）；Tauri 侧 helper 是同 bundle 内独立 sidecar（独立 cdhash），实际 TCC 授权/重建后重授权与签名身份仍需真机验证，可能需要在系统设置中分别授权 app/helper；Tauri shell 自身仍拒绝 `--helper`（防止误启动第二个 GUI）。
+
 ## 使用与限制（免费 ad-hoc）
 
 1. 运行：`scripts/package-local.sh`；本地 P0 权限继承验证建议直接从终端启动可执行文件：
