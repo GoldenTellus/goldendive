@@ -10,6 +10,7 @@ import type { HelperLifecycleStatus } from "./helperLifecycle";
 import type { PanelId, PanelMonitor, PanelSnapshot } from "./panelWindows";
 import type { ProviderConfigInput, ProviderConfigView } from "./providerConfig";
 import type { ConsentStatusView } from "./consent";
+import type { BrowserSettingsView } from "./browserSettings";
 import type {
   VoiceDispatchMode,
   VoiceDispatchView,
@@ -301,6 +302,10 @@ export const TAURI_COMMANDS = [
   "consent_status",
   "consent_record",
   "consent_revoke",
+  "browser_settings_get",
+  "browser_settings_set",
+  "browser_settings_ack",
+  "browser_settings_mcp_grant",
   "voice_status",
   "voice_start",
   "voice_poll",
@@ -358,6 +363,10 @@ export interface DesktopBridge {
   getConsentStatus(): Promise<BridgeData<ConsentStatusView>>;
   recordConsent(recipients: string[], disclosureVersion: number): Promise<BridgeData<ConsentStatusView>>;
   revokeConsent(): Promise<BridgeData<ConsentStatusView>>;
+  getBrowserSettings(): Promise<BridgeData<BrowserSettingsView>>;
+  setBrowserEnabled(browser: string, enabled: boolean): Promise<BridgeData<BrowserSettingsView>>;
+  ackBrowserFirstUse(): Promise<BridgeData<BrowserSettingsView>>;
+  setBrowserMcpGrant(granted: boolean): Promise<BridgeData<BrowserSettingsView>>;
   voiceStatus(): Promise<BridgeData<VoiceStatusView>>;
   voiceStart(input?: VoiceStartRequest): Promise<BridgeData<VoiceOutcomeView>>;
   voicePoll(): Promise<BridgeData<VoiceOutcomeView>>;
