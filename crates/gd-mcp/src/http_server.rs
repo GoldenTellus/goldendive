@@ -123,6 +123,15 @@ impl McpHttpServer {
         self
     }
 
+    /// Record bounded MCP client usage records to `usage`.
+    pub fn with_client_usage(
+        mut self,
+        usage: std::sync::Arc<crate::client_usage::ClientUsageLog>,
+    ) -> Self {
+        self.state = self.state.with_client_usage(usage);
+        self
+    }
+
     /// Shared session/event handle (publish notifications or inspect counts).
     pub fn sessions(&self) -> McpSessionStore {
         self.state.sessions.clone()

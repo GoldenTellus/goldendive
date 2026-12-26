@@ -392,6 +392,9 @@ pub fn start(mut options: ServeOptions) -> Result<ServeHandle, CliError> {
     {
         health = health.with_model(model);
     }
+    let client_usage = Arc::new(gd_mcp::ClientUsageLog::new(
+        paths.state_dir.join(gd_mcp::CLIENT_USAGE_FILE),
+    ));
     let policy = HttpPolicy::default()
         .with_auth(auth)
         .with_origin(origin_policy)
@@ -410,7 +413,8 @@ pub fn start(mut options: ServeOptions) -> Result<ServeHandle, CliError> {
         .with_policy(policy)
         .with_sessions(sessions)
         .with_health(health)
-        .with_control_plane(plane);
+        .with_control_plane(plane)
+        .with_client_usage(client_usage);
     let addr = http.local_addr();
     let info = ServeInfo {
         addr,

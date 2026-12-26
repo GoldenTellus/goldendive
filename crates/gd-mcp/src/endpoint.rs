@@ -1,7 +1,9 @@
 //! Stateful MCP Streamable HTTP endpoint: sessions, SSE `GET`, `DELETE` and `/health`.
+use std::sync::Arc;
 use std::time::Instant;
 
-use crate::client_tokens::{authenticate_request, client_identity, AuthDecision};
+use crate::client_tokens::{authenticate_request, client_identity, client_label, AuthDecision};
+use crate::client_usage::{operation_from_body, ClientUsageLog};
 use crate::control_plane::{handle_control_request, is_control_path, ControlPlane};
 use crate::endpoint_auth::{
     allow_methods, auth_failure_response, handle_health, retry_after, scope_denied_response,
@@ -26,6 +28,7 @@ pub struct HttpState {
     pub policy: HttpPolicy,
     pub health: HealthInfo,
     control: ControlPlane,
+    client_usage: Option<Arc<ClientUsageLog>>,
     pub(crate) rate_limiter: RateLimiter,
     pub(crate) started_at: Instant,
 }
@@ -48,6 +51,7 @@ impl HttpState {
             policy,
             health,
             control: ControlPlane::default(),
+            client_usage: None,
             rate_limiter,
             started_at: Instant::now(),
         }
@@ -71,6 +75,12 @@ impl HttpState {
 
     pub fn with_control_plane(mut self, control: ControlPlane) -> Self {
         self.control = control;
+        self
+    }
+
+    /// Record bounded client usage (`{ts,client,op,ok}`) for POST `/mcp`.
+    pub fn with_client_usage(mut self, usage: Arc<ClientUsageLog>) -> Self {
+        self.client_usage = Some(usage);
         self
     }
 
@@ -128,7 +138,16 @@ pub fn handle_http_action(
             return HttpAction::Response(response);
         }
         return match method {
-            "POST" => HttpAction::Response(handle_post(server, state, headers, body, &identity)),
+            "POST" => {
+                let response = handle_post(server, state, headers, body, &identity);
+                if let Some(usage) = &state.client_usage {
+                    let client = client_label(headers, query);
+                    if let Some(op) = operation_from_body(body) {
+                        usage.record(&client, &op, response.status < 400);
+                    }
+                }
+                HttpAction::Response(response)
+            }
             "GET" => handle_get(state, headers),
             "DELETE" => HttpAction::Response(handle_delete(state, headers)),
             _ => HttpAction::Response(method_not_allowed(allow_methods(

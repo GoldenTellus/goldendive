@@ -735,3 +735,76 @@ fn serve_voice_routes_use_helper_tts_backend() {
 
     handle.shutdown().unwrap();
 }
+
+#[test]
+fn serve_records_bounded_mcp_client_usage_without_params() {
+    let temp = TempDir::new("client-usage");
+    write_config(temp.path());
+    let options = ServeOptions {
+        home: Some(temp.path().to_path_buf()),
+        port: 0,
+        no_token: true,
+        helper_disabled: true,
+        ..ServeOptions::default()
+    };
+    let handle = start(options).expect("start serve");
+    let url = handle.info().url.clone();
+
+    let init = http_client::post_json(
+        &url,
+        "/mcp?client=deepseek-harness",
+        None,
+        &json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {"clientInfo": {"name": "deepseek-harness", "secret": "hidden-param"}}
+        }),
+        Duration::from_secs(2),
+    )
+    .unwrap();
+    assert!(init["result"]["serverInfo"]["name"].is_string());
+
+    let call = http_client::post_json(
+        &url,
+        "/mcp?client=deepseek-harness",
+        None,
+        &json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": "observe", "arguments": {"app": "Safari", "secret": "hidden-argument"}}
+        }),
+        Duration::from_secs(2),
+    )
+    .unwrap();
+    assert!(call.get("result").is_some() || call.get("error").is_some());
+
+    let log_path = StatePaths::for_home(temp.path(), PlatformKind::current())
+        .state_dir
+        .join(gd_mcp::CLIENT_USAGE_FILE);
+    let text = std::fs::read_to_string(&log_path).expect("usage log written");
+    let lines: Vec<Value> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0]["client"], "deepseek-harness");
+    assert_eq!(lines[0]["op"], "initialize");
+    assert_eq!(lines[0]["ok"], true);
+    assert_eq!(lines[1]["client"], "deepseek-harness");
+    assert_eq!(lines[1]["op"], "tools/call:observe");
+    assert!(lines[1]["ts"].as_u64().unwrap() > 0);
+    assert_eq!(lines[0].as_object().unwrap().len(), 4);
+    assert!(!text.contains("hidden-param"));
+    assert!(!text.contains("hidden-argument"));
+    assert!(!text.contains("secret"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&log_path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+
+    handle.shutdown().unwrap();
+}

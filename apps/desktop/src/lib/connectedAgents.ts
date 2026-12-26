@@ -45,7 +45,8 @@ export interface AgentUsageView {
   client: string;
   calls: number;
   failures: number;
-  lastSeen: string;
+  /** Unix epoch seconds of the last recorded call. */
+  lastSeen: number;
 }
 
 export interface ConnectedAgentsView {
@@ -55,6 +56,7 @@ export interface ConnectedAgentsView {
   presets: AgentPresetView[];
   usage: AgentUsageView[];
   usageTracked: boolean;
+  usageError: string | null;
   note: string;
 }
 
@@ -83,6 +85,7 @@ export function connectedAgentsUnavailable(
     presets: [],
     usage: [],
     usageTracked: false,
+    usageError: null,
     note: "Web preview or IPC failure: no presets, service probe or client usage are claimed.",
   };
 }

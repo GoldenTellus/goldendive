@@ -41,6 +41,7 @@ function emptyLiveView(): ConnectedAgentsView {
     presets: [],
     usage: [],
     usageTracked: false,
+    usageError: null,
     note: "",
   };
 }
@@ -255,18 +256,33 @@ export function ConnectedAgentsContent({
         <div className="gd-card-title" style={{ marginBottom: 6 }}>
           {t("connectedAgents.activity")}
         </div>
-        {!view.usageTracked || view.usage.length === 0 ? (
+        {view.usageError ? (
+          <Notice tone="bad">{t("connectedAgents.usageError", { error: view.usageError })}</Notice>
+        ) : null}
+        {!view.usageTracked ? (
           <Notice tone="info">{t("connectedAgents.activityNotTracked")}</Notice>
+        ) : view.usage.length === 0 ? (
+          <Notice tone="info">{t("connectedAgents.activityEmpty")}</Notice>
         ) : (
-          <div className="gd-stack">
-            {view.usage.map((item) => (
-              <div key={item.client} className="gd-task-row-top">
-                <div className="gd-task-title gd-mono">{item.client}</div>
-                <StatusPill tone="neutral">
-                  {t("connectedAgents.usageCount", { calls: item.calls, failures: item.failures })}
-                </StatusPill>
-              </div>
-            ))}
+          <div className="gd-stack" data-testid="connected-agent-usage">
+            {view.usage.map((item) => {
+              const preset = view.presets.find((candidate) => candidate.id === item.client);
+              return (
+                <div key={item.client} className="gd-task-row-top" data-testid={`agent-usage-${item.client}`}>
+                  <div className="gd-task-title">{preset?.name ?? item.client}</div>
+                  <div className="gd-button-row">
+                    <StatusPill tone={item.failures > 0 ? "warn" : "ok"}>
+                      {t("connectedAgents.usageCount", { calls: item.calls, failures: item.failures })}
+                    </StatusPill>
+                    <StatusPill tone="neutral">
+                      {t("connectedAgents.lastSeen", {
+                        time: new Date(item.lastSeen * 1000).toISOString().replace("T", " ").slice(0, 19),
+                      })}
+                    </StatusPill>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>

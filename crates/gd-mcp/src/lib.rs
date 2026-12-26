@@ -5,6 +5,7 @@ pub mod agent_events;
 pub mod browser;
 pub mod channel;
 pub mod client_tokens;
+pub mod client_usage;
 pub mod clock;
 pub mod control_plane;
 pub mod core_tools;
@@ -64,6 +65,7 @@ pub use client_tokens::{
     TrustUpdate, HIGH_RISK_APPS, MAX_APP_CHARS, MAX_TOKENS, MAX_TOKEN_NAME_CHARS, TOKENS_FILE,
     TOKEN_SCOPE_DENIED, TOKEN_SECRET_PREFIX, TRUST_FILE,
 };
+pub use client_usage::{ClientUsageLog, CLIENT_USAGE_FILE};
 pub use control_plane::{
     guides_from_catalog, handle_control_request, is_control_path, is_task_tool_allowed,
     parse_approve_request, parse_stop_request, parse_task_request, providers_from_config,
