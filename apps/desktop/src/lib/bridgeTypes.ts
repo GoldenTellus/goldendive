@@ -12,6 +12,7 @@ import type { ProviderConfigInput, ProviderConfigView } from "./providerConfig";
 import type { ConsentStatusView } from "./consent";
 import type { MemoryActionView, MemorySettingsView } from "./memorySettings";
 import type { TraceSettingsView } from "./traceSettings";
+import type { SkillDetailView, SkillsSettingsView } from "./skillsSettings";
 import type { BrowserSettingsView } from "./browserSettings";
 import type {
   VoiceDispatchMode,
@@ -308,6 +309,8 @@ export const TAURI_COMMANDS = [
   "memory_settings_gc",
   "memory_settings_clear",
   "traces_settings_get",
+  "skills_settings_get",
+  "skills_settings_read",
   "browser_settings_get",
   "browser_settings_set",
   "browser_settings_ack",
@@ -373,6 +376,8 @@ export interface DesktopBridge {
   gcMemory(): Promise<BridgeData<MemoryActionView>>;
   clearMemory(confirm: boolean): Promise<BridgeData<MemoryActionView>>;
   getTraceSettings(limit?: number): Promise<BridgeData<TraceSettingsView>>;
+  getSkillsSettings(): Promise<BridgeData<SkillsSettingsView>>;
+  readSkill(id: string): Promise<BridgeData<SkillDetailView | null>>;
   getBrowserSettings(): Promise<BridgeData<BrowserSettingsView>>;
   setBrowserEnabled(browser: string, enabled: boolean): Promise<BridgeData<BrowserSettingsView>>;
   ackBrowserFirstUse(): Promise<BridgeData<BrowserSettingsView>>;
