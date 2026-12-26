@@ -165,19 +165,22 @@ fn memory_routes_reject_bad_bodies_and_report_symlink_db_insecure() {
     assert_eq!(status, 400);
     assert_eq!(body["error"]["code"], "invalid_args");
 
-    let symlink_root = TempDir::new("symlink");
-    let real = symlink_root.0.join("real.sqlite");
-    std::fs::write(&real, b"").unwrap();
-    std::os::unix::fs::symlink(&real, symlink_root.db()).unwrap();
-    let plane = ControlPlane::default()
-        .with_memory_service(MemorySettingsService::with_path(symlink_root.db()));
-    let (status, view) = send(&plane, "GET", "/agent/memory", None);
-    assert_eq!(status, 200);
-    assert_eq!(view["state"], "invalid");
-    assert!(view["error"].as_str().unwrap().contains("symlink"));
-    let (status, body) = post(&plane, "/agent/memory/clear", json!({"confirm": true}));
-    assert_eq!(status, 400);
-    assert_eq!(body["error"]["code"], "insecure_memory_db");
+    #[cfg(unix)]
+    {
+        let symlink_root = TempDir::new("symlink");
+        let real = symlink_root.0.join("real.sqlite");
+        std::fs::write(&real, b"").unwrap();
+        std::os::unix::fs::symlink(&real, symlink_root.db()).unwrap();
+        let plane = ControlPlane::default()
+            .with_memory_service(MemorySettingsService::with_path(symlink_root.db()));
+        let (status, view) = send(&plane, "GET", "/agent/memory", None);
+        assert_eq!(status, 200);
+        assert_eq!(view["state"], "invalid");
+        assert!(view["error"].as_str().unwrap().contains("symlink"));
+        let (status, body) = post(&plane, "/agent/memory/clear", json!({"confirm": true}));
+        assert_eq!(status, 400);
+        assert_eq!(body["error"]["code"], "insecure_memory_db");
+    }
 
     let wrong = TempDir::new("wrong-method");
     let _ = wrong;
