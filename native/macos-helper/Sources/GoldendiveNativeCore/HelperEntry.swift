@@ -51,7 +51,8 @@ private func runStdioHelperLoop(auth: HelperAuth) -> Never {
 ///
 /// Both the standalone `GoldendiveNative` executable and `Goldendive --helper`
 /// (via `runHelperEntry()`) use this entry point. Default stdio behavior and its
-/// diagnostics are unchanged when no socket flag is given.
+/// diagnostics are unchanged when no socket flag is given. Socket mode requires
+/// `GOLDENDIVE_HELPER_TOKEN` and exits 2 before creating a socket when absent.
 public func runHelperEntry(
     arguments: [String] = Array(CommandLine.arguments.dropFirst())
 ) -> Never {
