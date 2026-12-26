@@ -607,12 +607,12 @@ GOLDENDIVE_HELPER_TOKEN=dev-token .build/debug/GoldendiveNative \
   `{"id":N,"ok":false,"code":"auth_failed","error":"auth_failed: missing or invalid auth token"}`.
   Malformed/non-UTF-8 lines are answered `invalid_args` id 0 before auth is
   checked.
-- Token absent or empty: development mode (stderr warning, `auth_required:false`).
+- Token absent or empty: stdio development mode only (stderr warning, `auth_required:false`). Socket mode requires `GOLDENDIVE_HELPER_TOKEN` and exits 2 before binding when missing or empty.
 - Auth failure is counted and cleared by an authenticated `reset`.
 - Socket boundary: socket permissions (0600), directory 0700, same-UID
   `getpeereid` checks, strict stale-socket validation, and single-instance
-  locking are enforced for socket mode; every request over the socket still
-  requires the auth token when configured.
+  locking are enforced for socket mode; every request over the socket requires
+  the auth token, and a missing/empty `GOLDENDIVE_HELPER_TOKEN` is rejected before bind.
 
 ## Security / TCC notes
 
