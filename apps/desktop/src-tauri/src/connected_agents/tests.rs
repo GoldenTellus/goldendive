@@ -252,12 +252,60 @@ fn view_reports_honest_empty_usage_and_presets() {
     assert_eq!(view.presets.len(), 12);
     assert!(view.usage.is_empty());
     assert!(!view.usage_tracked);
-    assert!(view.note.contains("not wired yet"));
+    assert!(view.note.contains("No usage log is configured"));
+    assert!(view.usage_error.is_none());
     assert_eq!(view.service.state, "ok");
     let json = serde_json::to_string(&view).unwrap();
     assert!(json.contains("\"usageTracked\":false"));
     assert!(json.contains("\"liveProbe\":true"));
     assert!(json.contains("\"verifiedUpstream\":true"));
+}
+
+#[test]
+fn tracked_usage_log_is_read_and_missing_log_is_empty() {
+    let body = r#"{"status":"ok","sessions":0}"#;
+    let response: &'static str = Box::leak(http_ok(body).into_boxed_str());
+    let (addr, handle) = spawn_server(response, Duration::ZERO);
+    let missing = std::env::temp_dir().join(format!(
+        "gd-connected-usage-missing-{}.jsonl",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&missing);
+    let service = ConnectedAgentsService::with_addr(addr, Duration::from_millis(750))
+        .with_usage_log(&missing);
+    let view = service.view();
+    let _ = handle.join().unwrap();
+    assert!(view.usage_tracked);
+    assert!(view.usage.is_empty());
+    assert!(view.usage_error.is_none());
+    assert!(view.note.contains("mcp-clients.jsonl"));
+
+    let path = std::env::temp_dir().join(format!(
+        "gd-connected-usage-view-{}.jsonl",
+        std::process::id()
+    ));
+    std::fs::write(
+        &path,
+        "{\"ts\":1700000000,\"client\":\"workbuddy\",\"op\":\"initialize\",\"ok\":true}\n\
+         {\"ts\":1700000010,\"client\":\"workbuddy\",\"op\":\"tools/call:observe\",\"ok\":false}\n",
+    )
+    .unwrap();
+    let body2: &'static str = Box::leak(http_ok(body).into_boxed_str());
+    let (addr2, handle2) = spawn_server(body2, Duration::ZERO);
+    let service2 = ConnectedAgentsService::with_addr(addr2, Duration::from_millis(750))
+        .with_usage_log(&path);
+    let view2 = service2.view();
+    let _ = handle2.join().unwrap();
+    assert!(view2.usage_tracked);
+    assert_eq!(view2.usage.len(), 1);
+    assert_eq!(view2.usage[0].client, "workbuddy");
+    assert_eq!(view2.usage[0].calls, 2);
+    assert_eq!(view2.usage[0].failures, 1);
+    assert_eq!(view2.usage[0].last_seen, 1700000010);
+    let json = serde_json::to_string(&view2).unwrap();
+    assert!(json.contains("\"usageTracked\":true"));
+    assert!(json.contains("\"lastSeen\":1700000010"));
+    let _ = std::fs::remove_file(&path);
 }
 
 #[test]

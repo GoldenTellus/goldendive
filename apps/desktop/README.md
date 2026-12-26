@@ -264,9 +264,12 @@ Dark Glisse styling (`data-theme="dark"`, `--lg-*` variables, Glisse components:
   goldendive; `verifiedUpstream` is upstream-guide provenance only; Cursor is not
   part of the frozen upstream 12) plus a bounded 750 ms / 64 KiB loopback
   `127.0.0.1:18790/health` probe. Presets are copy-only (prompt/snippet/endpoint);
-  the app never edits client configs, does not host `/mcp`, and reports client
-  usage as untracked rather than showing a fake Connected state. Web preview
-  remains an explicit mock.
+  the app never edits client configs and does not host `/mcp`. Client usage comes
+  only from the bounded local log written by `goldendive serve`
+  (`state_dir/mcp-clients.jsonl`: ts/client/op/ok only, no params/tokens, 0600,
+  1 MiB rotation; desktop reads a 2 MiB tail with preset/alias matching,
+  `detects=false` ignored, symlink fail-closed, missing log = empty) — never a
+  fabricated Connected state. Web preview remains an explicit mock.
 - **Skills settings** (`src/components/settings/SkillsSettingsPanel.tsx` +
   `src-tauri/src/skills_settings/`): read-only `skills_settings_get` scans
   `config_dir/playbooks/*.md` + `synced/*.md` (frontmatter name/description/

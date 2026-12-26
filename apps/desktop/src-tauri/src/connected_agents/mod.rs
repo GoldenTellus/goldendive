@@ -3,19 +3,22 @@
 //!
 //! The desktop app never edits client configuration files and never hosts `/mcp`
 //! itself. Presets only provide config snippets, commands and copyable prompts.
-//! Client usage tracking is not wired yet, so the view reports `usageTracked:
-//! false` and an empty activity list rather than pretending a client is
-//! connected.
+//! Client usage is read from `state_dir/mcp-clients.jsonl` (written by
+//! `goldendive serve`) with preset/alias attribution; missing logs yield an
+//! empty list and no fake Connected state.
 
 pub mod catalog;
 pub mod commands;
+pub mod usage;
 #[cfg(test)]
 mod tests;
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
+use std::path::PathBuf;
 use std::time::Duration;
 
+use gd_platform::StatePaths;
 use serde::Serialize;
 
 pub use commands::connected_agents_get;
@@ -28,7 +31,9 @@ pub const DEFAULT_PROBE_TIMEOUT: Duration = Duration::from_millis(750);
 pub const MAX_HEALTH_REPLY_BYTES: usize = 64 * 1024;
 
 pub const CONNECTED_AGENTS_NOTE: &str =
-    "Read-only presets: the desktop app never edits client configs and does not host /mcp itself. Start `goldendive serve` (default loopback 127.0.0.1:18790). Client usage tracking is not wired yet; no Connected state is inferred.";
+    "Read-only presets: the desktop app never edits client configs and does not host /mcp itself. Start `goldendive serve` (default loopback 127.0.0.1:18790). No usage log is configured in this view; no Connected state is inferred.";
+pub const CONNECTED_AGENTS_NOTE_TRACKED: &str =
+    "Read-only presets: the desktop app never edits client configs and does not host /mcp itself. Client usage is read from local state_dir/mcp-clients.jsonl written by `goldendive serve` (?client=<id> or x-goldendive-client), matched to presets and capped at 32 rows; entries with detects=false are ignored.";
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -81,7 +86,8 @@ pub struct AgentUsageView {
     pub client: String,
     pub calls: u64,
     pub failures: u64,
-    pub last_seen: String,
+    /// Unix epoch seconds of the last recorded call.
+    pub last_seen: u64,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -91,9 +97,10 @@ pub struct ConnectedAgentsView {
     pub port: u16,
     pub service: ServiceProbe,
     pub presets: Vec<AgentPresetView>,
-    /// Empty until a bounded client-usage log is wired.
+    /// Aggregated client calls from the bounded local usage log (empty when missing).
     pub usage: Vec<AgentUsageView>,
     pub usage_tracked: bool,
+    pub usage_error: Option<String>,
     pub note: String,
 }
 
@@ -101,6 +108,7 @@ pub struct ConnectedAgentsView {
 pub struct ConnectedAgentsService {
     addr: SocketAddr,
     timeout: Duration,
+    usage_log: Option<PathBuf>,
 }
 
 impl ConnectedAgentsService {
@@ -108,22 +116,47 @@ impl ConnectedAgentsService {
         Self {
             addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), DEFAULT_PORT),
             timeout: DEFAULT_PROBE_TIMEOUT,
+            usage_log: StatePaths::current()
+                .map(|paths| paths.state_dir.join("mcp-clients.jsonl")),
         }
     }
 
     pub fn with_addr(addr: SocketAddr, timeout: Duration) -> Self {
-        Self { addr, timeout }
+        Self {
+            addr,
+            timeout,
+            usage_log: None,
+        }
+    }
+
+    pub fn with_usage_log(mut self, path: impl Into<PathBuf>) -> Self {
+        self.usage_log = Some(path.into());
+        self
     }
 
     pub fn view(&self) -> ConnectedAgentsView {
+        let presets = catalog::presets();
+        let (usage, usage_error) = match self.usage_log.as_deref() {
+            Some(path) => {
+                let read = usage::read_usage(path, &presets);
+                (read.rows, read.error)
+            }
+            None => (Vec::new(), None),
+        };
+        let usage_tracked = self.usage_log.is_some();
         ConnectedAgentsView {
             endpoint: DEFAULT_MCP_URL.to_string(),
             port: self.addr.port(),
             service: probe_health(self.addr, self.timeout),
-            presets: catalog::presets(),
-            usage: Vec::new(),
-            usage_tracked: false,
-            note: CONNECTED_AGENTS_NOTE.to_string(),
+            presets,
+            usage,
+            usage_tracked,
+            usage_error,
+            note: if usage_tracked {
+                CONNECTED_AGENTS_NOTE_TRACKED.to_string()
+            } else {
+                CONNECTED_AGENTS_NOTE.to_string()
+            },
         }
     }
 }

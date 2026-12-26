@@ -68,6 +68,7 @@ const view: ConnectedAgentsView = {
   ],
   usage: [],
   usageTracked: false,
+  usageError: null,
   note: "Read-only presets; no Connected state is inferred.",
 };
 
@@ -112,6 +113,56 @@ describe("connected agents bridge", () => {
     expect(html).toContain("Client usage is not tracked yet");
     expect(html).toContain("does not host /mcp");
     expect(html).toContain("Cursor is not part of the frozen upstream 12");
+  });
+
+  it("renders tracked local usage rows and empty/error states honestly", () => {
+    const tracked: ConnectedAgentsView = {
+      ...view,
+      usage: [
+        { client: "opencode", calls: 3, failures: 1, lastSeen: 1700000010 },
+        { client: "custom-client", calls: 1, failures: 0, lastSeen: 1700000000 },
+      ],
+      usageTracked: true,
+      usageError: null,
+    };
+    const html = renderToStaticMarkup(
+      <ConnectedAgentsContent
+        view={tracked}
+        source="tauri"
+        loading={false}
+        error={null}
+        onRefresh={() => {}}
+      />,
+    );
+    expect(html).toContain("data-testid=\"agent-usage-opencode\"");
+    expect(html).toContain("OpenCode");
+    expect(html).toContain("3 call(s) · 1 failure(s)");
+    expect(html).toContain("2023-11-14 22:13:30 UTC");
+    expect(html).toContain("custom-client");
+    expect(html).not.toContain("Client usage is not tracked yet");
+
+    const empty = renderToStaticMarkup(
+      <ConnectedAgentsContent
+        view={{ ...view, usageTracked: true, usage: [], usageError: null }}
+        source="tauri"
+        loading={false}
+        error={null}
+        onRefresh={() => {}}
+      />,
+    );
+    expect(empty).toContain("No /mcp client calls recorded yet");
+
+    const invalidLog = renderToStaticMarkup(
+      <ConnectedAgentsContent
+        view={{ ...view, usageTracked: true, usage: [], usageError: "usage log must be a regular non-symlink file" }}
+        source="tauri"
+        loading={false}
+        error={null}
+        onRefresh={() => {}}
+      />,
+    );
+    expect(invalidLog).toContain("Usage log ignored");
+    expect(invalidLog).toContain("non-symlink");
   });
 
   it("renders an explicit mock panel without claiming presets or service state", () => {
