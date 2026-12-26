@@ -9,9 +9,9 @@
 
 pub mod catalog;
 pub mod commands;
-pub mod usage;
 #[cfg(test)]
 mod tests;
+pub mod usage;
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
@@ -116,8 +116,7 @@ impl ConnectedAgentsService {
         Self {
             addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), DEFAULT_PORT),
             timeout: DEFAULT_PROBE_TIMEOUT,
-            usage_log: StatePaths::current()
-                .map(|paths| paths.state_dir.join("mcp-clients.jsonl")),
+            usage_log: StatePaths::current().map(|paths| paths.state_dir.join("mcp-clients.jsonl")),
         }
     }
 

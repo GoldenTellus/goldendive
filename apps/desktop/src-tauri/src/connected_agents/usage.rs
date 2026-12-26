@@ -30,10 +30,7 @@ fn sanitize(value: &str, max_chars: usize) -> String {
         .collect()
 }
 
-fn matched_preset<'a>(
-    presets: &'a [AgentPresetView],
-    client: &str,
-) -> Option<&'a AgentPresetView> {
+fn matched_preset<'a>(presets: &'a [AgentPresetView], client: &str) -> Option<&'a AgentPresetView> {
     let lower = client.to_ascii_lowercase();
     presets.iter().find(|preset| {
         preset.id.eq_ignore_ascii_case(client)
@@ -81,7 +78,11 @@ pub fn read_usage(path: &Path, presets: &[AgentPresetView]) -> UsageRead {
         };
     }
     let mut bytes = Vec::new();
-    if file.take(MAX_USAGE_TAIL_BYTES).read_to_end(&mut bytes).is_err() {
+    if file
+        .take(MAX_USAGE_TAIL_BYTES)
+        .read_to_end(&mut bytes)
+        .is_err()
+    {
         return UsageRead {
             rows: Vec::new(),
             error: Some("usage log read failed".into()),
@@ -168,20 +169,44 @@ mod tests {
         let path = temp_file("aggregate");
         let mut file = File::create(&path).unwrap();
         writeln!(file, "{{bad json").unwrap();
-        writeln!(file, "{{\"ts\":100,\"client\":\"deepseek-harness\",\"op\":\"initialize\",\"ok\":true}}").unwrap();
+        writeln!(
+            file,
+            "{{\"ts\":100,\"client\":\"deepseek-harness\",\"op\":\"initialize\",\"ok\":true}}"
+        )
+        .unwrap();
         writeln!(file, "{{\"ts\":110,\"client\":\"dsh-mcp-client/1.2\",\"op\":\"tools/call:observe\",\"ok\":false}}").unwrap();
-        writeln!(file, "{{\"ts\":120,\"client\":\"unknown\",\"op\":\"initialize\",\"ok\":true}}").unwrap();
-        writeln!(file, "{{\"ts\":130,\"client\":\"orca\",\"op\":\"initialize\",\"ok\":true}}").unwrap();
-        writeln!(file, "{{\"ts\":140,\"client\":\"custom-client\",\"op\":\"initialize\",\"ok\":true}}").unwrap();
+        writeln!(
+            file,
+            "{{\"ts\":120,\"client\":\"unknown\",\"op\":\"initialize\",\"ok\":true}}"
+        )
+        .unwrap();
+        writeln!(
+            file,
+            "{{\"ts\":130,\"client\":\"orca\",\"op\":\"initialize\",\"ok\":true}}"
+        )
+        .unwrap();
+        writeln!(
+            file,
+            "{{\"ts\":140,\"client\":\"custom-client\",\"op\":\"initialize\",\"ok\":true}}"
+        )
+        .unwrap();
         drop(file);
         let read = read_usage(&path, &super::super::catalog::presets());
         assert!(read.error.is_none());
         assert_eq!(read.rows.len(), 2);
-        let deepseek = read.rows.iter().find(|row| row.client == "deepseek-harness").unwrap();
+        let deepseek = read
+            .rows
+            .iter()
+            .find(|row| row.client == "deepseek-harness")
+            .unwrap();
         assert_eq!(deepseek.calls, 2);
         assert_eq!(deepseek.failures, 1);
         assert_eq!(deepseek.last_seen, 110);
-        let custom = read.rows.iter().find(|row| row.client == "custom-client").unwrap();
+        let custom = read
+            .rows
+            .iter()
+            .find(|row| row.client == "custom-client")
+            .unwrap();
         assert_eq!(custom.calls, 1);
         assert_eq!(custom.last_seen, 140);
         assert_eq!(read.rows[0].client, "custom-client");
@@ -197,7 +222,11 @@ mod tests {
 
         let path = temp_file("symlink");
         let target = temp_file("target");
-        std::fs::write(&target, "{\"ts\":1,\"client\":\"codex\",\"op\":\"initialize\",\"ok\":true}\n").unwrap();
+        std::fs::write(
+            &target,
+            "{\"ts\":1,\"client\":\"codex\",\"op\":\"initialize\",\"ok\":true}\n",
+        )
+        .unwrap();
         let _ = std::fs::remove_file(&path);
         std::os::unix::fs::symlink(&target, &path).unwrap();
         let read = read_usage(&path, &super::super::catalog::presets());
@@ -214,7 +243,8 @@ mod tests {
         let filler = "{\"ts\":1,\"client\":\"filler\",\"op\":\"ping\",\"ok\":true}\n";
         let pad = filler.repeat((MAX_USAGE_TAIL_BYTES as usize / filler.len()) + 16);
         file.write_all(pad.as_bytes()).unwrap();
-        file.write_all(b"{\"ts\":999,\"client\":\"codex\",\"op\":\"initialize\",\"ok\":true}\n").unwrap();
+        file.write_all(b"{\"ts\":999,\"client\":\"codex\",\"op\":\"initialize\",\"ok\":true}\n")
+            .unwrap();
         drop(file);
         let read = read_usage(&path, &super::super::catalog::presets());
         assert!(read.error.is_none());

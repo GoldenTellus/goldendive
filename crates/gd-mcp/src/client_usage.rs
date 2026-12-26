@@ -208,6 +208,7 @@ mod tests {
         let _ = fs::remove_file(&rotated);
     }
 
+    #[cfg(unix)]
     #[test]
     fn symlink_target_is_never_written() {
         let path = temp_path("symlink");
@@ -215,7 +216,6 @@ mod tests {
         let _ = fs::remove_file(&path);
         let _ = fs::remove_file(&target);
         fs::write(&target, b"").unwrap();
-        #[cfg(unix)]
         std::os::unix::fs::symlink(&target, &path).unwrap();
         let log = ClientUsageLog::new(&path);
         assert!(!log.record("codex", "initialize", true));

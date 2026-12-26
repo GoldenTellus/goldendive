@@ -292,8 +292,8 @@ fn tracked_usage_log_is_read_and_missing_log_is_empty() {
     .unwrap();
     let body2: &'static str = Box::leak(http_ok(body).into_boxed_str());
     let (addr2, handle2) = spawn_server(body2, Duration::ZERO);
-    let service2 = ConnectedAgentsService::with_addr(addr2, Duration::from_millis(750))
-        .with_usage_log(&path);
+    let service2 =
+        ConnectedAgentsService::with_addr(addr2, Duration::from_millis(750)).with_usage_log(&path);
     let view2 = service2.view();
     let _ = handle2.join().unwrap();
     assert!(view2.usage_tracked);
