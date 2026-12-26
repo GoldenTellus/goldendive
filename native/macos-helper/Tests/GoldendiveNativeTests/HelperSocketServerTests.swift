@@ -242,7 +242,7 @@ private func makeUnixSocket(at path: String, mode: mode_t = 0o600, listen: Bool 
 
 private func makeServer(
     socketPath: String,
-    token: String? = nil,
+    token: String? = "socket-test-token",
     maxClients: Int = HelperSocketServer.defaultMaxClients
 ) -> (HelperSocketServer, SocketDiagnosticLog) {
     let diagnostics = SocketDiagnosticLog()
@@ -492,25 +492,16 @@ final class HelperSocketServerTests: XCTestCase {
         XCTAssertTrue(diagnostics.joined.contains("socket stopped reason=shutdown"))
     }
 
-    func testSocketServerDevModeWithoutToken() throws {
-        let dir = makeSocketTempDir("dev")
+    func testSocketServerRejectsMissingToken() throws {
+        let dir = makeSocketTempDir("noauth")
         defer { removeTempDir(dir) }
         let socketPath = dir + "/native.sock"
         let (server, diagnostics) = makeServer(socketPath: socketPath, token: nil)
         let handle = launchServer(server, diagnostics: diagnostics)
-        let client = try connectWhenReady(path: socketPath, handle: handle)
 
-        try client.send(#"{"id":1,"op":"health"}"# + "\n")
-        let health = try client.readObject()
-        XCTAssertEqual(health["ok"] as? Bool, true)
-        XCTAssertEqual(health["auth_required"] as? Bool, false)
-
-        try client.send(#"{"id":2,"op":"bye"}"# + "\n")
-        let bye = try client.readObject()
-        XCTAssertEqual(bye["ok"] as? Bool, true)
-        XCTAssertEqual(bye["shutdown"] as? Bool, true)
-        XCTAssertEqual(waitForExit(handle), 0)
+        XCTAssertEqual(waitForExit(handle), 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: socketPath))
+        XCTAssertTrue(diagnostics.joined.contains("socket mode requires GOLDENDIVE_HELPER_TOKEN"))
     }
 
     func testSocketServerAuthFailureCountersAndReset() throws {
@@ -556,13 +547,13 @@ final class HelperSocketServerTests: XCTestCase {
         XCTAssertEqual(reply["code"] as? String, "invalid_args")
         XCTAssertTrue((reply["error"] as? String)?.contains("exceeds") == true)
 
-        try client.send(#"{"id":9,"op":"ping"}"# + "\n")
+        try client.send(#"{"id":9,"op":"ping","auth":"socket-test-token"}"# + "\n")
         let ping = try client.readObject()
         XCTAssertEqual(ping["id"] as? Int, 9)
         XCTAssertEqual(ping["ok"] as? Bool, true)
         XCTAssertEqual(ping["pong"] as? Bool, true)
 
-        try client.send(#"{"id":10,"op":"shutdown"}"# + "\n")
+        try client.send(#"{"id":10,"op":"shutdown","auth":"socket-test-token"}"# + "\n")
         _ = try client.readObject()
         XCTAssertEqual(waitForExit(handle), 0)
     }
@@ -575,7 +566,7 @@ final class HelperSocketServerTests: XCTestCase {
         let handle = launchServer(server, diagnostics: diagnostics)
         let client = try connectWhenReady(path: socketPath, handle: handle)
 
-        try client.send(#"{"id":7,"op":"ping"}"#)
+        try client.send(#"{"id":7,"op":"ping","auth":"socket-test-token"}"#)
         client.shutdownWrite()
         let reply = try client.readObject()
         XCTAssertEqual(reply["id"] as? Int, 7)
@@ -583,7 +574,7 @@ final class HelperSocketServerTests: XCTestCase {
         XCTAssertTrue(try client.readLine() == nil)
 
         let second = try SocketTestClient(path: socketPath)
-        try second.send(#"{"id":8,"op":"shutdown"}"# + "\n")
+        try second.send(#"{"id":8,"op":"shutdown","auth":"socket-test-token"}"# + "\n")
         let shutdown = try second.readObject()
         XCTAssertEqual(shutdown["shutdown"] as? Bool, true)
         XCTAssertEqual(waitForExit(handle), 0)
@@ -603,11 +594,11 @@ final class HelperSocketServerTests: XCTestCase {
         XCTAssertEqual(modeOf(socketPath), 0o600)
         XCTAssertEqual(kindOf(socketPath), S_IFSOCK)
 
-        try client.send(#"{"id":1,"op":"ping"}"# + "\n")
+        try client.send(#"{"id":1,"op":"ping","auth":"socket-test-token"}"# + "\n")
         let ping = try client.readObject()
         XCTAssertEqual(ping["ok"] as? Bool, true)
 
-        try client.send(#"{"id":2,"op":"shutdown"}"# + "\n")
+        try client.send(#"{"id":2,"op":"shutdown","auth":"socket-test-token"}"# + "\n")
         _ = try client.readObject()
         XCTAssertEqual(waitForExit(handle1), 0)
         XCTAssertFalse(FileManager.default.fileExists(atPath: socketPath))
@@ -616,7 +607,7 @@ final class HelperSocketServerTests: XCTestCase {
         let (server3, diagnostics3) = makeServer(socketPath: socketPath)
         let handle3 = launchServer(server3, diagnostics: diagnostics3)
         let client3 = try connectWhenReady(path: socketPath, handle: handle3)
-        try client3.send(#"{"id":3,"op":"shutdown"}"# + "\n")
+        try client3.send(#"{"id":3,"op":"shutdown","auth":"socket-test-token"}"# + "\n")
         _ = try client3.readObject()
         XCTAssertEqual(waitForExit(handle3), 0)
     }
@@ -634,7 +625,7 @@ final class HelperSocketServerTests: XCTestCase {
         let handle = launchServer(server, diagnostics: diagnostics)
         let client = try connectWhenReady(path: stalePath, handle: handle)
         XCTAssertTrue(diagnostics.joined.contains("removed stale socket"))
-        try client.send(#"{"id":1,"op":"shutdown"}"# + "\n")
+        try client.send(#"{"id":1,"op":"shutdown","auth":"socket-test-token"}"# + "\n")
         _ = try client.readObject()
         XCTAssertEqual(waitForExit(handle), 0)
         XCTAssertFalse(FileManager.default.fileExists(atPath: stalePath))
@@ -704,8 +695,8 @@ final class HelperSocketServerTests: XCTestCase {
         let first = try connectWhenReady(path: socketPath, handle: handle)
         let second = try SocketTestClient(path: socketPath)
 
-        try first.send(#"{"id":1,"op":"ping"}"# + "\n")
-        try second.send(#"{"id":2,"op":"ping"}"# + "\n")
+        try first.send(#"{"id":1,"op":"ping","auth":"socket-test-token"}"# + "\n")
+        try second.send(#"{"id":2,"op":"ping","auth":"socket-test-token"}"# + "\n")
         let replyOne = try first.readObject()
         let replyTwo = try second.readObject()
         XCTAssertEqual(replyOne["id"] as? Int, 1)
@@ -714,14 +705,14 @@ final class HelperSocketServerTests: XCTestCase {
         XCTAssertEqual(replyTwo["ok"] as? Bool, true)
 
         // Second sequential request on the same persistent connection.
-        try first.send(#"{"id":3,"op":"health"}"# + "\n")
+        try first.send(#"{"id":3,"op":"health","auth":"socket-test-token"}"# + "\n")
         let health = try first.readObject()
         XCTAssertEqual(health["id"] as? Int, 3)
         XCTAssertEqual(health["ok"] as? Bool, true)
 
         // A third concurrent client is rejected once the bound is reached.
         let third = try SocketTestClient(path: socketPath)
-        let sendFailed = (try? third.send(#"{"id":4,"op":"ping"}"# + "\n")) == nil
+        let sendFailed = (try? third.send(#"{"id":4,"op":"ping","auth":"socket-test-token"}"# + "\n")) == nil
         if !sendFailed {
             XCTAssertNil(try third.readLine())
         }
@@ -731,7 +722,7 @@ final class HelperSocketServerTests: XCTestCase {
         }
         XCTAssertTrue(diagnostics.joined.contains("connection limit 2 reached"))
 
-        try first.send(#"{"id":5,"op":"shutdown"}"# + "\n")
+        try first.send(#"{"id":5,"op":"shutdown","auth":"socket-test-token"}"# + "\n")
         let shutdown = try first.readObject()
         XCTAssertEqual(shutdown["shutdown"] as? Bool, true)
         XCTAssertEqual(waitForExit(handle), 0)
@@ -756,13 +747,13 @@ final class HelperSocketServerTests: XCTestCase {
         usleep(50_000)
 
         let client = try SocketTestClient(path: socketPath)
-        try client.send(#"{"id":2,"op":"ping"}"# + "\n")
+        try client.send(#"{"id":2,"op":"ping","auth":"socket-test-token"}"# + "\n")
         let reply = try client.readObject()
         XCTAssertEqual(reply["id"] as? Int, 2)
         XCTAssertEqual(reply["ok"] as? Bool, true)
         XCTAssertEqual(reply["pong"] as? Bool, true)
 
-        try client.send(#"{"id":3,"op":"shutdown"}"# + "\n")
+        try client.send(#"{"id":3,"op":"shutdown","auth":"socket-test-token"}"# + "\n")
         _ = try client.readObject()
         XCTAssertEqual(waitForExit(handle), 0)
     }

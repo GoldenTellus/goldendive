@@ -328,6 +328,8 @@ private enum StopReason: Equatable {
 /// - Stale sockets: only removed after the lock is held, the path is an owner-only
 ///   socket inode owned by the current UID, and a connect probe is refused.
 /// - Peers: `getpeereid(2)` must report the current effective UID.
+/// - Auth: socket mode requires `GOLDENDIVE_HELPER_TOKEN`; a missing token is
+///   rejected before binding so the socket can never be unauthenticated.
 /// - Protocol: one JSON request per line, one JSON reply line; reuses `HelperSession`
 ///   (per-request auth token check, 1 MiB request line cap, oversized recovery).
 /// - Concurrency: single-threaded poll loop; multiple clients (bounded, default 16)
@@ -374,6 +376,10 @@ public final class HelperSocketServer: @unchecked Sendable {
     /// Returns 0 for a clean stop and 1 for setup/runtime failures.
     public func run() -> Int32 {
         guard !hasRun else { return 1 }
+        guard session.auth.isRequired else {
+            diagnostics(HelperAuth.socketTokenRequiredMessage)
+            return 1
+        }
         hasRun = true
         defer { cleanup() }
         do {

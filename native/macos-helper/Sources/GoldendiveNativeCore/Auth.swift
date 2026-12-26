@@ -4,9 +4,12 @@ import Foundation
 ///
 /// The token comes from the `GOLDENDIVE_HELPER_TOKEN` environment variable only.
 /// It is never accepted from argv and never logged. An absent or empty variable
-/// selects documented local-only development mode (`isRequired == false`).
+/// is allowed only for local stdio development mode; AF_UNIX socket mode rejects
+/// it before binding (`isRequired == false`).
 public struct HelperAuth {
     public static let tokenEnvironmentKey = "GOLDENDIVE_HELPER_TOKEN"
+    public static let socketTokenRequiredMessage =
+        "socket mode requires \(tokenEnvironmentKey); refusing unauthenticated socket"
 
     private let tokenBytes: [UInt8]?
 
