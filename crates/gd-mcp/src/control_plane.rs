@@ -17,6 +17,7 @@ use gd_model::{
     ChatRequest, EgressPolicy, Message, ProviderClient, ProviderEndpoint, ProviderKind,
     ProviderOptions, SecretString,
 };
+use gd_stt::{ModelRegistry, ModelState};
 use serde_json::{json, Map, Value};
 
 use crate::agent_events::AgentEventBroker;
@@ -25,6 +26,11 @@ use crate::channel::{
 };
 use crate::http::{content_type_ok, empty, json_response, HttpResponse, MAX_HTTP_BODY_BYTES};
 use crate::voice_control::{control_error_from_tts, preview_json, voices_json, VoiceTtsBackend};
+use crate::voice_models::{
+    default_registry, model_downloader_unavailable, model_error_to_control,
+    model_runtime_unavailable, snapshot_json as voice_models_json, VOICE_MODELS_CANCEL_PATH,
+    VOICE_MODELS_DELETE_PATH, VOICE_MODELS_INSTALL_PATH, VOICE_MODELS_LOAD_PATH, VOICE_MODELS_PATH,
+};
 
 pub const AGENT_TASK_PATH: &str = "/agent/task";
 pub const AGENT_TASK_APPROVE_PATH: &str = "/agent/task/approve";
@@ -463,6 +469,7 @@ pub struct ControlPlane {
     provider_test_loopback: bool,
     memory_service: Option<MemorySettingsService>,
     voice_tts: Option<Arc<Mutex<dyn VoiceTtsBackend>>>,
+    voice_models: Arc<Mutex<ModelRegistry>>,
     agent_events: AgentEventBroker,
     guides: Vec<Value>,
     browser_policy: Option<crate::browser::BrowserPolicy>,
@@ -481,6 +488,7 @@ impl Default for ControlPlane {
             provider_test_loopback: false,
             memory_service: None,
             voice_tts: None,
+            voice_models: Arc::new(Mutex::new(default_registry())),
             agent_events: AgentEventBroker::default(),
             guides: Vec::new(),
             browser_policy: None,
@@ -595,6 +603,12 @@ impl ControlPlane {
     /// Wire the helper TTS backend for `/agent/voice` and `/agent/voice/preview`.
     pub fn with_voice_tts(mut self, tts: Arc<Mutex<dyn VoiceTtsBackend>>) -> Self {
         self.voice_tts = Some(tts);
+        self
+    }
+
+    /// Replace the local voice model registry backing `/voice/models*`.
+    pub fn with_voice_models(mut self, registry: Arc<Mutex<ModelRegistry>>) -> Self {
+        self.voice_models = registry;
         self
     }
 
@@ -1159,6 +1173,11 @@ pub fn handle_control_request(
         AGENT_MEMORY_CLEAR_PATH => handle_memory_clear(plane, method, headers, body),
         AGENT_VOICE_PATH => handle_voice_list(plane, method, raw_path),
         AGENT_VOICE_PREVIEW_PATH => handle_voice_preview(plane, method, headers, body),
+        VOICE_MODELS_PATH => handle_voice_models_list(plane, method),
+        VOICE_MODELS_INSTALL_PATH => handle_voice_models_install(plane, method, headers, body),
+        VOICE_MODELS_CANCEL_PATH => handle_voice_models_cancel(plane, method, headers, body),
+        VOICE_MODELS_DELETE_PATH => handle_voice_models_delete(plane, method, headers, body),
+        VOICE_MODELS_LOAD_PATH => handle_voice_models_load(plane, method, headers, body),
         GUIDES_PATH => handle_read_list(method, plane.guides_json()),
         crate::browser::BROWSERS_PATH => crate::browser::handle_browsers_request(
             plane.browser_policy.as_ref(),
@@ -1339,6 +1358,202 @@ fn handle_provider_remove(
         },
         Err(error) => error.to_response(),
     }
+}
+
+fn voice_models_response(registry: &ModelRegistry) -> HttpResponse {
+    ok_json(voice_models_json(registry))
+}
+
+fn handle_voice_models_list(plane: &ControlPlane, method: &str) -> HttpResponse {
+    if method != "GET" {
+        return method_not_allowed("GET");
+    }
+    let registry = match plane.voice_models.lock() {
+        Ok(registry) => registry,
+        Err(_) => {
+            return ControlError::internal("voice model registry lock is poisoned").to_response();
+        }
+    };
+    voice_models_response(&registry)
+}
+
+fn handle_voice_models_install(
+    plane: &ControlPlane,
+    method: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+) -> HttpResponse {
+    if method != "POST" {
+        return method_not_allowed("POST");
+    }
+    let parsed = parse_json_object(headers, body)
+        .and_then(|value| parse_voice_model_request(&value, &["url", "path", "sha256"]));
+    let (id, extra) = match parsed {
+        Ok(parsed) => parsed,
+        Err(error) => return error.to_response(),
+    };
+    let registry = match plane.voice_models.lock() {
+        Ok(registry) => registry,
+        Err(_) => {
+            return ControlError::internal("voice model registry lock is poisoned").to_response();
+        }
+    };
+    if registry.kind(&id).is_none() && !extra_url_or_path(&extra) {
+        return model_error_to_control(gd_stt::ModelError::NotFound(id)).to_response();
+    }
+    model_downloader_unavailable().to_response()
+}
+
+fn extra_url_or_path(extra: &[(String, String)]) -> bool {
+    extra
+        .iter()
+        .any(|(key, value)| matches!(key.as_str(), "url" | "path") && !value.is_empty())
+}
+
+fn handle_voice_models_cancel(
+    plane: &ControlPlane,
+    method: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+) -> HttpResponse {
+    if method != "POST" {
+        return method_not_allowed("POST");
+    }
+    let id = match parse_json_object(headers, body)
+        .and_then(|value| parse_voice_model_request(&value, &[]).map(|(id, _)| id))
+    {
+        Ok(id) => id,
+        Err(error) => return error.to_response(),
+    };
+    let mut registry = match plane.voice_models.lock() {
+        Ok(registry) => registry,
+        Err(_) => {
+            return ControlError::internal("voice model registry lock is poisoned").to_response();
+        }
+    };
+    match registry.cancel_install(&id) {
+        Ok(()) => voice_models_response(&registry),
+        Err(error) => model_error_to_control(error).to_response(),
+    }
+}
+
+fn handle_voice_models_delete(
+    plane: &ControlPlane,
+    method: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+) -> HttpResponse {
+    if method != "POST" {
+        return method_not_allowed("POST");
+    }
+    let id = match parse_json_object(headers, body)
+        .and_then(|value| parse_voice_model_request(&value, &[]).map(|(id, _)| id))
+    {
+        Ok(id) => id,
+        Err(error) => return error.to_response(),
+    };
+    let mut registry = match plane.voice_models.lock() {
+        Ok(registry) => registry,
+        Err(_) => {
+            return ControlError::internal("voice model registry lock is poisoned").to_response();
+        }
+    };
+    if registry.kind(&id).is_none() {
+        return model_error_to_control(gd_stt::ModelError::NotFound(id)).to_response();
+    }
+    if matches!(
+        registry.state(&id),
+        Some(ModelState::Loaded | ModelState::Loading | ModelState::Installing)
+    ) {
+        return model_error_to_control(gd_stt::ModelError::Busy(id)).to_response();
+    }
+    registry.delete(&id);
+    voice_models_response(&registry)
+}
+
+fn handle_voice_models_load(
+    plane: &ControlPlane,
+    method: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+) -> HttpResponse {
+    if method != "POST" {
+        return method_not_allowed("POST");
+    }
+    let id = match parse_json_object(headers, body)
+        .and_then(|value| parse_voice_model_request(&value, &[]).map(|(id, _)| id))
+    {
+        Ok(id) => id,
+        Err(error) => return error.to_response(),
+    };
+    let registry = match plane.voice_models.lock() {
+        Ok(registry) => registry,
+        Err(_) => {
+            return ControlError::internal("voice model registry lock is poisoned").to_response();
+        }
+    };
+    match registry.state(&id) {
+        None => model_error_to_control(gd_stt::ModelError::NotFound(id)).to_response(),
+        Some(ModelState::Loaded) => voice_models_response(&registry),
+        Some(ModelState::Installing | ModelState::Loading) => {
+            model_error_to_control(gd_stt::ModelError::Busy(id)).to_response()
+        }
+        Some(ModelState::NotInstalled | ModelState::Failed) | Some(ModelState::Installed) => {
+            if registry.kind(&id).is_some_and(|_| {
+                registry
+                    .list()
+                    .iter()
+                    .find(|model| model.id == id)
+                    .is_some_and(|model| !model.installed)
+            }) {
+                model_error_to_control(gd_stt::ModelError::NotInstalled(id)).to_response()
+            } else {
+                model_runtime_unavailable().to_response()
+            }
+        }
+    }
+}
+
+fn parse_voice_model_request(
+    value: &Value,
+    extra_keys: &[&str],
+) -> Result<(String, Vec<(String, String)>), ControlError> {
+    let object = value
+        .as_object()
+        .ok_or_else(|| ControlError::invalid("body must be a JSON object"))?;
+    for key in object.keys() {
+        if key != "id" && !extra_keys.contains(&key.as_str()) {
+            return Err(ControlError::invalid(format!("{key}: unknown field")));
+        }
+    }
+    let id = match object.get("id") {
+        Some(Value::String(id)) => id.trim(),
+        Some(_) => return Err(ControlError::invalid("id: expected a string")),
+        None => return Err(ControlError::invalid("id: is required")),
+    };
+    if id.is_empty()
+        || id.chars().count() > 64
+        || !id
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
+    {
+        return Err(ControlError::invalid("id: invalid model id"));
+    }
+    let mut extra = Vec::new();
+    for key in extra_keys {
+        match object.get(*key) {
+            None | Some(Value::Null) => {}
+            Some(Value::String(value)) => {
+                let trimmed = value.trim();
+                if trimmed.is_empty() || trimmed.chars().count() > 2048 {
+                    return Err(ControlError::invalid(format!("{key}: invalid value")));
+                }
+                extra.push(((*key).to_string(), trimmed.to_string()));
+            }
+            Some(_) => return Err(ControlError::invalid(format!("{key}: expected a string"))),
+        }
+    }
+    Ok((id.to_string(), extra))
 }
 
 fn voice_unavailable() -> HttpResponse {
