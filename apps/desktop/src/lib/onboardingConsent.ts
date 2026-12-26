@@ -110,7 +110,7 @@ export interface SessionGate {
   reason: ConsentValidityReason;
 }
 
-/** Before consent there is no session and no frame capture (UI gate; Rust remains authoritative). */
+/** Before consent there is no session and no frame capture (UI gate + Rust SessionService/VoiceService consent gate). */
 export function sessionGate(state: OnboardingState): SessionGate {
   const consent = evaluateConsent(state);
   return {

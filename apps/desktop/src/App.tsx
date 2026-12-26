@@ -7,6 +7,7 @@ import { Notice, StatusPill } from "./components/ui";
 import { createMemoryStorage, getBrowserStorage } from "./lib/storage";
 import { loadOnboarding, saveOnboarding } from "./lib/onboardingStore";
 import { evaluateConsent, onboardingProgress, type OnboardingState } from "./lib/onboarding";
+import { createBridge } from "./lib/bridge";
 import { loadSettings, saveSettings, type DesktopSettings } from "./lib/settings";
 import { applyDocumentLocale, resolveLocale, type MessageKey } from "./lib/i18n";
 import { applyTheme, resolveTheme, watchSystemTheme } from "./lib/theme";
@@ -65,10 +66,15 @@ function Shell() {
 
   const applyOnboarding = useCallback(
     (next: OnboardingState) => {
+      // Recipient/model changes invalidate local consent; revoke the backend
+      // record too so a stale acknowledgement cannot authorize submissions.
+      if (!evaluateConsent(next).valid && onboarding.consent) {
+        void createBridge().revokeConsent();
+      }
       setOnboarding(next);
       saveOnboarding(next, storage);
     },
-    [storage],
+    [onboarding, storage],
   );
 
   const navigate = useCallback((next: ScreenId) => setScreen(next), []);

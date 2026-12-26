@@ -27,15 +27,10 @@ pub(super) fn normalize_recipients(raw: &[String]) -> Result<Vec<String>, Consen
     let mut values = Vec::with_capacity(raw.len());
     for item in raw {
         let trimmed = item.trim().to_ascii_lowercase();
-        if trimmed.is_empty()
-            || trimmed.len() > MAX_RECIPIENT_LEN
-            || trimmed.chars().any(|ch| {
-                ch.is_control() || ch.is_whitespace() || matches!(ch, '/' | '\\' | '@' | '?' | '#')
-            })
-        {
+        if !is_valid_host_name(&trimmed) {
             return Err(ConsentError::invalid(
                 "invalid_recipients",
-                "recipient must be a bounded host name",
+                "recipient must be a bounded DNS host name",
             ));
         }
         values.push(trimmed);
@@ -43,6 +38,26 @@ pub(super) fn normalize_recipients(raw: &[String]) -> Result<Vec<String>, Consen
     values.sort();
     values.dedup();
     Ok(values)
+}
+
+pub(super) fn is_valid_host_name(host: &str) -> bool {
+    if host.is_empty()
+        || host.len() > MAX_RECIPIENT_LEN
+        || host.starts_with('.')
+        || host.ends_with('.')
+        || host.contains("..")
+    {
+        return false;
+    }
+    host.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    })
 }
 
 pub(super) fn reject_symlink_target(path: &Path) -> Result<(), ConsentError> {
@@ -63,6 +78,13 @@ pub(super) fn reject_symlink_target(path: &Path) -> Result<(), ConsentError> {
 }
 
 pub(super) fn read_record(path: &Path) -> Result<Option<ConsentRecord>, String> {
+    if let Some(dir) = path.parent() {
+        match std::fs::symlink_metadata(dir) {
+            Ok(meta) => validate_private_dir(&meta)?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(format!("inspect consent directory: {error}")),
+        }
+    }
     let meta = match std::fs::symlink_metadata(path) {
         Ok(meta) => meta,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -157,28 +179,43 @@ pub(super) fn write_atomic(path: &Path, text: &str) -> Result<(), ConsentError> 
 
 fn ensure_private_dir(dir: &Path) -> Result<(), ConsentError> {
     if let Ok(meta) = std::fs::symlink_metadata(dir) {
-        if meta.file_type().is_symlink() {
-            return Err(ConsentError::invalid(
-                "insecure_state_dir",
-                "consent directory must not be a symlink",
-            ));
-        }
-        if !meta.is_dir() {
-            return Err(ConsentError::internal(
-                "consent directory path is not a directory",
-            ));
-        }
-    } else {
+        validate_private_dir(&meta).map_err(ConsentError::invalid_for_dir)?;
+        return Ok(());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        let mut builder = std::fs::DirBuilder::new();
+        builder.recursive(true).mode(0o700);
+        builder.create(dir).map_err(|error| {
+            ConsentError::internal(format!("create state dir {}: {error}", dir.display()))
+        })?;
+    }
+    #[cfg(not(unix))]
+    {
         std::fs::create_dir_all(dir).map_err(|error| {
             ConsentError::internal(format!("create state dir {}: {error}", dir.display()))
         })?;
     }
+    let meta = std::fs::symlink_metadata(dir).map_err(|error| {
+        ConsentError::internal(format!("inspect state dir {}: {error}", dir.display()))
+    })?;
+    validate_private_dir(&meta).map_err(ConsentError::invalid_for_dir)
+}
+
+fn validate_private_dir(meta: &std::fs::Metadata) -> Result<(), String> {
+    if meta.file_type().is_symlink() {
+        return Err("consent directory must not be a symlink".into());
+    }
+    if !meta.is_dir() {
+        return Err("consent directory path is not a directory".into());
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(|error| {
-            ConsentError::internal(format!("chmod state dir {}: {error}", dir.display()))
-        })?;
+        if meta.permissions().mode() & 0o077 != 0 {
+            return Err("consent directory must be owner-only (0700)".into());
+        }
     }
     Ok(())
 }

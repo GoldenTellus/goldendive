@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
 
+use crate::consent::ConsentService;
 use crate::session::{SessionService, SESSION_STATE_EVENT};
 use crate::voice::dispatch::{dispatch_turns, VoiceDispatchRequest, VoiceDispatchView};
 use crate::voice::error::VoiceError;
@@ -53,8 +54,19 @@ pub async fn voice_status(
 pub async fn voice_start(
     app: AppHandle,
     service: State<'_, Arc<VoiceService>>,
+    consent: State<'_, Arc<ConsentService>>,
     request: Option<VoiceStartRequest>,
 ) -> Result<VoiceOutcomeView, VoiceError> {
+    let status = consent.inner().status();
+    if !status.valid {
+        return Err(VoiceError::new(
+            403,
+            "consent_required",
+            status.error.unwrap_or_else(|| {
+                "first-use disclosure consent is required before voice capture".into()
+            }),
+        ));
+    }
     let service = service.inner().clone();
     let request = request.unwrap_or_default();
     run_blocking(app, service, move |service| service.start(request)).await

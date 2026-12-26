@@ -77,6 +77,10 @@ impl ConsentError {
     pub(super) fn internal(message: impl Into<String>) -> Self {
         Self::new(500, "consent_io_failed", message)
     }
+
+    pub(super) fn invalid_for_dir(message: String) -> Self {
+        Self::invalid("insecure_state_dir", message)
+    }
 }
 
 pub struct ConsentService {
@@ -125,10 +129,10 @@ impl ConsentService {
     pub fn record(
         &self,
         recipients: Vec<String>,
-        disclosure_version: Option<u32>,
+        disclosure_version: u32,
     ) -> Result<ConsentStatusView, ConsentError> {
         let path = self.path()?;
-        let version = disclosure_version.unwrap_or(DISCLOSURE_VERSION);
+        let version = disclosure_version;
         if version != DISCLOSURE_VERSION {
             return Err(ConsentError::invalid(
                 "disclosure_version_mismatch",
@@ -162,7 +166,13 @@ impl ConsentService {
 
     pub fn revoke(&self) -> Result<ConsentStatusView, ConsentError> {
         let path = self.path()?;
-        reject_symlink_target(path)?;
+        if let Ok(meta) = std::fs::symlink_metadata(path) {
+            if !meta.file_type().is_symlink() && !meta.is_file() {
+                return Err(ConsentError::internal(
+                    "consent path is not a regular file or symlink",
+                ));
+            }
+        }
         match std::fs::remove_file(path) {
             Ok(()) => Ok(self.missing_view(&path.display().to_string())),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {

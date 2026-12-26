@@ -17,7 +17,7 @@ pub fn consent_status(service: State<'_, Arc<ConsentService>>) -> ConsentStatusV
 pub fn consent_record(
     service: State<'_, Arc<ConsentService>>,
     recipients: Vec<String>,
-    disclosure_version: Option<u32>,
+    disclosure_version: u32,
 ) -> Result<ConsentStatusView, ConsentError> {
     service.record(recipients, disclosure_version)
 }
