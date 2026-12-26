@@ -522,6 +522,21 @@ describe("native panel windows UI", () => {
     }
   });
 
+  it("renders live session bodies in HUD/TaskBoard/Output panels and keeps Draw/Point placeholders", () => {
+    const hud = render(<PanelWindowScreen panel="hud" />);
+    expect(hud).toContain('data-testid="panel-live-hud"');
+    const taskboard = render(<PanelWindowScreen panel="taskboard" />);
+    expect(taskboard).toContain('data-testid="task-board"');
+    const output = render(<PanelWindowScreen panel="output" />);
+    expect(output).toContain('data-testid="output-card"');
+    const draw = render(<PanelWindowScreen panel="draw" />);
+    expect(draw).toContain("Draw / overlay surface");
+    expect(draw).not.toContain("panel-live-hud");
+    const point = render(<PanelWindowScreen panel="point" />);
+    expect(point).toContain("Point overlay surface");
+    expect(point).not.toContain("panel-live-hud");
+  });
+
   it("renders the panel section on Home and Settings", () => {
     const home = render(
       <HomeScreen

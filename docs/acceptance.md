@@ -113,7 +113,7 @@
 - Onboarding 7 页：欢迎 → 首次披露/接收方同意 → 模型-BYOK → 本地模型下载 → 权限（4 项+驱动扩展）→ 语音 → 快捷键；门槛不可跳、重启不隐含同意、consent 覆盖、断点恢复；同意前零会话/零抓帧。
 - Settings 14 面板：General/Safety & Privacy/About/Shortcuts/Voice/Skills/Memory/Model/Connected Agents/Service/Permissions/Browsers/HistoryTraces/Support（Account/Purchase 删除、Support 本地化、Skills/Memory 本地化）；搜索；URL scheme set；Connected Agents 12 客户端预设。
 - 首次披露/接收方 UI、布局变化复核、菜单栏接收方、同意前零抓帧；语音/快捷键/指针/登录项/自定义服务地址/历史搜索/旧步骤脱敏/`--self-test`。
-- 输出卡 20s（2–60）/悬停暂停重计/held/栏下或动作点/拖动固定；字幕/答案卡/多 agent 光标 companion；任务板 4 行/6s/20s/+N；Point overlay 全屏 screenSaver 点击穿透/3s 淡出/指针上下文；What's New/离线日志/Agent 菜单；HUD 输出细节。
+- 输出卡 20s（2–60）/悬停暂停重计/held/栏下或动作点/拖动固定；字幕/答案卡/多 agent 光标 companion；任务板 4 行/6s/20s/+N；Point overlay 全屏 screenSaver 点击穿透/3s 淡出/指针上下文；What's New/离线日志/Agent 菜单；HUD 输出细节。二级窗口 live 内容已接：HUD 显示 SessionTaskDetail + 审批卡 + live steps；TaskBoard 显示 LiveTaskBoardPanel + live steps；Output 显示 OutputCardLive（Draw/Point 仍为明确占位/限制）。
 - 无障碍：VoiceOver 标签、键盘可达/顺序、减少动态、增强对比 ≥4.5:1；Glisse 自带 reduced transparency/increased contrast/reduced motion；截图/行为回归。（`apps/desktop` 基线已落：`src/lib/i18n.ts` 三语 en/zh-Hans/zh-Hant + 语言/主题设置持久化、`src/lib/theme.ts` + `src/styles/theme.css` 明/暗主题、跳过链接/focus-visible/reduced-motion/表单与图标标签；测试见 `src/lib/i18n.test.ts`、`src/lib/theme.test.ts`、`src/uiBaseline.test.tsx`；未完成真机 VoiceOver/截图审计与残余英文记录见 `docs/audit/i18n-theme-a11y.md`。）
 - 脚本化验收：启动参数、窗口列表、截图回归。
 - 安装/多副本/多实例/睡眠暂停（§2.2/2.3）在 UI 状态可见。

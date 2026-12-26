@@ -8,6 +8,7 @@ import {
 } from "../lib/panelWindows";
 import { Notice, StatusPill } from "../components/ui";
 import { useI18n } from "../hooks/useI18n";
+import { PanelLiveBody } from "../components/panels/PanelLiveBody";
 import type { MessageKey } from "../lib/i18n";
 
 const PANEL_BODY_KEYS: Record<PanelId, { heading: MessageKey; detail: MessageKey }> = {
@@ -93,7 +94,11 @@ export function PanelWindowScreen({ panel }: PanelWindowScreenProps) {
 
       <section className="gd-panel-window-body">
         <h2>{t(body.heading)}</h2>
-        <p>{t(body.detail)}</p>
+        {panel === "hud" || panel === "taskboard" || panel === "output" ? (
+          <PanelLiveBody panel={panel} />
+        ) : (
+          <p>{t(body.detail)}</p>
+        )}
         <p className="gd-hint">
           {t("panel.specLine", {
             kind: entry.specKind,
