@@ -43,6 +43,10 @@ import {
   type TraceSettingsView,
 } from "./traceSettings";
 import {
+  connectedAgentsUnavailable,
+  type ConnectedAgentsView,
+} from "./connectedAgents";
+import {
   browserSettingsUnavailable,
   type BrowserSettingsView,
 } from "./browserSettings";
@@ -395,6 +399,23 @@ export function createTauriBridge(
       };
     }
   }
+  async function connectedAgentsCall(
+    command: string,
+  ): Promise<BridgeData<ConnectedAgentsView>> {
+    try {
+      const data = await invokeFn<ConnectedAgentsView>(command);
+      return { data, source: "tauri" };
+    } catch (error) {
+      const info = normalizeError(error);
+      return {
+        data: connectedAgentsUnavailable(info.message, info.code ?? "ipc_error", command),
+        source: "tauri",
+        error: `${command} failed: ${info.message}`,
+        errorCode: info.code,
+        errorStatus: info.status,
+      };
+    }
+  }
   async function browserSettingsCall(
     command: string,
     args?: Record<string, unknown>,
@@ -543,6 +564,7 @@ export function createTauriBridge(
         (message) => traceSettingsUnavailable(message, "ipc_error", "traces_settings_get"),
         limit === undefined ? undefined : { limit },
       ),
+    getConnectedAgents: () => connectedAgentsCall("connected_agents_get"),
     getBrowserSettings: () => browserSettingsCall("browser_settings_get"),
     setBrowserEnabled: (browser: string, enabled: boolean) =>
       browserSettingsCall("browser_settings_set", { browser, enabled }),
