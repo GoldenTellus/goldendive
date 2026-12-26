@@ -588,6 +588,32 @@ def connect_socket_when_ready(path, proc=None, timeout=4.0):
     raise AssertionError(f"could not connect to socket {path}: {last_error!r}")
 
 
+def scenario_socket_requires_token(binary):
+    sock_dir = tempfile.mkdtemp(prefix="gdsk-noauth-")
+    os.chmod(sock_dir, 0o700)
+    socket_path = os.path.join(sock_dir, "native.sock")
+    env = os.environ.copy()
+    env.pop(TOKEN_ENV, None)
+    try:
+        proc = subprocess.run(
+            [str(binary), *HELPER_ARGS, "--socket", socket_path],
+            input=b"",
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+            timeout=15,
+        )
+        expect(proc.returncode == 2, f"no-token socket must exit 2, got {proc.returncode}")
+        expect(not os.path.exists(socket_path), "no-token socket must not be created")
+        expect(
+            b"socket mode requires GOLDENDIVE_HELPER_TOKEN" in proc.stderr,
+            "no-token socket stderr must explain the required token",
+        )
+        print("PASS socket requires auth token")
+    finally:
+        shutil.rmtree(sock_dir, ignore_errors=True)
+
+
 def scenario_socket(binary):
     token = "socket-smoke-token-2d7a"
     sock_dir = tempfile.mkdtemp(prefix="gdsk-")
@@ -732,7 +758,7 @@ def main():
         print(f"helper binary not found: {binary} (run `make build` first)", file=sys.stderr)
         return 2
     scenarios = (
-        (scenario_socket,)
+        (scenario_socket_requires_token, scenario_socket)
         if socket_only
         else (
             scenario_dev_mode,

@@ -7,6 +7,8 @@ import Foundation
 /// selects documented local-only development mode (`isRequired == false`).
 public struct HelperAuth {
     public static let tokenEnvironmentKey = "GOLDENDIVE_HELPER_TOKEN"
+    public static let socketTokenRequiredMessage =
+        "socket mode requires \(tokenEnvironmentKey); refusing unauthenticated socket"
 
     private let tokenBytes: [UInt8]?
 

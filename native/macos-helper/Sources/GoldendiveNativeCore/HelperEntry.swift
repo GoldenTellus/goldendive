@@ -64,18 +64,14 @@ public func runHelperEntry(
         case .stdio:
             runStdioHelperLoop(auth: auth)
         case .socket(let path):
-            if auth.isRequired {
-                writeHelperDiagnostic(
-                    "starting socket pid=\(getpid()) version=\(helperVersion) "
-                        + "path=\(path) auth_required=true"
-                )
-            } else {
-                writeHelperDiagnostic(
-                    "starting socket pid=\(getpid()) version=\(helperVersion) "
-                        + "path=\(path) auth_required=false "
-                        + "(development mode: GOLDENDIVE_HELPER_TOKEN is not set)"
-                )
+            guard auth.isRequired else {
+                writeHelperDiagnostic(HelperAuth.socketTokenRequiredMessage)
+                exit(2)
             }
+            writeHelperDiagnostic(
+                "starting socket pid=\(getpid()) version=\(helperVersion) "
+                    + "path=\(path) auth_required=true"
+            )
             let session = HelperSession(auth: auth)
             let server = HelperSocketServer(
                 socketPath: path,

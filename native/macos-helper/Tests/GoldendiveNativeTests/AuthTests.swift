@@ -34,6 +34,10 @@ final class AuthTests: XCTestCase {
         XCTAssertFalse(
             HelperAuth.fromEnvironment([HelperAuth.tokenEnvironmentKey: ""]).isRequired
         )
+        XCTAssertEqual(
+            HelperAuth.socketTokenRequiredMessage,
+            "socket mode requires GOLDENDIVE_HELPER_TOKEN; refusing unauthenticated socket"
+        )
         XCTAssertFalse(HelperAuth.fromEnvironment([:]).isRequired)
     }
 
