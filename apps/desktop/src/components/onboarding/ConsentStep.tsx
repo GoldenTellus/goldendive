@@ -6,7 +6,7 @@ import type { OnboardingState } from "../../lib/onboarding";
 import { acknowledgeConsent, evaluateConsent, revokeConsent } from "../../lib/onboarding";
 import { useI18n } from "../../hooks/useI18n";
 import { createBridge } from "../../lib/bridge";
-import type { ConsentStatusView } from "../../lib/consent";
+import { backendConsentMismatch, type ConsentStatusView } from "../../lib/consent";
 
 export function ConsentStep({
   state,
@@ -89,12 +89,11 @@ export function ConsentStep({
   }
 
   const previewOnly = backend?.state === "mock";
-  const backendMismatch =
-    backend !== null &&
-    backend.state !== "mock" &&
-    state.consent !== null &&
-    validity.valid &&
-    !backend.valid;
+  const backendMismatch = backendConsentMismatch(
+    validity.valid,
+    state.consent !== null,
+    backend,
+  );
 
   return (
     <div className="gd-stack">

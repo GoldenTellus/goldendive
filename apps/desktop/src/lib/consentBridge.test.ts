@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createTauriBridge, TAURI_COMMANDS } from "./bridge";
-import type { ConsentStatusView } from "./consent";
+import { backendConsentMismatch, type ConsentStatusView } from "./consent";
 
 const recorded: ConsentStatusView = {
   path: "/tmp/consent.json",
@@ -57,5 +57,17 @@ describe("consent bridge", () => {
     expect(result.error).toContain("consent_record failed");
     expect(result.errorCode).toBe("consent_required");
     expect(result.errorStatus).toBe(403);
+  });
+});
+
+describe("consent reconciliation helper", () => {
+  it("flags local-valid/backend-invalid mismatches but not preview mock or invalid local state", () => {
+    const invalid = { ...recorded, valid: false, state: "missing" };
+    const mock = { ...recorded, valid: false, state: "mock" };
+    expect(backendConsentMismatch(true, true, invalid)).toBe(true);
+    expect(backendConsentMismatch(true, true, mock)).toBe(false);
+    expect(backendConsentMismatch(true, false, invalid)).toBe(false);
+    expect(backendConsentMismatch(false, true, invalid)).toBe(false);
+    expect(backendConsentMismatch(true, true, recorded)).toBe(false);
   });
 });

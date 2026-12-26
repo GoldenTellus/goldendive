@@ -31,3 +31,18 @@ export function consentStatusUnavailable(
     error: `${command} command failed: ${message}`,
   };
 }
+
+/** True when local onboarding says consent is valid but the Tauri backend disagrees. */
+export function backendConsentMismatch(
+  localValid: boolean,
+  hasLocalConsent: boolean,
+  backend: ConsentStatusView | null,
+): boolean {
+  return (
+    backend !== null &&
+    backend.state !== "mock" &&
+    hasLocalConsent &&
+    localValid &&
+    !backend.valid
+  );
+}
