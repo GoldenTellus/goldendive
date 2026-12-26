@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -16,6 +20,7 @@ jobs:
   rust:
     name: rust (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -30,15 +35,16 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Clippy
         if: runner.os == 'macOS'
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test (all platforms)
-        run: cargo test --workspace --all-targets
+        run: cargo test --workspace --all-targets --locked
 
   native-macos-helper:
     name: native macOS helper (swift test)
     # macOS arm64 hosted runners are capacity-constrained; intel runner validates
     # build/tests on CI while arm64 is covered locally (target arm64 macOS 14+).
     runs-on: macos-15-intel
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Swift test
@@ -51,6 +57,7 @@ jobs:
   native-vhid-bridge:
     name: native VHID bridge + installer scripts
     runs-on: macos-15-intel
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Shell syntax
@@ -67,13 +74,18 @@ jobs:
     # Frontend job runs on ubuntu to avoid macOS hosted runner queue delays;
     # Tauri Rust tests run in the desktop-tauri macOS job below.
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
       - name: Install frontend dependencies
         run: npm ci --prefix apps/desktop
+      - name: Production dependency audit
+        run: npm audit --omit=dev --audit-level=high --prefix apps/desktop
       - name: Frontend tests + build
         run: |
           npm test --prefix apps/desktop
@@ -82,21 +94,25 @@ jobs:
   desktop-tauri:
     name: desktop Tauri Rust (fmt/clippy/test)
     runs-on: macos-15-intel
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - name: Lockfile metadata check
+        run: cargo metadata --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --format-version 1 >/dev/null
       - name: Format check
         run: cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check
       - name: Clippy
-        run: cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
+        run: cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets --locked -- -D warnings
       - name: Test
-        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets --locked
 
   native-input-relay:
     name: native input relay + T1-T8 probe
     runs-on: macos-15-intel
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Build and test input relay/probe (x86_64 cross-target for runner)
@@ -105,12 +121,19 @@ jobs:
   security-supply-chain:
     name: security (cargo audit + deny)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install cargo-audit and cargo-deny
-        run: cargo install --locked cargo-audit cargo-deny
-      - name: cargo audit
+      - name: Install cargo-audit and cargo-deny (pinned)
+        run: |
+          cargo install --locked cargo-audit@0.23.0
+          cargo install --locked cargo-deny@0.22.3
+      - name: cargo audit (workspace)
         run: cargo audit
-      - name: cargo deny check
+      - name: cargo audit (Tauri lockfile)
+        run: cargo audit --file apps/desktop/src-tauri/Cargo.lock
+      - name: cargo deny check (workspace)
         run: cargo deny check
+      - name: cargo deny check (Tauri lockfile)
+        run: cargo deny --manifest-path apps/desktop/src-tauri/Cargo.toml check

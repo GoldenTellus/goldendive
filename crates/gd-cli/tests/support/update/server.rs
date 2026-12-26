@@ -122,9 +122,6 @@ impl TestServer {
         F: Fn(&RequestInfo) -> ResponseSpec + Send + Sync + 'static,
     {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind test server");
-        listener
-            .set_nonblocking(true)
-            .expect("nonblocking listener");
         let addr = listener.local_addr().expect("local addr");
         let log = Arc::new(Mutex::new(Vec::new()));
         let active = Arc::new(AtomicUsize::new(0));
@@ -135,22 +132,25 @@ impl TestServer {
         let active_thread = active.clone();
         let max_thread = max_concurrent.clone();
         let stop_thread = stop.clone();
-        let handle = thread::spawn(move || {
-            while !stop_thread.load(Ordering::Relaxed) {
-                match listener.accept() {
-                    Ok((stream, _)) => {
-                        let handler = handler.clone();
-                        let log = log_thread.clone();
-                        let active = active_thread.clone();
-                        let max = max_thread.clone();
-                        thread::spawn(move || {
-                            let _ = handle_connection(stream, handler, log, active, max);
-                        });
+        let handle = thread::spawn(move || loop {
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    if stop_thread.load(Ordering::Relaxed) {
+                        break;
                     }
-                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                        thread::sleep(Duration::from_millis(3));
+                    let handler = handler.clone();
+                    let log = log_thread.clone();
+                    let active = active_thread.clone();
+                    let max = max_thread.clone();
+                    thread::spawn(move || {
+                        let _ = handle_connection(stream, handler, log, active, max);
+                    });
+                }
+                Err(_) => {
+                    if stop_thread.load(Ordering::Relaxed) {
+                        break;
                     }
-                    Err(_) => break,
+                    thread::sleep(Duration::from_millis(5));
                 }
             }
         });
