@@ -429,6 +429,7 @@ dependencies = [
  "gd-macos-client",
  "gd-mcp",
  "gd-platform",
+ "gd-plugin",
  "gd-protocol",
  "gd-trace",
  "reqwest",
