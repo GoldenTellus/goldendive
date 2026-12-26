@@ -14,7 +14,7 @@ export const enOnboarding = {
   "onboarding.step.voice": "Voice",
   "onboarding.step.shortcuts": "Shortcuts",
   "onboarding.demoPermissions": "Read-only macOS preflight is real in the Tauri macOS build; all other permission grants, helpers and driver installs are owner steps only. This shell never triggers prompts or changes TCC.",
-  "onboarding.demoFlow": "Onboarding progress and consent are saved to localStorage on every step. Restarting restores progress but never implies consent. Backend session creation and frame capture are not wired here; before consent the UI gate reports zero session / zero frames.",
+  "onboarding.demoFlow": "Onboarding progress and consent are saved to localStorage on every step; in the Tauri app consent is also stored in an owner-only backend consent.json. Restarting restores progress but never implies consent. Before consent the UI gate and backend session/voice gate report zero session / zero capture.",
   "onboarding.resumed": "Resumed saved onboarding progress ({seen}/{total} steps). Gates are re-evaluated on every launch and any stale consent is rejected.",
   "onboarding.legacy": "Old stored consent was not honored (legacy format). The disclosure step requires fresh explicit consent.",
   "onboarding.recipientsChanged": "Recipients changed since consent was recorded. Re-consent is required before continuing.",

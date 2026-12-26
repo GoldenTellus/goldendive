@@ -14,7 +14,7 @@ export const enPanels = {
   "about.relayHint": "Parsed from the relay control-socket status reply.",
   "about.sessionState": "Session state",
   "about.consentGate": "Consent / onboarding gate",
-  "about.consentGateHint": "Onboarding progress {seen}/{total}. UI gate only; the session service requires a reachable helper and Rust/SafetyGate stays authoritative for confirmations/drive consent.",
+  "about.consentGateHint": "Onboarding progress {seen}/{total}. Backend consent.json gate + UI gate; the session service requires a reachable helper and Rust/SafetyGate stays authoritative for confirmations/drive consent.",
   "about.consentValid": "consent valid ({count} recipients)",
   "about.consentState": "consent {reason}",
   "about.sessionAllowed": "session allowed by consent",

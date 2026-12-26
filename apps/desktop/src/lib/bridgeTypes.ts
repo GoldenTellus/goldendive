@@ -9,6 +9,7 @@ import {
 import type { HelperLifecycleStatus } from "./helperLifecycle";
 import type { PanelId, PanelSnapshot } from "./panelWindows";
 import type { ProviderConfigInput, ProviderConfigView } from "./providerConfig";
+import type { ConsentStatusView } from "./consent";
 import type {
   VoiceDispatchMode,
   VoiceDispatchView,
@@ -296,6 +297,9 @@ export const TAURI_COMMANDS = [
   "helper_status",
   "provider_config_get",
   "provider_config_save",
+  "consent_status",
+  "consent_record",
+  "consent_revoke",
   "voice_status",
   "voice_start",
   "voice_poll",
@@ -349,6 +353,9 @@ export interface DesktopBridge {
   stopHelper(): Promise<BridgeData<HelperLifecycleStatus>>;
   getProviderConfig(): Promise<BridgeData<ProviderConfigView>>;
   saveProviderConfig(input: ProviderConfigInput): Promise<BridgeData<ProviderConfigView>>;
+  getConsentStatus(): Promise<BridgeData<ConsentStatusView>>;
+  recordConsent(recipients: string[], disclosureVersion: number): Promise<BridgeData<ConsentStatusView>>;
+  revokeConsent(): Promise<BridgeData<ConsentStatusView>>;
   voiceStatus(): Promise<BridgeData<VoiceStatusView>>;
   voiceStart(input?: VoiceStartRequest): Promise<BridgeData<VoiceOutcomeView>>;
   voicePoll(): Promise<BridgeData<VoiceOutcomeView>>;

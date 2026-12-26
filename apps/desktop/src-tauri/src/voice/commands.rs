@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
 
+use crate::consent::ConsentService;
 use crate::session::{SessionService, SESSION_STATE_EVENT};
 use crate::voice::dispatch::{dispatch_turns, VoiceDispatchRequest, VoiceDispatchView};
 use crate::voice::error::VoiceError;
@@ -48,13 +49,29 @@ pub async fn voice_status(
         .map_err(|_| VoiceError::internal("voice_status task failed"))
 }
 
+fn require_voice_consent(consent: &ConsentService) -> Result<(), VoiceError> {
+    let status = consent.status();
+    if status.valid {
+        return Ok(());
+    }
+    Err(VoiceError::new(
+        403,
+        "consent_required",
+        status.error.unwrap_or_else(|| {
+            "first-use disclosure consent is required before voice capture".into()
+        }),
+    ))
+}
+
 /// Tauri command: start a voice session (helper capture + cloud STT + helper TTS).
 #[tauri::command]
 pub async fn voice_start(
     app: AppHandle,
     service: State<'_, Arc<VoiceService>>,
+    consent: State<'_, Arc<ConsentService>>,
     request: Option<VoiceStartRequest>,
 ) -> Result<VoiceOutcomeView, VoiceError> {
+    require_voice_consent(consent.inner())?;
     let service = service.inner().clone();
     let request = request.unwrap_or_default();
     run_blocking(app, service, move |service| service.start(request)).await
@@ -153,4 +170,37 @@ pub async fn voice_dispatch_turns(
         let _ = app.emit(SESSION_STATE_EVENT, &event);
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct TempDir(std::path::PathBuf);
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn voice_start_consent_gate_blocks_until_recorded() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("gd-voice-consent-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let temp = TempDir(dir);
+        let consent = ConsentService::with_path(temp.0.join("consent.json"));
+        let error = require_voice_consent(&consent).unwrap_err();
+        assert_eq!(error.status, 403);
+        assert_eq!(error.code, "consent_required");
+        consent
+            .record(
+                vec!["api.openai.com".into()],
+                crate::consent::DISCLOSURE_VERSION,
+            )
+            .unwrap();
+        assert!(require_voice_consent(&consent).is_ok());
+    }
 }

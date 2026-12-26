@@ -171,7 +171,7 @@ export function StatusSummary({ backend, onboarding, resumeNotice, onNavigate }:
         </Row>
         <Row
           label={t("home.consentGate")}
-          hint="Consent is a UI gate; the session service still requires a reachable helper and runs dry-run by default. Rust SafetyGate stays authoritative for confirmations and drive consent."
+          hint="Consent is enforced by the Rust session/voice gate (consent.json) and the UI gate; the session service still requires a reachable helper and runs dry-run by default. Rust SafetyGate stays authoritative for confirmations and drive consent."
         >
           <StatusPill tone={gate.sessionAllowed ? "ok" : "bad"}>
             {gate.sessionAllowed ? t("home.sessionAllowed") : t("home.sessionBlocked")}

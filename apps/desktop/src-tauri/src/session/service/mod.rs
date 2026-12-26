@@ -20,6 +20,7 @@ use gd_mcp::{
 use gd_protocol::Mode;
 use serde_json::{json, Map, Value};
 
+use crate::consent::ConsentService;
 use crate::helper::SharedHelperAuth;
 use crate::probe;
 use crate::session::error::SessionError;
@@ -52,6 +53,7 @@ pub struct SessionService {
     state: Mutex<ServiceState>,
     submit_lock: Mutex<()>,
     pub(super) store: Option<Arc<TaskStore>>,
+    consent: Option<Arc<ConsentService>>,
 }
 
 impl SessionService {
@@ -97,7 +99,15 @@ impl SessionService {
             state: Mutex::new(ServiceState::default()),
             submit_lock: Mutex::new(()),
             store: None,
+            consent: None,
         }
+    }
+
+    /// Attach the backend-persisted first-use consent gate. Without it the
+    /// service is a lower-level/test harness; the desktop host always attaches it.
+    pub fn with_consent(mut self, consent: Arc<ConsentService>) -> Self {
+        self.consent = Some(consent);
+        self
     }
 
     pub fn runtime(&self) -> &Arc<DesktopTaskRuntime> {
@@ -161,6 +171,22 @@ impl SessionService {
     }
 
     pub fn submit_task(&self, request: SubmitTaskRequest) -> Result<SessionTaskView, SessionError> {
+        if let Some(consent) = &self.consent {
+            let status = consent.status();
+            if !status.valid {
+                let detail = status.error.clone().unwrap_or_else(|| {
+                    format!(
+                        "first-use disclosure consent is required before starting a session ({})",
+                        status.state
+                    )
+                });
+                return Err(SessionError::new(
+                    403,
+                    "consent_required",
+                    self.redactor().sanitize(&detail),
+                ));
+            }
+        }
         let mode = mode_from_str(request.mode.as_deref()).map_err(|failure| {
             SessionError::new(
                 400,
