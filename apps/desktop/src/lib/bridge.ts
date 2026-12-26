@@ -43,6 +43,11 @@ import {
   type TraceSettingsView,
 } from "./traceSettings";
 import {
+  skillsSettingsUnavailable,
+  type SkillDetailView,
+  type SkillsSettingsView,
+} from "./skillsSettings";
+import {
   browserSettingsUnavailable,
   type BrowserSettingsView,
 } from "./browserSettings";
@@ -395,6 +400,42 @@ export function createTauriBridge(
       };
     }
   }
+  async function skillsSettingsCall(
+    command: string,
+    args?: Record<string, unknown>,
+  ): Promise<BridgeData<SkillsSettingsView>> {
+    try {
+      const data =
+        args === undefined
+          ? await invokeFn<SkillsSettingsView>(command)
+          : await invokeFn<SkillsSettingsView>(command, args);
+      return { data, source: "tauri" };
+    } catch (error) {
+      const info = normalizeError(error);
+      return {
+        data: skillsSettingsUnavailable(info.message, info.code ?? "ipc_error", command),
+        source: "tauri",
+        error: `${command} failed: ${info.message}`,
+        errorCode: info.code,
+        errorStatus: info.status,
+      };
+    }
+  }
+  async function skillReadCall(id: string): Promise<BridgeData<SkillDetailView | null>> {
+    try {
+      const data = await invokeFn<SkillDetailView>("skills_settings_read", { id });
+      return { data, source: "tauri" };
+    } catch (error) {
+      const info = normalizeError(error);
+      return {
+        data: null,
+        source: "tauri",
+        error: `skills_settings_read failed: ${info.message}`,
+        errorCode: info.code,
+        errorStatus: info.status,
+      };
+    }
+  }
   async function browserSettingsCall(
     command: string,
     args?: Record<string, unknown>,
@@ -543,6 +584,8 @@ export function createTauriBridge(
         (message) => traceSettingsUnavailable(message, "ipc_error", "traces_settings_get"),
         limit === undefined ? undefined : { limit },
       ),
+    getSkillsSettings: () => skillsSettingsCall("skills_settings_get"),
+    readSkill: (id: string) => skillReadCall(id),
     getBrowserSettings: () => browserSettingsCall("browser_settings_get"),
     setBrowserEnabled: (browser: string, enabled: boolean) =>
       browserSettingsCall("browser_settings_set", { browser, enabled }),

@@ -49,6 +49,10 @@ import {
   traceSettingsUnavailable,
 } from "./traceSettings";
 import {
+  MOCK_SKILLS_SETTINGS_DETAIL,
+  skillsSettingsUnavailable,
+} from "./skillsSettings";
+import {
   MOCK_BROWSER_SETTINGS_DETAIL,
   browserSettingsUnavailable,
 } from "./browserSettings";
@@ -330,6 +334,22 @@ export const mockBridge: DesktopBridge = {
       data: traceSettingsUnavailable(MOCK_TRACE_SETTINGS_DETAIL, "mock", "traces_settings_get"),
       source: "mock",
       error: MOCK_TRACE_SETTINGS_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async getSkillsSettings() {
+    return {
+      data: skillsSettingsUnavailable(MOCK_SKILLS_SETTINGS_DETAIL, "mock", "skills_settings_get"),
+      source: "mock",
+      error: MOCK_SKILLS_SETTINGS_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async readSkill() {
+    return {
+      data: null,
+      source: "mock",
+      error: MOCK_SKILLS_SETTINGS_DETAIL,
       errorCode: "mock",
     };
   },
