@@ -246,6 +246,12 @@ Dark Glisse styling (`data-theme="dark"`, `--lg-*` variables, Glisse components:
   (four-table stats, TTL/quota policy, explicit GC, explicit confirmation before
   clear; missing DB is read-only and not created on view; symlink DB fails
   closed). Web preview remains an explicit mock.
+- **Service & Support settings** (`src/components/settings/ServiceSupportPanels.tsx`):
+  `ServicePanel` renders the real Tauri backend snapshot (version/build,
+  helper/relay/session/permission probes, registered command count, explicit
+  refresh); `SupportPanel` shows the same snapshot plus consent/session gate and
+  a local copy-only diagnostics summary that omits keys, tokens, transcripts and
+  prompts. No upload, telemetry or file export.
 - **Panel monitor selection** (`src/components/panels/NativePanelsPanel.tsx`):
   calls Tauri `panel_monitors` in the Tauri runtime, shows a primary/auto plus
   per-monitor selector (name/primary/geometry/scale) and passes the validated monitor
