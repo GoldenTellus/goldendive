@@ -808,3 +808,106 @@ fn serve_records_bounded_mcp_client_usage_without_params() {
 
     handle.shutdown().unwrap();
 }
+
+#[test]
+fn serve_loads_plugins_and_executes_sample_and_excel_actions() {
+    let temp = TempDir::new("plugins-serve");
+    let config_dir = StatePaths::for_home(temp.path(), PlatformKind::current()).config_dir;
+    let plugins_dir = config_dir.join("plugins");
+    for plugin in ["sample-minimal", "excel"] {
+        let target = plugins_dir.join(plugin);
+        std::fs::create_dir_all(&target).unwrap();
+        let source = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../plugins")
+            .join(plugin)
+            .join("manifest.json");
+        std::fs::copy(&source, target.join("manifest.json")).unwrap();
+    }
+    let workspace = temp.path().join("workspace");
+    std::fs::create_dir_all(workspace.join("data")).unwrap();
+    std::fs::write(
+        workspace.join("data/sample.csv"),
+        "name,score\nAda,10\nLin,20\n",
+    )
+    .unwrap();
+
+    let options = ServeOptions {
+        home: Some(temp.path().to_path_buf()),
+        port: 0,
+        no_token: true,
+        helper_disabled: true,
+        project_dir: Some(workspace.clone()),
+        ..ServeOptions::default()
+    };
+    let handle = start(options).expect("start serve");
+    let url = handle.info().url.clone();
+    let init = http_client::post_json(
+        &url,
+        "/mcp",
+        None,
+        &json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+        Duration::from_secs(2),
+    )
+    .unwrap();
+    assert!(init["result"]["serverInfo"]["name"].is_string());
+
+    let echo = http_client::post_json(
+        &url,
+        "/mcp",
+        None,
+        &json!({
+            "jsonrpc":"2.0","id":2,"method":"tools/call",
+            "params":{"name":"execute_action","arguments":{"action_id":"sample.echo","input":{"text":"hello plugin"}}}
+        }),
+        Duration::from_secs(2),
+    )
+    .unwrap();
+    assert_eq!(echo["result"]["isError"], false, "{echo}");
+    assert_eq!(echo["result"]["structuredContent"]["echo"], "hello plugin");
+
+    let read = http_client::post_json(
+        &url,
+        "/mcp",
+        None,
+        &json!({
+            "jsonrpc":"2.0","id":3,"method":"tools/call",
+            "params":{"name":"execute_action","arguments":{"action_id":"excel.csv.read","input":{"path":"data/sample.csv"}}}
+        }),
+        Duration::from_secs(2),
+    )
+    .unwrap();
+    assert_eq!(read["result"]["isError"], false, "{read}");
+    assert_eq!(read["result"]["structuredContent"]["row_count"], 3);
+    assert_eq!(read["result"]["structuredContent"]["rows"][1][0], "Ada");
+
+    let list = http_client::post_json(
+        &url,
+        "/mcp",
+        None,
+        &json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"execute_action","arguments":{"action_id":"plugins.list","input":{}}}}),
+        Duration::from_secs(2),
+    )
+    .unwrap();
+    assert_eq!(list["result"]["isError"], false, "{list}");
+    let actions = list["result"]["structuredContent"]["actions"]
+        .as_array()
+        .unwrap();
+    assert!(actions.iter().any(|action| action["id"] == "sample.echo"));
+    assert!(actions
+        .iter()
+        .any(|action| action["id"] == "excel.csv.read"));
+    // Plugins never get to read outside the configured project dir.
+    let escape = http_client::post_json(
+        &url,
+        "/mcp",
+        None,
+        &json!({
+            "jsonrpc":"2.0","id":5,"method":"tools/call",
+            "params":{"name":"execute_action","arguments":{"action_id":"excel.csv.read","input":{"path":"../outside.csv"}}}
+        }),
+        Duration::from_secs(2),
+    )
+    .unwrap();
+    assert_eq!(escape["result"]["isError"], true, "{escape}");
+    handle.shutdown().unwrap();
+}

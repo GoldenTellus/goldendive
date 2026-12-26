@@ -18,4 +18,4 @@ pub use manifest::{
 pub use registry::PluginRegistry;
 pub use runtime::{PluginExecutor, PluginHost, PluginRuntime};
 pub use safe_fs::{validate_relative_path, SafeRoot};
-pub use verticals::{CompositeExecutor, ExcelExecutor, JianyingExecutor};
+pub use verticals::{CompositeExecutor, ExcelExecutor, JianyingExecutor, SampleExecutor};

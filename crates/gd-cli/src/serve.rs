@@ -2,7 +2,7 @@
 #![forbid(unsafe_code)]
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -14,6 +14,10 @@ use gd_mcp::policy::{AuthPolicy, HttpPolicy, SessionPolicy};
 use gd_mcp::{
     AgentTaskRuntime, ControlPlane, CoreToolHandler, McpHttpServer, McpServer, McpSessionStore,
     SessionConfig, TokenStore, DEFAULT_HTTP_TIMEOUT,
+};
+use gd_plugin::{
+    scan_plugins_dir, CompositeExecutor, ExcelExecutor, JianyingExecutor, PluginError,
+    PluginExecutor, PluginRegistry, PluginRuntime, SampleExecutor,
 };
 use gd_protocol::Mode;
 use serde_json::{json, Value};
@@ -41,6 +45,7 @@ pub fn help() -> String {
         "  --mode MODE              dry-run (default) | guide | background; drive is refused",
         "  --readonly               handler refuses mutating MCP steps",
         "  --config PATH            explicit config.json (default: config_dir/config.json)",
+        "  --project-dir PATH       project root for file plugins (Excel/Jianying); without it only sample plugin executes",
         "  --home DIR               resolve config/state paths under DIR",
         "  --json                   startup status line as JSON",
         "graceful shutdown on SIGINT/SIGTERM or POST /shutdown; tokens are never included in output",
@@ -63,6 +68,7 @@ pub struct ServeOptions {
     pub mode: Mode,
     pub readonly: bool,
     pub config_path: Option<PathBuf>,
+    pub project_dir: Option<PathBuf>,
     pub home: Option<PathBuf>,
     pub connection_timeout: Duration,
     pub sse_keep_alive: Duration,
@@ -85,6 +91,7 @@ impl Default for ServeOptions {
             mode: Mode::DryRun,
             readonly: false,
             config_path: None,
+            project_dir: None,
             home: None,
             connection_timeout: DEFAULT_HTTP_TIMEOUT,
             sse_keep_alive: Duration::from_secs(15),
@@ -289,6 +296,76 @@ fn resolve_origin(options: &ServeOptions) -> Result<(OriginPolicy, String), CliE
     ))
 }
 
+struct UnavailableProjectExecutor;
+
+impl PluginExecutor for UnavailableProjectExecutor {
+    fn execute(
+        &self,
+        action: &gd_plugin::PluginAction,
+        _args: &Value,
+    ) -> Result<Value, PluginError> {
+        Err(PluginError::Unsupported(format!(
+            "plugin action {} requires --project-dir",
+            action.id
+        )))
+    }
+}
+
+/// Load valid manifests from `config_dir/plugins` (symlink-safe scanner) and
+/// bind the executable verticals. Invalid manifests are skipped; without
+/// `--project-dir` only the in-memory sample plugin can execute (file plugins
+/// fail closed with an explicit plugin_unsupported error).
+fn build_plugin_runtime(
+    config_dir: &Path,
+    project_dir: Option<&Path>,
+) -> Result<Option<Arc<PluginRuntime>>, CliError> {
+    let plugins_dir = config_dir.join("plugins");
+    let meta = match std::fs::symlink_metadata(&plugins_dir) {
+        Ok(meta) => meta,
+        Err(_) => return Ok(None),
+    };
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return Ok(None);
+    }
+    let scanned = match scan_plugins_dir(&plugins_dir) {
+        Ok(scanned) => scanned,
+        Err(_) => return Ok(None),
+    };
+    let mut registry = PluginRegistry::new();
+    for entry in scanned {
+        if entry.result.is_err() {
+            continue;
+        }
+        let _ = registry.load_from_dir(&entry.dir);
+    }
+    if registry.manifests().is_empty() {
+        return Ok(None);
+    }
+    let executors: Vec<Box<dyn PluginExecutor>> = match project_dir {
+        Some(dir) => {
+            let excel = ExcelExecutor::new(dir).map_err(|error| {
+                CliError::InvalidArgs(format!("project dir: {}", error.message()))
+            })?;
+            let jianying = JianyingExecutor::new(dir).map_err(|error| {
+                CliError::InvalidArgs(format!("project dir: {}", error.message()))
+            })?;
+            vec![
+                Box::new(SampleExecutor),
+                Box::new(excel),
+                Box::new(jianying),
+            ]
+        }
+        None => vec![
+            Box::new(SampleExecutor),
+            Box::new(UnavailableProjectExecutor),
+        ],
+    };
+    Ok(Some(Arc::new(PluginRuntime::from_executor(
+        registry,
+        CompositeExecutor::new(executors),
+    ))))
+}
+
 /// Start the loopback server in a background thread and return its handle.
 pub fn start(mut options: ServeOptions) -> Result<ServeHandle, CliError> {
     if !options.host.is_loopback() {
@@ -325,7 +402,11 @@ pub fn start(mut options: ServeOptions) -> Result<ServeHandle, CliError> {
         },
         runtime_wired: false,
     };
-    let probe_handler = CoreToolHandler::new();
+    let plugin_runtime = build_plugin_runtime(&paths.config_dir, options.project_dir.as_deref())?;
+    let mut probe_handler = CoreToolHandler::new();
+    if let Some(runtime) = plugin_runtime.clone() {
+        probe_handler = probe_handler.with_plugin_runtime(runtime);
+    }
     let catalog = probe_handler.catalog().clone();
     let backend: Option<Arc<dyn gd_mcp::RuntimeBackend>> = helper_path.as_ref().map(|path| {
         Arc::new(runtime::live_backend(path, options.helper_token.clone()))
@@ -438,6 +519,7 @@ pub fn start(mut options: ServeOptions) -> Result<ServeHandle, CliError> {
     let handler_mode = options.mode;
     let handler_readonly = options.readonly;
     let handler_backend = backend;
+    let handler_plugins = plugin_runtime.clone();
     let join = thread::Builder::new()
         .name("goldendive-serve".into())
         .spawn(move || {
@@ -445,6 +527,9 @@ pub fn start(mut options: ServeOptions) -> Result<ServeHandle, CliError> {
                 .with_mode(handler_mode)
                 .with_readonly(handler_readonly)
                 .with_browser_controller(browser_controller);
+            if let Some(runtime) = handler_plugins {
+                handler = handler.with_plugin_runtime(runtime);
+            }
             if let Some(backend) = handler_backend {
                 handler = handler.with_backend(backend);
             }
@@ -539,6 +624,14 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
                 "--config" => {
                     options.config_path = Some(PathBuf::from(args::option_value(
                         args, &mut i, inline, "--config",
+                    )?));
+                }
+                "--project-dir" => {
+                    options.project_dir = Some(PathBuf::from(args::option_value(
+                        args,
+                        &mut i,
+                        inline,
+                        "--project-dir",
                     )?));
                 }
                 "--home" => {

@@ -21,6 +21,7 @@ gd-live = { path = "../gd-live" }
 gd-macos-client = { path = "../gd-macos-client" }
 gd-mcp = { path = "../gd-mcp" }
 gd-platform = { path = "../gd-platform" }
+gd-plugin = { path = "../gd-plugin" }
 gd-trace = { path = "../gd-trace" }
 gd-protocol = { path = "../gd-protocol" }
 serde.workspace = true
