@@ -140,6 +140,10 @@ export const enPanels = {
   "native.limited": "Limited / unsupported:",
   "native.pointOff": "Point is off by default. Enable it in Settings → Point overlay to open this panel.",
   "native.specMeta": "spec {spec} · level {level} · key {key} · sharing {sharing} · route {route}",
+  "native.monitorAria": "Panel monitor",
+  "native.monitorAuto": "Primary / automatic",
+  "native.monitorCount": "{count} monitor(s) detected",
+  "native.monitorHint": "The selected monitor is used when opening or repositioning panel windows; automatic uses the primary monitor.",
 
   "helper.title": "Helper process",
   "helper.subtitle": "Explicit local helper lifecycle · no auto-start on app launch · token kept in memory only",

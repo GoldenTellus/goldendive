@@ -108,7 +108,7 @@
 
 ### 2.7 UI / UX（H-01..H-04；OS-32；SD-25/28/35；SKY-13；X-06/19/25）
 - Glisse 组件集成测试（Vitest）；主题 `--lg-*`；明/暗；三语（en/zh-Hans/zh-Hant）。
-- 窗口行为：HUD 非激活/fresh-steer-continueLast/⌘N/70–160%/拖≥3pt/点击取 key/点外关/Esc 顺序；Overlay 不抢焦点/点击穿透/贴边折返/显式 sharingType=.none 探针；多屏；灵动岛 11 态；确认 UI 默认 3s（1–10）vs API 60s（/agent/task 5–900 默认 300）/hover/manualOnly/无 Return/Esc=拒绝/语音确认不可用提示；Esc 单次停朗读清 ink、1s 双击 killAll 矩阵；三问可测字段；六时钟 see/send/think/act/app/check + waiting 拆分与展示位置。
+- 窗口行为：HUD 非激活/fresh-steer-continueLast/⌘N/70–160%/拖≥3pt/点击取 key/点外关/Esc 顺序；Overlay 不抢焦点/点击穿透/贴边折返/显式 sharingType=.none 探针；多屏（Tauri `panel_monitors` 返回消毒后的显示器列表，`NativePanelsPanel` 提供显示器选择器并经 `open_panel(kind, monitor)` 应用 placement；所有屏幕同时 overlay 仍残余）；灵动岛 11 态；确认 UI 默认 3s（1–10）vs API 60s（/agent/task 5–900 默认 300）/hover/manualOnly/无 Return/Esc=拒绝/语音确认不可用提示；Esc 单次停朗读清 ink、1s 双击 killAll 矩阵；三问可测字段；六时钟 see/send/think/act/app/check + waiting 拆分与展示位置。
 - 权限引导：顺序 AX→录屏→麦克风→输入监控 + 驱动扩展（重复授权策略/`tccutil` 白名单）；拖拽仅 AX/录屏、吸附、helper 0.4s/10s 与权限 HUD 频率分开、断点恢复、授权后重启、撤销恢复、TCC 清理双条件、三态菜单图标 0/2、1/2、2/2。
 - Onboarding 7 页：欢迎 → 首次披露/接收方同意 → 模型-BYOK → 本地模型下载 → 权限（4 项+驱动扩展）→ 语音 → 快捷键；门槛不可跳、重启不隐含同意、consent 覆盖、断点恢复；同意前零会话/零抓帧。
 - Settings 14 面板：General/Safety & Privacy/About/Shortcuts/Voice/Skills/Memory/Model/Connected Agents/Service/Permissions/Browsers/HistoryTraces/Support（Account/Purchase 删除、Support 本地化、Skills/Memory 本地化）；搜索；URL scheme set；Connected Agents 12 客户端预设。

@@ -12,6 +12,7 @@ import {
   panelCapabilitiesFor,
   panelEntryFor,
   panelLimitationsFor,
+  panelMonitorLabel,
   panelRouteFor,
   panelSpecFor,
   parsePanelRoute,
@@ -52,6 +53,31 @@ describe("panel spec mapping mirrors the Rust backend", () => {
     expect(panelSpecFor("output")).toEqual(specFor("output"));
     expect(PANEL_TITLES.taskboard).toBe("Task board");
     expect(PANEL_WINDOW_LABELS.point).toBe("panel-point");
+  });
+
+  it("formats monitor labels for the selector with primary and geometry details", () => {
+    expect(
+      panelMonitorLabel({
+        index: 0,
+        name: "Built-in Display",
+        width: 3024,
+        height: 1964,
+        scaleFactor: 2,
+        position: { x: 0, y: 0 },
+        primary: true,
+      }),
+    ).toBe("Built-in Display (primary) · 3024×1964 @2.00x");
+    expect(
+      panelMonitorLabel({
+        index: 2,
+        name: null,
+        width: 1920,
+        height: 1080,
+        scaleFactor: 1,
+        position: { x: 0, y: 0 },
+        primary: false,
+      }),
+    ).toBe("Display 3 · 1920×1080 @1.00x");
   });
 
   it("derives safe defaults: overlay click-through/private, HUD/output readOnly, point off", () => {

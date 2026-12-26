@@ -228,6 +228,11 @@ Dark Glisse styling (`data-theme="dark"`, `--lg-*` variables, Glisse components:
 - **Settings persistence** (`src/lib/settings.ts`): confirmation seconds/manualOnly,
   capture mode/private/model-visible, output card timeout, voice settings, point
   settings; clamped and sanitized on load.
+- **Panel monitor selection** (`src/components/panels/NativePanelsPanel.tsx`):
+  calls Tauri `panel_monitors` in the Tauri runtime, shows a primary/auto plus
+  per-monitor selector (name/primary/geometry/scale) and passes the validated monitor
+  index to `open_panel`; web preview leaves the selector unavailable and claims no OS
+  monitor list.
 
 ## Real vs mock / stub boundaries
 

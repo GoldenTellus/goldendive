@@ -421,6 +421,55 @@ describe("Tauri panel window command mapping", () => {
     ]);
   });
 
+  it("maps panel_monitors and optional monitor index into open_panel", async () => {
+    const calls: Array<{ command: string; args?: Record<string, unknown> }> = [];
+    const monitors = [
+      {
+        index: 0,
+        name: "Built-in Display",
+        width: 3024,
+        height: 1964,
+        scaleFactor: 2,
+        position: { x: 0, y: 0 },
+        primary: true,
+      },
+      {
+        index: 1,
+        name: "External",
+        width: 2560,
+        height: 1440,
+        scaleFactor: 1,
+        position: { x: 3024, y: 0 },
+        primary: false,
+      },
+    ];
+    const open = createPanelSnapshot({
+      supported: true,
+      platform: "macos",
+      open: { draw: { visible: true } },
+    });
+    const bridge = createTauriBridge(async <T,>(
+      command: string,
+      args?: Record<string, unknown>,
+    ): Promise<T> => {
+      calls.push({ command, args });
+      if (command === "panel_monitors") return monitors as T;
+      if (command === "open_panel") return open as T;
+      throw new Error(`unexpected ${command}`);
+    });
+
+    const list = await bridge.getPanelMonitors();
+    expect(list.source).toBe("tauri");
+    expect(list.data).toHaveLength(2);
+    expect(list.data[0].primary).toBe(true);
+    const opened = await bridge.openPanel("draw", 1);
+    expect(opened.data.panels.find((panel) => panel.kind === "draw")?.open).toBe(true);
+    expect(calls).toEqual([
+      { command: "panel_monitors", args: undefined },
+      { command: "open_panel", args: { kind: "draw", monitor: 1 } },
+    ]);
+  });
+
   it("returns structured unavailable panel state on IPC rejection instead of mock success", async () => {
     const bridge = createTauriBridge(async () => {
       throw new Error("ipc unavailable");

@@ -7,7 +7,7 @@ import {
   WindowKind,
 } from "./panels";
 import type { HelperLifecycleStatus } from "./helperLifecycle";
-import type { PanelId, PanelSnapshot } from "./panelWindows";
+import type { PanelId, PanelMonitor, PanelSnapshot } from "./panelWindows";
 import type { ProviderConfigInput, ProviderConfigView } from "./providerConfig";
 import type { ConsentStatusView } from "./consent";
 import type {
@@ -281,6 +281,7 @@ export const TAURI_COMMANDS = [
   "permission_status",
   "panel_specs",
   "panel_state",
+  "panel_monitors",
   "open_panel",
   "close_panel",
   "hide_panels",
@@ -334,7 +335,8 @@ export interface DesktopBridge {
   getPermissionStatus(): Promise<BridgeData<PermissionStatus>>;
   getPanelSpecs(): Promise<BridgeData<PanelSpecDto[]>>;
   getPanelState(): Promise<BridgeData<PanelSnapshot>>;
-  openPanel(kind: PanelId): Promise<BridgeData<PanelSnapshot>>;
+  getPanelMonitors(): Promise<BridgeData<PanelMonitor[]>>;
+  openPanel(kind: PanelId, monitor?: number): Promise<BridgeData<PanelSnapshot>>;
   closePanel(kind: PanelId): Promise<BridgeData<PanelSnapshot>>;
   hidePanels(): Promise<BridgeData<PanelSnapshot>>;
   setPanelClickThrough(kind: PanelId, clickThrough: boolean): Promise<BridgeData<PanelSnapshot>>;

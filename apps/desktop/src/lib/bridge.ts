@@ -36,6 +36,7 @@ import {
   PANEL_STATE_EVENT,
   createUnavailablePanelSnapshot,
   type PanelId,
+  type PanelMonitor,
   type PanelSnapshot,
 } from "./panelWindows";
 import {
@@ -376,7 +377,9 @@ export function createTauriBridge(
     // frontend mirror rather than claiming a Tauri gd-desktop spec result.
     getPanelSpecs: () => call("panel_specs", () => []),
     getPanelState: () => call("panel_state", unavailablePanels),
-    openPanel: (kind: PanelId) => call("open_panel", unavailablePanels, { kind }),
+    getPanelMonitors: () => call<PanelMonitor[]>("panel_monitors", () => []),
+    openPanel: (kind: PanelId, monitor?: number) =>
+      call("open_panel", unavailablePanels, monitor === undefined ? { kind } : { kind, monitor }),
     closePanel: (kind: PanelId) => call("close_panel", unavailablePanels, { kind }),
     hidePanels: () => call("hide_panels", unavailablePanels),
     setPanelClickThrough: (kind: PanelId, clickThrough: boolean) =>

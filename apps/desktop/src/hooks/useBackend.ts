@@ -30,7 +30,7 @@ export interface BackendSnapshot {
   refreshingPermissions: boolean;
   refreshPermissions: () => Promise<void>;
   refreshAll: () => Promise<void>;
-  openPanel: (kind: PanelId) => Promise<void>;
+  openPanel: (kind: PanelId, monitor?: number) => Promise<void>;
   closePanel: (kind: PanelId) => Promise<void>;
   hidePanels: () => Promise<void>;
   setPanelClickThrough: (kind: PanelId, clickThrough: boolean) => Promise<void>;
@@ -123,7 +123,7 @@ export function useBackend(): BackendSnapshot {
   );
 
   const openPanel = useCallback(
-    (kind: PanelId) => applyPanelResult(() => bridge.openPanel(kind)),
+    (kind: PanelId, monitor?: number) => applyPanelResult(() => bridge.openPanel(kind, monitor)),
     [applyPanelResult, bridge],
   );
   const closePanel = useCallback(
