@@ -8,6 +8,7 @@
 
 pub mod consent;
 pub mod helper;
+pub mod memory_settings;
 pub mod panel_specs;
 pub mod panel_windows;
 pub mod permissions;
@@ -32,6 +33,7 @@ pub fn run() {
     let consent_service = Arc::new(consent::ConsentService::from_environment());
     session_service = session_service.with_consent(consent_service.clone());
     let session_service = Arc::new(session_service);
+    let memory_settings = Arc::new(memory_settings::MemorySettingsService::from_environment());
     let voice_service = Arc::new(voice::VoiceService::from_environment_with_auth(
         helper_manager.shared_auth(),
     ));
@@ -43,6 +45,7 @@ pub fn run() {
         .manage(helper_manager)
         .manage(provider_config)
         .manage(consent_service)
+        .manage(memory_settings)
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -88,6 +91,9 @@ pub fn run() {
             consent::commands::consent_status,
             consent::commands::consent_record,
             consent::commands::consent_revoke,
+            memory_settings::commands::memory_settings_get,
+            memory_settings::commands::memory_settings_gc,
+            memory_settings::commands::memory_settings_clear,
             voice::commands::voice_status,
             voice::commands::voice_start,
             voice::commands::voice_poll,

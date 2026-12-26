@@ -10,6 +10,7 @@ import type { HelperLifecycleStatus } from "./helperLifecycle";
 import type { PanelId, PanelMonitor, PanelSnapshot } from "./panelWindows";
 import type { ProviderConfigInput, ProviderConfigView } from "./providerConfig";
 import type { ConsentStatusView } from "./consent";
+import type { MemoryActionView, MemorySettingsView } from "./memorySettings";
 import type {
   VoiceDispatchMode,
   VoiceDispatchView,
@@ -301,6 +302,9 @@ export const TAURI_COMMANDS = [
   "consent_status",
   "consent_record",
   "consent_revoke",
+  "memory_settings_get",
+  "memory_settings_gc",
+  "memory_settings_clear",
   "voice_status",
   "voice_start",
   "voice_poll",
@@ -358,6 +362,9 @@ export interface DesktopBridge {
   getConsentStatus(): Promise<BridgeData<ConsentStatusView>>;
   recordConsent(recipients: string[], disclosureVersion: number): Promise<BridgeData<ConsentStatusView>>;
   revokeConsent(): Promise<BridgeData<ConsentStatusView>>;
+  getMemorySettings(): Promise<BridgeData<MemorySettingsView>>;
+  gcMemory(): Promise<BridgeData<MemoryActionView>>;
+  clearMemory(confirm: boolean): Promise<BridgeData<MemoryActionView>>;
   voiceStatus(): Promise<BridgeData<VoiceStatusView>>;
   voiceStart(input?: VoiceStartRequest): Promise<BridgeData<VoiceOutcomeView>>;
   voicePoll(): Promise<BridgeData<VoiceOutcomeView>>;

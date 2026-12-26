@@ -39,6 +39,11 @@ import {
   consentStatusUnavailable,
   type ConsentStatusView,
 } from "./consent";
+import {
+  MOCK_MEMORY_SETTINGS_DETAIL,
+  memoryActionUnavailable,
+  memorySettingsUnavailable,
+} from "./memorySettings";
 import { MOCK_SESSION_DETAIL } from "./session";
 import { createMockSessionHistory, createMockSessionStatus } from "./sessionMock";
 import {
@@ -285,6 +290,30 @@ export const mockBridge: DesktopBridge = {
       data: consentStatusUnavailable(MOCK_CONSENT_DETAIL, "mock", "consent_revoke"),
       source: "mock",
       error: MOCK_CONSENT_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async getMemorySettings() {
+    return {
+      data: memorySettingsUnavailable(MOCK_MEMORY_SETTINGS_DETAIL, "mock", "memory_settings_get"),
+      source: "mock",
+      error: MOCK_MEMORY_SETTINGS_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async gcMemory() {
+    return {
+      data: memoryActionUnavailable(MOCK_MEMORY_SETTINGS_DETAIL, "mock", "memory_settings_gc"),
+      source: "mock",
+      error: MOCK_MEMORY_SETTINGS_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async clearMemory() {
+    return {
+      data: memoryActionUnavailable(MOCK_MEMORY_SETTINGS_DETAIL, "mock", "memory_settings_clear"),
+      source: "mock",
+      error: MOCK_MEMORY_SETTINGS_DETAIL,
       errorCode: "mock",
     };
   },
