@@ -152,6 +152,9 @@ fn consent_state_dir_fail_closed_when_symlink_or_loose() {
     assert!(view.error.unwrap_or_default().contains("symlink"));
     let error = service.record(vec![], DISCLOSURE_VERSION).unwrap_err();
     assert_eq!(error.code, "insecure_state_dir");
+    let revoke_error = service.revoke().unwrap_err();
+    assert_eq!(revoke_error.code, "insecure_state_dir");
+    assert!(real.join("consent.json").exists());
     std::fs::remove_file(&state).unwrap();
 
     std::fs::create_dir_all(&state).unwrap();

@@ -15,7 +15,10 @@ use std::path::{Path, PathBuf};
 use gd_platform::StatePaths;
 use serde::{Deserialize, Serialize};
 
-use store::{normalize_recipients, now_ms, read_record, reject_symlink_target, write_atomic};
+use store::{
+    normalize_recipients, now_ms, read_record, reject_symlink_target,
+    validate_existing_private_dir, write_atomic,
+};
 
 pub use commands::{consent_record, consent_revoke, consent_status};
 
@@ -166,6 +169,9 @@ impl ConsentService {
 
     pub fn revoke(&self) -> Result<ConsentStatusView, ConsentError> {
         let path = self.path()?;
+        if let Some(dir) = path.parent() {
+            validate_existing_private_dir(dir).map_err(ConsentError::invalid_for_dir)?;
+        }
         if let Ok(meta) = std::fs::symlink_metadata(path) {
             if !meta.file_type().is_symlink() && !meta.is_file() {
                 return Err(ConsentError::internal(

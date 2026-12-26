@@ -51,7 +51,7 @@ describe("consent bridge", () => {
     const bridge = createTauriBridge(async () => {
       throw { status: 403, code: "consent_required", message: "consent required" };
     });
-    const result = await bridge.recordConsent(["api.openai.com"]);
+    const result = await bridge.recordConsent(["api.openai.com"], 1);
     expect(result.source).toBe("tauri");
     expect(result.data.valid).toBe(false);
     expect(result.error).toContain("consent_record failed");

@@ -79,10 +79,8 @@ pub(super) fn reject_symlink_target(path: &Path) -> Result<(), ConsentError> {
 
 pub(super) fn read_record(path: &Path) -> Result<Option<ConsentRecord>, String> {
     if let Some(dir) = path.parent() {
-        match std::fs::symlink_metadata(dir) {
-            Ok(meta) => validate_private_dir(&meta)?,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(format!("inspect consent directory: {error}")),
+        if !validate_existing_private_dir(dir)? {
+            return Ok(None);
         }
     }
     let meta = match std::fs::symlink_metadata(path) {
@@ -201,6 +199,17 @@ fn ensure_private_dir(dir: &Path) -> Result<(), ConsentError> {
         ConsentError::internal(format!("inspect state dir {}: {error}", dir.display()))
     })?;
     validate_private_dir(&meta).map_err(ConsentError::invalid_for_dir)
+}
+
+pub(super) fn validate_existing_private_dir(dir: &Path) -> Result<bool, String> {
+    match std::fs::symlink_metadata(dir) {
+        Ok(meta) => {
+            validate_private_dir(&meta)?;
+            Ok(true)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(format!("inspect consent directory: {error}")),
+    }
 }
 
 fn validate_private_dir(meta: &std::fs::Metadata) -> Result<(), String> {

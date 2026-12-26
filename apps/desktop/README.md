@@ -41,8 +41,9 @@ names and stale versions fail closed). `SessionService::submit_task` and
 microphone capture when no valid backend consent exists. The onboarding consent
 step reads backend status on mount, records/revokes through the bridge, exposes
 a re-record action when local consent is valid but backend consent is missing or
-invalid, and the host revokes backend consent when a model/recipient change
-invalidates local consent. Limitation: the backend enforces acknowledgement and
+invalid; the app shell also fetches backend status and shows a global re-record
+banner for upgraded users on any screen, and revokes backend consent (surfacing
+failures) when a model/recipient change invalidates local consent. Limitation: the backend enforces acknowledgement and
 disclosure version; recomputing the recipient set from model/config selection
 and comparing it on submit is still UI/orchestration-enforced (the next step is
 passing the computed recipient set into the backend gate). In web preview the

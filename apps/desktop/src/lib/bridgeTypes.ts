@@ -354,7 +354,7 @@ export interface DesktopBridge {
   getProviderConfig(): Promise<BridgeData<ProviderConfigView>>;
   saveProviderConfig(input: ProviderConfigInput): Promise<BridgeData<ProviderConfigView>>;
   getConsentStatus(): Promise<BridgeData<ConsentStatusView>>;
-  recordConsent(recipients: string[], disclosureVersion?: number): Promise<BridgeData<ConsentStatusView>>;
+  recordConsent(recipients: string[], disclosureVersion: number): Promise<BridgeData<ConsentStatusView>>;
   revokeConsent(): Promise<BridgeData<ConsentStatusView>>;
   voiceStatus(): Promise<BridgeData<VoiceStatusView>>;
   voiceStart(input?: VoiceStartRequest): Promise<BridgeData<VoiceOutcomeView>>;

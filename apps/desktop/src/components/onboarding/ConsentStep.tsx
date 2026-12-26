@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Button, Checkbox } from "glisse";
 import { Notice, StatusPill } from "../ui";
 import { RecipientList } from "./RecipientList";
-import type { OnboardingState } from "../../lib/onboarding";
+import { DISCLOSURE_VERSION, type OnboardingState } from "../../lib/onboarding";
 import { acknowledgeConsent, evaluateConsent, revokeConsent } from "../../lib/onboarding";
 import { useI18n } from "../../hooks/useI18n";
 import { createBridge } from "../../lib/bridge";
@@ -48,7 +48,7 @@ export function ConsentStep({
     setBusy(true);
     const result = await createBridge().recordConsent(
       next.consent?.recipients ?? [],
-      next.consent?.disclosureVersion ?? 1,
+      next.consent?.disclosureVersion ?? DISCLOSURE_VERSION,
     );
     setBusy(false);
     setBackend(result.data);

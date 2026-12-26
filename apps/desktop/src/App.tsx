@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Button } from "glisse";
 import { useBackend } from "./hooks/useBackend";
 import { I18nProvider, translateFor } from "./hooks/useI18n";
 import { SCREENS, SCREEN_GROUPS, type ScreenId } from "./lib/screens";
@@ -6,8 +7,9 @@ import { SCREEN_ICONS } from "./components/icons";
 import { Notice, StatusPill } from "./components/ui";
 import { createMemoryStorage, getBrowserStorage } from "./lib/storage";
 import { loadOnboarding, saveOnboarding } from "./lib/onboardingStore";
-import { evaluateConsent, onboardingProgress, type OnboardingState } from "./lib/onboarding";
+import { acknowledgeConsent, evaluateConsent, onboardingProgress, type OnboardingState } from "./lib/onboarding";
 import { createBridge } from "./lib/bridge";
+import { backendConsentMismatch, type ConsentStatusView } from "./lib/consent";
 import { loadSettings, saveSettings, type DesktopSettings } from "./lib/settings";
 import { applyDocumentLocale, resolveLocale, type MessageKey } from "./lib/i18n";
 import { applyTheme, resolveTheme, watchSystemTheme } from "./lib/theme";
@@ -41,6 +43,9 @@ function Shell() {
   const [resumeNotice] = useState(() => initialOnboarding.restored);
   const [settings, setSettings] = useState<DesktopSettings>(() => loadSettings(storage));
   const [screen, setScreen] = useState<ScreenId>("home");
+  const [consentBackend, setConsentBackend] = useState<ConsentStatusView | null>(null);
+  const [consentBusy, setConsentBusy] = useState(false);
+  const [consentSyncError, setConsentSyncError] = useState<string | null>(null);
   const backend = useBackend();
   const locale = resolveLocale(settings.locale);
   const tr = useMemo(() => translateFor(locale), [locale]);
@@ -56,6 +61,18 @@ function Shell() {
     return watchSystemTheme(() => apply());
   }, [settings.theme]);
 
+  useEffect(() => {
+    let cancelled = false;
+    void createBridge()
+      .getConsentStatus()
+      .then((result) => {
+        if (!cancelled) setConsentBackend(result.data);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [onboarding.consent]);
+
   const applySettings = useCallback(
     (next: DesktopSettings) => {
       setSettings(next);
@@ -69,7 +86,14 @@ function Shell() {
       // Recipient/model changes invalidate local consent; revoke the backend
       // record too so a stale acknowledgement cannot authorize submissions.
       if (!evaluateConsent(next).valid && onboarding.consent) {
-        void createBridge().revokeConsent();
+        void createBridge()
+          .revokeConsent()
+          .then((result) => {
+            setConsentBackend(result.data);
+            setConsentSyncError(
+              result.source === "tauri" && result.error ? result.error : null,
+            );
+          });
       }
       setOnboarding(next);
       saveOnboarding(next, storage);
@@ -80,6 +104,28 @@ function Shell() {
   const navigate = useCallback((next: ScreenId) => setScreen(next), []);
   const consent = evaluateConsent(onboarding);
   const progress = onboardingProgress(onboarding);
+  const consentBackendMismatch = backendConsentMismatch(
+    consent.valid,
+    onboarding.consent !== null,
+    consentBackend,
+  );
+
+  const syncBackendConsent = useCallback(async () => {
+    if (consentBusy || !onboarding.consent) return;
+    setConsentBusy(true);
+    const result = await createBridge().recordConsent(
+      onboarding.consent.recipients,
+      onboarding.consent.disclosureVersion,
+    );
+    setConsentBusy(false);
+    setConsentBackend(result.data);
+    if (result.source === "tauri" && (result.error || !result.data.valid)) {
+      setConsentSyncError(result.error ?? result.data.error ?? "backend rejected consent");
+      return;
+    }
+    setConsentSyncError(null);
+    applyOnboarding(acknowledgeConsent(onboarding));
+  }, [applyOnboarding, consentBusy, onboarding]);
   const sourceTone = backend.source === "mock" ? "warn" : "info";
   const sourceLabel =
     backend.source === "mock"
@@ -167,6 +213,27 @@ function Shell() {
               {progress.completed ? <StatusPill tone="ok">{tr("app.onboardingComplete")}</StatusPill> : null}
             </div>
           </header>
+
+          {consentBackendMismatch ? (
+            <div style={{ marginBottom: 12 }}>
+              <Notice tone="warn">
+                {consentBackend?.error ??
+                  "Backend consent is missing or invalid; session and voice commands will refuse until re-recorded."}{" "}
+                <Button
+                  size="sm"
+                  variant="glass"
+                  loading={consentBusy}
+                  onClick={() => void syncBackendConsent()}
+                >
+                  {tr("consent.record")}
+                </Button>
+              </Notice>
+            </div>
+          ) : consentSyncError ? (
+            <div style={{ marginBottom: 12 }}>
+              <Notice tone="bad">{consentSyncError}</Notice>
+            </div>
+          ) : null}
 
           {backend.error ? (
             <div style={{ marginBottom: 12 }}>

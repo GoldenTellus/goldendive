@@ -1,5 +1,7 @@
 // Backend-persisted first-use disclosure consent DTOs and honest fallbacks.
 
+import { DISCLOSURE_VERSION } from "./onboardingTypes";
+
 export const MOCK_CONSENT_DETAIL =
   "Web preview mock: backend consent persistence (consent_record/consent_revoke) requires the Tauri desktop runtime. Local onboarding state is still a preview only.";
 
@@ -25,7 +27,7 @@ export function consentStatusUnavailable(
     recorded: false,
     valid: false,
     state: code,
-    disclosureVersion: 1,
+    disclosureVersion: DISCLOSURE_VERSION,
     recipients: [],
     agreedAtMs: null,
     error: `${command} command failed: ${message}`,

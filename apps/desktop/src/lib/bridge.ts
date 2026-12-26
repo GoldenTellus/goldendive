@@ -457,7 +457,7 @@ export function createTauriBridge(
       lifecycleCall<ConsentStatusView>("consent_status", (message) =>
         consentStatusUnavailable(message, "ipc_error", "consent_status"),
       ),
-    recordConsent: (recipients: string[], disclosureVersion = 1) =>
+    recordConsent: (recipients: string[], disclosureVersion: number) =>
       lifecycleCall<ConsentStatusView>(
         "consent_record",
         (message) => consentStatusUnavailable(message, "ipc_error", "consent_record"),
