@@ -357,8 +357,10 @@ pub fn start(mut options: ServeOptions) -> Result<ServeHandle, CliError> {
     let shutdown = Arc::new(AtomicBool::new(false));
     let browser_policy = gd_mcp::BrowserPolicy::for_state_paths(&paths);
     let browser_controller = Arc::new(gd_mcp::BrowserController::new(browser_policy.clone()));
+    let provider_service =
+        gd_config::ProviderConfigService::from_config_path(Some(cfg_path.clone()));
     let mut plane = ControlPlane::default()
-        .with_config(&cfg)
+        .with_provider_service(provider_service)
         .with_catalog(&catalog)
         .with_browsers(browser_policy)
         .with_shutdown_flag(shutdown.clone());

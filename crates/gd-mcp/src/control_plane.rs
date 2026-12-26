@@ -1,12 +1,21 @@
 //! A-05 control-plane module: `/agent/task` validation + state machine,
-//! `/agent/task/approve`, read-only `/providers` + `/guides` and explicit 501
-//! responses for routes that are not implemented in this build.
+//! `/agent/task/approve`, provider config reads/writes/tests, read-only
+//! `/guides` and explicit 501 responses for routes not implemented in this build.
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-use gd_config::Config;
+use gd_config::{
+    Config, ConfigCommandError, ProviderConfig, ProviderConfigService, ProviderEntryView,
+    ProviderInput,
+};
 use gd_discovery::{ActionCatalog, CATALOG_VERSION};
+use gd_model::secret::redact_text;
+use gd_model::{
+    ChatRequest, EgressPolicy, Message, ProviderClient, ProviderEndpoint, ProviderKind,
+    ProviderOptions, SecretString,
+};
 use serde_json::{json, Map, Value};
 
 use crate::channel::{
@@ -19,6 +28,10 @@ pub const AGENT_TASK_APPROVE_PATH: &str = "/agent/task/approve";
 pub const AGENT_TASK_STOP_PATH: &str = "/agent/task/stop";
 pub const AGENT_STOP_PATH: &str = "/agent/stop";
 pub const PROVIDERS_PATH: &str = "/providers";
+pub const PROVIDERS_SET_PATH: &str = "/providers/set";
+pub const PROVIDERS_USE_PATH: &str = "/providers/use";
+pub const PROVIDERS_REMOVE_PATH: &str = "/providers/remove";
+pub const PROVIDERS_TEST_PATH: &str = "/providers/test";
 pub const GUIDES_PATH: &str = "/guides";
 pub const SHUTDOWN_PATH: &str = "/shutdown";
 
@@ -421,13 +434,25 @@ impl TaskState {
     }
 }
 
+#[derive(Debug, Clone, Default)]
+struct ProviderSnapshot {
+    providers: Vec<Value>,
+    selected: Option<String>,
+    config_path: Option<String>,
+    state: String,
+    error: Option<String>,
+    writable: bool,
+}
+
 /// Shared A-05 control-plane state (task machine, runtime, read-only lists).
 #[derive(Clone)]
 pub struct ControlPlane {
     runtime: Option<Arc<dyn AgentTaskRuntime>>,
     tasks: Arc<Mutex<TaskState>>,
     next_task: Arc<AtomicU64>,
-    providers: Vec<Value>,
+    provider_snapshot: Arc<Mutex<ProviderSnapshot>>,
+    provider_service: Option<ProviderConfigService>,
+    provider_test_loopback: bool,
     guides: Vec<Value>,
     browser_policy: Option<crate::browser::BrowserPolicy>,
     shutdown: Option<Arc<AtomicBool>>,
@@ -440,7 +465,9 @@ impl Default for ControlPlane {
             runtime: None,
             tasks: Arc::new(Mutex::new(TaskState::default())),
             next_task: Arc::new(AtomicU64::new(1)),
-            providers: Vec::new(),
+            provider_snapshot: Arc::new(Mutex::new(ProviderSnapshot::default())),
+            provider_service: None,
+            provider_test_loopback: false,
             guides: Vec::new(),
             browser_policy: None,
             shutdown: None,
@@ -467,7 +494,11 @@ impl ControlPlane {
     }
 
     pub fn with_providers(mut self, providers: Vec<Value>) -> Self {
-        self.providers = providers;
+        self.provider_snapshot = Arc::new(Mutex::new(ProviderSnapshot {
+            providers,
+            state: "ok".into(),
+            ..ProviderSnapshot::default()
+        }));
         self
     }
 
@@ -502,10 +533,43 @@ impl ControlPlane {
         self
     }
 
-    /// Populate `/providers` from the loaded config (never exposes key material).
+    /// Populate `/providers` from an in-memory config (never exposes key material).
     pub fn with_config(mut self, config: &Config) -> Self {
-        self.providers = providers_from_config(config);
+        self.provider_snapshot = Arc::new(Mutex::new(ProviderSnapshot {
+            providers: providers_from_config(config),
+            selected: config.provider.clone(),
+            config_path: None,
+            state: "ok".into(),
+            error: None,
+            writable: false,
+        }));
         self
+    }
+
+    /// Wire the shared provider config service for `/providers/*` read/write/test routes.
+    pub fn with_provider_service(mut self, service: ProviderConfigService) -> Self {
+        let snapshot = match service.load() {
+            Ok(view) => snapshot_from_view(&view),
+            Err(error) => ProviderSnapshot {
+                state: "unavailable".into(),
+                error: Some(error.message.clone()),
+                writable: true,
+                ..ProviderSnapshot::default()
+            },
+        };
+        self.provider_snapshot = Arc::new(Mutex::new(snapshot));
+        self.provider_service = Some(service);
+        self
+    }
+
+    /// Test-only: allows loopback HTTP/WSS endpoints for `/providers/test` mocks.
+    pub fn with_provider_test_loopback(mut self) -> Self {
+        self.provider_test_loopback = true;
+        self
+    }
+
+    pub fn provider_service(&self) -> Option<&ProviderConfigService> {
+        self.provider_service.as_ref()
     }
 
     /// Populate `/guides` from the discovery catalog.
@@ -662,11 +726,50 @@ impl ControlPlane {
         Ok(state.status_json())
     }
 
-    fn providers_json(&self) -> Value {
-        json!({
-            "providers": self.providers,
-            "count": self.providers.len(),
-        })
+    fn providers_json(&self) -> Result<Value, ControlError> {
+        let snapshot = self
+            .provider_snapshot
+            .lock()
+            .map_err(|_| ControlError::internal("provider state lock is poisoned"))?
+            .clone();
+        Ok(json!({
+            "providers": snapshot.providers,
+            "count": snapshot.providers.len(),
+            "selected_provider": snapshot.selected,
+            "config_path": snapshot.config_path,
+            "state": snapshot.state,
+            "error": snapshot.error,
+            "writable": snapshot.writable,
+        }))
+    }
+
+    fn refresh_provider_snapshot(&self, config_path: Option<String>) -> Result<(), ControlError> {
+        let Some(service) = &self.provider_service else {
+            return Err(ControlError::new(
+                503,
+                "provider_config_unavailable",
+                "provider config service is not wired to this control plane",
+            ));
+        };
+        let mut snapshot = match service.load() {
+            Ok(view) => snapshot_from_view(&view),
+            Err(error) => ProviderSnapshot {
+                state: "unavailable".into(),
+                error: Some(error.message.clone()),
+                config_path: None,
+                writable: true,
+                ..ProviderSnapshot::default()
+            },
+        };
+        if snapshot.config_path.is_none() {
+            snapshot.config_path = config_path;
+        }
+        let mut guard = self
+            .provider_snapshot
+            .lock()
+            .map_err(|_| ControlError::internal("provider state lock is poisoned"))?;
+        *guard = snapshot;
+        Ok(())
     }
 
     fn guides_json(&self) -> Value {
@@ -695,6 +798,49 @@ pub fn providers_from_config(config: &Config) -> Vec<Value> {
             })
         })
         .collect()
+}
+
+fn provider_entry_from_view(provider: &ProviderEntryView) -> Value {
+    json!({
+        "name": provider.name,
+        "base_url": provider.base_url,
+        "model": provider.model,
+        "convention": provider.convention,
+        "stream": provider.stream,
+        "live": provider.live,
+        "api_key_configured": provider.api_key_env.is_some(),
+        "key_present": provider.key_present,
+    })
+}
+
+fn snapshot_from_view(view: &gd_config::ProviderConfigView) -> ProviderSnapshot {
+    ProviderSnapshot {
+        providers: view
+            .providers
+            .iter()
+            .map(provider_entry_from_view)
+            .collect(),
+        selected: view.selected_provider.clone(),
+        config_path: Some(view.path.clone()),
+        state: view.state.clone(),
+        error: view.error.clone(),
+        writable: true,
+    }
+}
+
+fn control_error_from_config(error: ConfigCommandError) -> ControlError {
+    let code: &'static str = match error.code.as_str() {
+        "config_unavailable" => "config_unavailable",
+        "config_invalid" => "config_invalid",
+        "invalid_api_key_env" => "invalid_api_key_env",
+        "secret_value_rejected" => "secret_value_rejected",
+        "insecure_config_dir" => "insecure_config_dir",
+        "provider_not_found" => "provider_not_found",
+        "provider_key_missing" => "provider_key_missing",
+        "config_io_failed" => "config_io_failed",
+        _ => "provider_config_error",
+    };
+    ControlError::new(error.status, code, sanitize(&error.message, 240))
 }
 
 /// Read-only guide list derived from the discovery catalog.
@@ -963,7 +1109,14 @@ pub fn handle_control_request(
         AGENT_TASK_APPROVE_PATH => handle_agent_approve(plane, method, headers, body),
         AGENT_TASK_STOP_PATH | AGENT_STOP_PATH => handle_agent_stop(plane, method, headers, body),
         SHUTDOWN_PATH => handle_shutdown(plane, method),
-        PROVIDERS_PATH => handle_read_list(method, plane.providers_json()),
+        PROVIDERS_PATH => match plane.providers_json() {
+            Ok(value) => handle_read_list(method, value),
+            Err(error) => error.to_response(),
+        },
+        PROVIDERS_SET_PATH => handle_provider_set(plane, method, headers, body),
+        PROVIDERS_USE_PATH => handle_provider_use(plane, method, headers, body),
+        PROVIDERS_REMOVE_PATH => handle_provider_remove(plane, method, headers, body),
+        PROVIDERS_TEST_PATH => handle_provider_test(plane, method, headers, body),
         GUIDES_PATH => handle_read_list(method, plane.guides_json()),
         crate::browser::BROWSERS_PATH => crate::browser::handle_browsers_request(
             plane.browser_policy.as_ref(),
@@ -1045,6 +1198,379 @@ fn handle_shutdown(plane: &ControlPlane, method: &str) -> HttpResponse {
             "shutdown is not wired to this control plane",
         )
         .to_response(),
+    }
+}
+
+fn handle_provider_set(
+    plane: &ControlPlane,
+    method: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+) -> HttpResponse {
+    if method != "POST" {
+        return method_not_allowed("POST");
+    }
+    let parsed =
+        parse_json_object(headers, body).and_then(|value| parse_provider_input_request(&value));
+    let Some(service) = plane.provider_service.as_ref() else {
+        return ControlError::new(
+            503,
+            "provider_config_unavailable",
+            "provider config service is not wired to this control plane",
+        )
+        .to_response();
+    };
+    match parsed.and_then(|(input, select)| {
+        service
+            .set_provider(input, select)
+            .map_err(control_error_from_config)
+    }) {
+        Ok(view) => match plane.refresh_provider_snapshot(Some(view.path)) {
+            Ok(()) => providers_response(plane),
+            Err(error) => error.to_response(),
+        },
+        Err(error) => error.to_response(),
+    }
+}
+
+fn handle_provider_use(
+    plane: &ControlPlane,
+    method: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+) -> HttpResponse {
+    if method != "POST" {
+        return method_not_allowed("POST");
+    }
+    let parsed = parse_json_object(headers, body)
+        .and_then(|value| parse_provider_name(&value))
+        .and_then(|name| name.ok_or_else(|| ControlError::invalid("name: is required")));
+    let Some(service) = plane.provider_service.as_ref() else {
+        return ControlError::new(
+            503,
+            "provider_config_unavailable",
+            "provider config service is not wired to this control plane",
+        )
+        .to_response();
+    };
+    match parsed.and_then(|name| {
+        service
+            .use_provider(&name)
+            .map_err(control_error_from_config)
+    }) {
+        Ok(view) => match plane.refresh_provider_snapshot(Some(view.path)) {
+            Ok(()) => providers_response(plane),
+            Err(error) => error.to_response(),
+        },
+        Err(error) => error.to_response(),
+    }
+}
+
+fn handle_provider_remove(
+    plane: &ControlPlane,
+    method: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+) -> HttpResponse {
+    if method != "POST" {
+        return method_not_allowed("POST");
+    }
+    let parsed = parse_json_object(headers, body)
+        .and_then(|value| parse_provider_name(&value))
+        .and_then(|name| name.ok_or_else(|| ControlError::invalid("name: is required")));
+    let Some(service) = plane.provider_service.as_ref() else {
+        return ControlError::new(
+            503,
+            "provider_config_unavailable",
+            "provider config service is not wired to this control plane",
+        )
+        .to_response();
+    };
+    match parsed.and_then(|name| {
+        service
+            .remove_provider(&name)
+            .map_err(control_error_from_config)
+    }) {
+        Ok(view) => match plane.refresh_provider_snapshot(Some(view.path)) {
+            Ok(()) => providers_response(plane),
+            Err(error) => error.to_response(),
+        },
+        Err(error) => error.to_response(),
+    }
+}
+
+fn providers_response(plane: &ControlPlane) -> HttpResponse {
+    match plane.providers_json() {
+        Ok(value) => ok_json(value),
+        Err(error) => error.to_response(),
+    }
+}
+
+fn handle_provider_test(
+    plane: &ControlPlane,
+    method: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+) -> HttpResponse {
+    if method != "POST" {
+        return method_not_allowed("POST");
+    }
+    let parsed = parse_json_object(headers, body).and_then(|value| parse_provider_name(&value));
+    match parsed.and_then(|name| run_provider_test(plane, name.as_deref())) {
+        Ok(value) => ok_json(value),
+        Err(error) => error.to_response(),
+    }
+}
+
+fn run_provider_test(plane: &ControlPlane, requested: Option<&str>) -> Result<Value, ControlError> {
+    let Some(service) = plane.provider_service.as_ref() else {
+        return Err(ControlError::new(
+            503,
+            "provider_config_unavailable",
+            "provider config service is not wired to this control plane",
+        ));
+    };
+    let config = service.load_config().map_err(control_error_from_config)?;
+    let provider = resolve_provider_for_test(&config, requested)?;
+    let key = service
+        .resolve_provider_key(provider)
+        .map_err(control_error_from_config)?;
+    let kind = provider_kind_for_config(provider);
+    let endpoint = ProviderEndpoint::custom(kind, &provider.base_url, &provider.model);
+    let mut egress = EgressPolicy::for_provider(provider.name.clone());
+    for allowed in &config.allowed_providers {
+        egress = egress.with_provider(allowed.clone());
+    }
+    if let Some(host) = host_from_url(&provider.base_url) {
+        egress = egress.with_host(host);
+    }
+    if plane.provider_test_loopback {
+        egress = egress.with_loopback_for_tests();
+    }
+    let options = ProviderOptions {
+        request_timeout: Duration::from_secs(10),
+        connect_timeout: Duration::from_secs(5),
+        ..ProviderOptions::default()
+    };
+    let client = ProviderClient::new(endpoint, egress, SecretString::new(key.clone()), options)
+        .map_err(|error| provider_test_error(&error.to_string(), &key))?;
+    let request = ChatRequest::new([Message::user("Reply with OK.")]).with_max_tokens(1);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| ControlError::internal("cannot start provider test runtime"))?;
+    let started = Instant::now();
+    match runtime.block_on(client.chat(&request)) {
+        Ok(response) => {
+            let reply = sanitize(&redact_text(&response.text, &[key.as_str()]), 240);
+            Ok(json!({
+                "ok": true,
+                "tested": true,
+                "provider": provider.name,
+                "model": provider.model,
+                "reply": reply,
+                "latency_ms": started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+            }))
+        }
+        Err(error) => Err(provider_test_error(&error.to_string(), &key)),
+    }
+}
+
+fn provider_test_error(message: &str, key: &str) -> ControlError {
+    let redacted = redact_text(message, &[key]);
+    ControlError::new(
+        502,
+        "provider_test_failed",
+        format!("provider test failed: {}", sanitize(&redacted, 240)),
+    )
+}
+
+fn resolve_provider_for_test<'a>(
+    config: &'a Config,
+    requested: Option<&str>,
+) -> Result<&'a ProviderConfig, ControlError> {
+    if let Some(name) = requested {
+        return config.provider(name).ok_or_else(|| {
+            ControlError::new(
+                404,
+                "provider_not_found",
+                format!("provider {name} is not configured"),
+            )
+        });
+    }
+    if let Some(name) = config.provider.as_deref() {
+        return config.provider(name).ok_or_else(|| {
+            ControlError::new(
+                400,
+                "config_invalid",
+                format!("default provider {name} is not configured"),
+            )
+        });
+    }
+    if config.providers.len() == 1 {
+        return Ok(&config.providers[0]);
+    }
+    if config.providers.is_empty() {
+        return Err(ControlError::new(
+            503,
+            "provider_not_configured",
+            "no provider is configured",
+        ));
+    }
+    Err(ControlError::invalid(
+        "multiple providers are configured; specify provider",
+    ))
+}
+
+fn provider_kind_for_config(provider: &ProviderConfig) -> ProviderKind {
+    let name = provider.name.to_ascii_lowercase();
+    let url = provider.base_url.to_ascii_lowercase();
+    if name.contains("anthropic") || url.contains("anthropic.com") {
+        ProviderKind::Anthropic
+    } else if name.contains("gemini") || url.contains("generativelanguage.googleapis.com") {
+        ProviderKind::Gemini
+    } else if name.contains("qwen") || name.contains("dashscope") || url.contains("dashscope") {
+        ProviderKind::Qwen
+    } else if name == "openai" || url.contains("api.openai.com") {
+        ProviderKind::OpenAi
+    } else {
+        ProviderKind::OpenAiCompatible
+    }
+}
+
+fn host_from_url(url: &str) -> Option<String> {
+    let rest = url.split_once("://").map(|(_, rest)| rest)?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = authority
+        .rsplit_once('@')
+        .map(|(_, host)| host)
+        .unwrap_or(authority);
+    let host = host.split(':').next().unwrap_or(host).trim();
+    (!host.is_empty()).then(|| host.to_ascii_lowercase())
+}
+
+fn parse_provider_input_request(body: &Value) -> Result<(ProviderInput, bool), ControlError> {
+    let object = body
+        .as_object()
+        .ok_or_else(|| ControlError::invalid("body must be a JSON object"))?;
+    const ALLOWED: &[&str] = &[
+        "name",
+        "base_url",
+        "baseUrl",
+        "model",
+        "api_key_env",
+        "apiKeyEnv",
+        "select",
+    ];
+    for key in object.keys() {
+        if !ALLOWED.contains(&key.as_str()) {
+            return Err(ControlError::invalid(format!("{key}: unknown field")));
+        }
+    }
+    if object.contains_key("base_url") && object.contains_key("baseUrl") {
+        return Err(ControlError::invalid(
+            "provide only one of base_url/baseUrl",
+        ));
+    }
+    if object.contains_key("api_key_env") && object.contains_key("apiKeyEnv") {
+        return Err(ControlError::invalid(
+            "provide only one of api_key_env/apiKeyEnv",
+        ));
+    }
+    let name = required_string(object, "name", 128)?;
+    let base_url = required_string(
+        object,
+        if object.contains_key("baseUrl") {
+            "baseUrl"
+        } else {
+            "base_url"
+        },
+        2048,
+    )?;
+    let model = required_string(object, "model", 256)?;
+    let api_key_env = optional_string(
+        object,
+        if object.contains_key("apiKeyEnv") {
+            "apiKeyEnv"
+        } else {
+            "api_key_env"
+        },
+        256,
+    )?;
+    let select = match object.get("select") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(value)) => *value,
+        Some(_) => return Err(ControlError::invalid("select: expected a boolean")),
+    };
+    Ok((
+        ProviderInput {
+            name,
+            base_url,
+            model,
+            api_key_env,
+        },
+        select,
+    ))
+}
+
+fn parse_provider_name(body: &Value) -> Result<Option<String>, ControlError> {
+    let object = body
+        .as_object()
+        .ok_or_else(|| ControlError::invalid("body must be a JSON object"))?;
+    const ALLOWED: &[&str] = &["name", "provider"];
+    for key in object.keys() {
+        if !ALLOWED.contains(&key.as_str()) {
+            return Err(ControlError::invalid(format!("{key}: unknown field")));
+        }
+    }
+    if object.contains_key("name") && object.contains_key("provider") {
+        return Err(ControlError::invalid("provide only one of name/provider"));
+    }
+    let key = if object.contains_key("provider") {
+        "provider"
+    } else {
+        "name"
+    };
+    match object.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(_) => Ok(Some(required_string(object, key, 128)?)),
+    }
+}
+
+fn required_string(
+    object: &Map<String, Value>,
+    key: &str,
+    max_chars: usize,
+) -> Result<String, ControlError> {
+    let value = object
+        .get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| ControlError::invalid(format!("{key}: expected a string")))?;
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Err(ControlError::invalid(format!("{key}: must not be empty")));
+    }
+    if value.chars().count() > max_chars {
+        return Err(ControlError::invalid(format!("{key}: is too long")));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn optional_string(
+    object: &Map<String, Value>,
+    key: &str,
+    max_chars: usize,
+) -> Result<Option<String>, ControlError> {
+    match object.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(value)) => {
+            if value.chars().count() > max_chars {
+                return Err(ControlError::invalid(format!("{key}: is too long")));
+            }
+            let trimmed = value.trim();
+            Ok((!trimmed.is_empty()).then(|| trimmed.to_string()))
+        }
+        Some(_) => Err(ControlError::invalid(format!("{key}: expected a string"))),
     }
 }
 

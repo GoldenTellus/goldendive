@@ -516,3 +516,117 @@ fn queue_commands_work_in_process_against_temp_dir() {
     let value: Value = serde_json::from_str(&list).unwrap();
     assert_eq!(value["count"], 0);
 }
+
+#[test]
+fn serve_provider_write_routes_persist_and_refresh_providers_list() {
+    let temp = TempDir::new("providers");
+    write_config(temp.path());
+    let options = ServeOptions {
+        home: Some(temp.path().to_path_buf()),
+        port: 0,
+        no_token: true,
+        helper_disabled: true,
+        ..ServeOptions::default()
+    };
+    let handle = start(options).expect("start serve");
+    let info = handle.info().clone();
+    let url = info.url.clone();
+
+    let initial = http_client::get_json(&url, "/providers", None, Duration::from_secs(2)).unwrap();
+    assert_eq!(initial["count"], 1);
+    assert_eq!(initial["selected_provider"], "demo");
+    assert_eq!(initial["writable"], true);
+
+    let added = http_client::post_json(
+        &url,
+        "/providers/set",
+        None,
+        &json!({
+            "name": "second",
+            "base_url": "https://second.example.test/v1",
+            "model": "m2",
+            "api_key_env": "SECOND_KEY"
+        }),
+        Duration::from_secs(2),
+    )
+    .unwrap();
+    assert_eq!(added["count"], 2);
+    assert_eq!(added["selected_provider"], "demo");
+    assert!(!added.to_string().contains("SECOND_KEY"));
+
+    let used = http_client::post_json(
+        &url,
+        "/providers/use",
+        None,
+        &json!({"name": "second"}),
+        Duration::from_secs(2),
+    )
+    .unwrap();
+    assert_eq!(used["selected_provider"], "second");
+
+    let refreshed =
+        http_client::get_json(&url, "/providers", None, Duration::from_secs(2)).unwrap();
+    assert_eq!(refreshed["count"], 2);
+    assert_eq!(refreshed["selected_provider"], "second");
+
+    let config_path = StatePaths::for_home(temp.path(), PlatformKind::current())
+        .config_dir
+        .join("config.json");
+    let saved: Value =
+        serde_json::from_str(&std::fs::read_to_string(&config_path).unwrap()).unwrap();
+    assert_eq!(saved["provider"], "second");
+    assert_eq!(saved["providers"].as_array().unwrap().len(), 2);
+    assert_eq!(saved["providers"][0]["name"], "demo");
+    assert_eq!(saved["providers"][1]["api_key_env"], "SECOND_KEY");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&config_path)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+
+    let removed = http_client::post_json(
+        &url,
+        "/providers/remove",
+        None,
+        &json!({"name": "demo"}),
+        Duration::from_secs(2),
+    )
+    .unwrap();
+    assert_eq!(removed["count"], 1);
+    assert_eq!(removed["providers"][0]["name"], "second");
+
+    // /providers/test is wired through the shared service; no env key is set here.
+    let missing_key = http_client::post_json(
+        &url,
+        "/providers/test",
+        None,
+        &json!({}),
+        Duration::from_secs(5),
+    )
+    .unwrap_err();
+    assert_eq!(missing_key.code(), "provider_key_missing");
+    assert!(matches!(
+        missing_key,
+        gd_cli::CliError::Control { status: 503, .. }
+    ));
+    let missing = http_client::post_json(
+        &url,
+        "/providers/test",
+        None,
+        &json!({"provider": "absent"}),
+        Duration::from_secs(5),
+    )
+    .unwrap_err();
+    assert_eq!(missing.code(), "provider_not_found");
+    assert!(matches!(
+        missing,
+        gd_cli::CliError::Control { status: 404, .. }
+    ));
+
+    handle.shutdown().unwrap();
+}

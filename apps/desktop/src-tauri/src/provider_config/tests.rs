@@ -256,10 +256,7 @@ fn load_reports_invalid_existing_json_and_save_preserves_other_fields() {
 
 #[test]
 fn service_without_config_dir_reports_unavailable() {
-    let service = ProviderConfigService {
-        config_dir: None,
-        env: env_from(&[]),
-    };
+    let service = ProviderConfigService::without_config_dir(env_from(&[]));
     let error = service.load().expect_err("no home");
     assert_eq!(error.status, 503);
     assert_eq!(error.code, "config_unavailable");
