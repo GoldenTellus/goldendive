@@ -199,6 +199,26 @@ fn handle_control(
             .push(("Retry-After".into(), retry_after(retry)));
         return HttpAction::Response(response);
     }
+    if path == crate::agent_events::AGENT_EVENTS_PATH {
+        if header_value(headers, "origin").is_some() {
+            return HttpAction::Response(json_response(
+                403,
+                b"{\"error\":{\"code\":\"origin_not_allowed\",\"message\":\"agent requests with an Origin header are rejected\"}}"
+                    .to_vec(),
+            ));
+        }
+        if method != "GET" {
+            return HttpAction::Response(method_not_allowed("GET"));
+        }
+        return match state.control.agent_events().handle_sse(
+            headers,
+            query,
+            state.policy.sse_keep_alive,
+        ) {
+            Ok(stream) => HttpAction::Stream(Box::new(stream)),
+            Err(error) => HttpAction::Response(error.to_response()),
+        };
+    }
     if channel_route && path == crate::channel::CHANNEL_ATTACH_PATH && method == "GET" {
         return match crate::channel::handle_channel_attach_sse(
             state.control.channel_hub(),

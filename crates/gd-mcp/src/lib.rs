@@ -1,6 +1,7 @@
 //! Unified MCP tool catalog (16 tools), transports and handlers (scope A-04/A-05).
 #![forbid(unsafe_code)]
 
+pub mod agent_events;
 pub mod browser;
 pub mod channel;
 pub mod client_tokens;
