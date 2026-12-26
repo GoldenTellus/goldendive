@@ -228,6 +228,11 @@ Dark Glisse styling (`data-theme="dark"`, `--lg-*` variables, Glisse components:
 - **Settings persistence** (`src/lib/settings.ts`): confirmation seconds/manualOnly,
   capture mode/private/model-visible, output card timeout, voice settings, point
   settings; clamped and sanitized on load.
+- **Panel live content** (`src/components/panels/PanelLiveBody.tsx`): HUD panel
+  renders the live session/task detail, approval card and `session://step` list;
+  TaskBoard renders `LiveTaskBoardPanel` + live steps; Output renders
+  `OutputCardLive` with persisted output settings. Draw/Point remain explicit
+  placeholders until ink/point executors exist.
 - **Panel monitor selection** (`src/components/panels/NativePanelsPanel.tsx`):
   calls Tauri `panel_monitors` in the Tauri runtime, shows a primary/auto plus
   per-monitor selector (name/primary/geometry/scale) and passes the validated monitor
