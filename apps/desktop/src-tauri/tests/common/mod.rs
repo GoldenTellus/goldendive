@@ -49,6 +49,7 @@ impl FakeHelper {
         let requests = Arc::new(Mutex::new(Vec::new()));
         let stop_thread = stop.clone();
         let recorded = requests.clone();
+        let respond = Arc::new(respond);
         let join = thread::spawn(move || {
             while !stop_thread.load(Ordering::SeqCst) {
                 let (stream, _) = match listener.accept() {
@@ -59,29 +60,46 @@ impl FakeHelper {
                     }
                     Err(_) => break,
                 };
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-                let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
-                let Ok(clone) = stream.try_clone() else {
-                    continue;
-                };
-                let mut reader = BufReader::new(clone);
-                let mut line = String::new();
-                if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                    continue;
-                }
-                let request: Value = match serde_json::from_str(line.trim()) {
-                    Ok(value) => value,
-                    Err(_) => continue,
-                };
-                recorded
-                    .lock()
-                    .expect("requests lock")
-                    .push(request.clone());
-                let response = respond(&request);
-                let mut writer = &stream;
-                let _ = writer.write_all(response.to_string().as_bytes());
-                let _ = writer.write_all(b"\n");
-                let _ = writer.flush();
+                let recorded = recorded.clone();
+                let respond = respond.clone();
+                thread::spawn(move || {
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+                    let Ok(clone) = stream.try_clone() else {
+                        return;
+                    };
+                    let mut reader = BufReader::new(clone);
+                    let mut line = String::new();
+                    loop {
+                        line.clear();
+                        match reader.read_line(&mut line) {
+                            Ok(0) | Err(_) => return,
+                            Ok(_) => {}
+                        }
+                        let request: Value = match serde_json::from_str(line.trim()) {
+                            Ok(value) => value,
+                            Err(_) => continue,
+                        };
+                        recorded
+                            .lock()
+                            .expect("requests lock")
+                            .push(request.clone());
+                        let response = respond(&request);
+                        let mut writer = &stream;
+                        if writer.write_all(response.to_string().as_bytes()).is_err()
+                            || writer.write_all(b"\n").is_err()
+                            || writer.flush().is_err()
+                        {
+                            return;
+                        }
+                        if matches!(
+                            request.get("op").and_then(Value::as_str),
+                            Some("shutdown" | "bye")
+                        ) {
+                            return;
+                        }
+                    }
+                });
             }
         });
         Self {
