@@ -425,12 +425,12 @@ Notes:
    ControlPlane + LiveRuntimeBackend to the helper socket (dry-run default;
    approvals/consent/stop/history/status; structured 503 on helper/planner
    unavailability); helper lifecycle start/stop/status and BYOK config.json
-   edit/validate/reload are wired in the shell. Still pending: packaging/embedding
-   the helper-capable binary under the same TCC identity (the Tauri shell's
-   `--helper` guard exits honestly; point `GOLDENDIVE_HELPER_BIN` at the
-   helper-capable Goldendive binary or embed it in the app bundle), relay
-   arm/disarm/confirm from the UI (deliberately stays in the harness/worker opt-in
-   for now), multi-turn gd-agent Session loop, per-step live progress/event
+   edit/validate/reload are wired in the shell. The helper sidecar is bundled by
+  `scripts/package-desktop.sh` (`Contents/MacOS/goldendive-helper`); still pending:
+  signed/notarized Tauri release, verifying sidecar/app TCC grants after ad-hoc
+  rebuilds on real devices, relay arm/disarm/confirm from the UI (deliberately
+  stays in the harness/worker opt-in for now), multi-turn gd-agent Session loop,
+  per-step live progress/event
    streaming while a blocking task runs, approval auto-expiry timer (expiry is
    enforced when `approve_task` runs and shown as remaining/expired), persisted
    TaskStore/history (currently in-memory bounded 32), ClockReport stream and
