@@ -54,9 +54,10 @@
 
 ## 5. 产品/范围决策
 
-- [ ] 确认 HUD/Output 的 `sharingType`（当前保守 ReadOnly，待 PoC 定；保持开放）
+- [x] 确认 HUD/Output 的 `sharingType`：跟随上游默认 **ReadOnly**（Playbook：Overlay/Draw/Point/Island/Confirm .none；HUD/Output ReadOnly；Draw 模型可见开关后续可按 StarDive 模式切 ReadOnly）
 - [x] Onboarding 7 页与 Settings 14 面板：已由 `v1.0-scope-3` 定稿（见 `docs/scope.md`、`docs/acceptance.md` §2.7），无需再决策
-- [ ] 确认哪些插件包在 1.0 作为示例（Excel vs 最小示例）
+- [x] 确认 1.0 示例插件：`plugins/excel` + `plugins/jianying` + `plugins/sample-minimal` 三个都保留为 1.0 示例（sample-minimal 作为 SDK 最小示例）
+- [ ] Connected Agents Cursor 真实验证（用户决定：补验证后加入 Cursor；冻结上游 12 暂无 Cursor；需要 Cursor 客户端实机验证指南后再加入/替换）
 - [x] 旧品牌/名称/兼容要求：已由 `v1.0-scope-3` 定稿为不保留旧品牌资产（见 `docs/scope.md` 功能规格 H-04），无需再决策
 
 ## 6. 上游同步触发方式
@@ -68,6 +69,7 @@
 - [x] owner 已批准（2026-12-25）：最小网络栈 `reqwest`（rustls-tls，不用 OpenSSL）、`tokio-tungstenite`（rustls）、`thiserror`、`futures-util`，以及 `tokio` 扩展 features（net/io-util/process/signal）；原有 `serde`/`serde_json`/`sha2`/`async-trait`/`tokio` 一并确认。
   - 许可/安全审计结论见 `docs/audit/dependencies.md`（`cargo audit` + `cargo deny check` 结果）。
 - [x] owner 已批准：`cargo audit` + `cargo deny` 作为 CI 必需 job（`security-supply-chain`，策略见根 `deny.toml`）。
+- [x] owner 已批准（2026-12-26）：将 Tauri 已传递依赖的 `objc2 0.6.5` / `objc2-app-kit 0.3.2` 提为 macOS target 直接依赖，用于原生 NSWindow level/collectionBehavior/sharingType 设置与读回（详见 `docs/audit/dependencies.md`）。
 - [ ] 后续新增依赖仍需 owner 审批并更新 `docs/audit/dependencies.md` 与 `NOTICE.md`。
 
 ## 8. macOS 兼容矩阵与验收采样（真机）

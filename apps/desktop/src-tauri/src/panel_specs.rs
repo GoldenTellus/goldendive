@@ -7,10 +7,11 @@ use serde::Serialize;
 pub const SPEC_SOURCE: &str = "gd-desktop::spec_for";
 
 const NOTE_NONE: &str =
-    "Explicit sharingType=.none in the panel specification; runtime probe still pending.";
+    "Explicit sharingType=.none in the panel specification; native readback via panel_native_probe when open (static spec itself is not live-probed).";
 const NOTE_POC_PENDING: &str =
-    "Sharing type is PoC-pending; conservative readOnly until a runtime probe confirms (not live-probed).";
-const NOTE_NORMAL: &str = "Normal key/main window; shared readOnly (not live-probed).";
+    "Sharing type decided ReadOnly (matches upstream default convention); native readback via panel_native_probe when open.";
+const NOTE_NORMAL: &str =
+    "Normal key/main window; shared readOnly; native readback via panel_native_probe when open.";
 
 const ALL_KINDS: [WindowKind; 10] = [
     WindowKind::Overlay,

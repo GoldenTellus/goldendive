@@ -291,6 +291,7 @@ export const TAURI_COMMANDS = [
   "close_panel",
   "hide_panels",
   "set_panel_click_through",
+  "panel_native_probe",
   "session_status",
   "submit_task",
   "approve_task",

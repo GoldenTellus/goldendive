@@ -15,9 +15,11 @@
 //! geometry targets one selected monitor (`open_panel(monitor = <index>)`) using
 //! Tauri's `available_monitors()`/`primary_monitor()` in logical coordinates.
 //!
-//! Tauri 2 does not expose NSPanel nonactivating style masks, explicit
-//! `NSScreenSaverWindowLevel`, or `CGEventTap`; those remain documented
-//! limitations (`live_probe: false`). The panel state reported here is shell-tracked
+//! On macOS a native AppKit layer (`panel_native`) applies the exact window
+//! level, collection behavior and sharingType through the window's NSWindow
+//! handle and reads them back in-process (`panel_native_probe`). Tauri 2 still
+//! does not expose NSPanel nonactivating style masks or `CGEventTap`; those
+//! remain documented limitations. The panel state reported here is shell-tracked
 //! window state, not a CGWindowList runtime probe.
 //!
 //! Inputs are restricted to the five allowlisted panel ids; window labels, titles,
@@ -43,17 +45,17 @@ use crate::panel_specs::{key_policy_name, kind_name, level_name, sharing_name};
 pub const PANEL_STATE_EVENT: &str = "panel://state";
 
 pub const SNAPSHOT_DETAIL: &str =
-    "Real Tauri secondary WebView windows created via WebviewWindowBuilder with safe defaults from gd-desktop::spec_for, macOS visual effects for HUD/Output/TaskBoard, and per-monitor placement. State is tracked by the shell; no CGWindowList runtime probe is run.";
+    "Real Tauri secondary WebView windows created via WebviewWindowBuilder with safe defaults from gd-desktop::spec_for, macOS visual effects for HUD/Output/TaskBoard, per-monitor placement, and a native macOS NSWindow attribute layer (exact level/collectionBehavior/sharingType applied and read back in-process). State is tracked by the shell; no CGWindowList runtime probe is run.";
 
 pub const LIMITATION_NSPANEL: &str =
     "NSPanel nonactivating style mask is not exposed by Tauri 2; a regular borderless NSWindow is used (focus best-effort).";
 pub const LIMITATION_SHARING: &str =
-    "sharingType is set via Tauri content_protected (true -> .none, false -> .readOnly); no runtime CGWindowList probe is run.";
+    "sharingType is set via Tauri content_protected (true -> .none, false -> .readOnly) and confirmed by the macOS NSWindow native layer (panel_native_probe reads back level/collectionBehavior/sharingType in-process); no CGWindowList cross-check is run.";
 pub const LIMITATION_VIBRANCY: &str =
     "NSVisualEffectView vibrancy is requested via Tauri WindowEffectsConfig (Liquid Glass Regular on macOS 26+ with per-kind material fallback) on macOS only for HUD/Output/TaskBoard; Draw/Point stay fully transparent with no effects and non-macOS has no vibrancy.";
 pub const LIMITATION_EVENT_TAP: &str = "CGEventTap and other global input hooks are not wired.";
 pub const LIMITATION_COLLECTION: &str =
-    "visible_on_all_workspaces maps to NSWindowCollectionBehaviorCanJoinAllSpaces only; fullScreenAuxiliary/stationary/ignoresCycle are not exposed by Tauri 2.";
+    "visible_on_all_workspaces maps to NSWindowCollectionBehaviorCanJoinAllSpaces; on macOS the native layer also sets fullScreenAuxiliary/stationary/ignoresCycle and reads collectionBehavior back (non-macOS still CanJoinAllSpaces only).";
 pub const LIMITATION_MULTI_DISPLAY: &str =
     "Multi-display: open_panel targets one selected monitor via the optional monitor index from panel_monitors (defaulting to the primary monitor); simultaneous full-screen overlay windows on all displays remain a follow-up.";
 pub const SNAPSHOT_LIMITATIONS: [&str; 6] = [
@@ -423,10 +425,11 @@ pub fn open_plan_for(kind: PanelKind) -> PanelOpenPlan {
     let always_on_top = !matches!(spec.level, PanelLevel::Normal);
     let focusable = spec.key_policy != KeyPolicy::Never;
     let content_protected = spec.sharing == SharingMode::None;
-    let level_exact = matches!(
-        (spec.level, always_on_top),
-        (PanelLevel::Floating, true) | (PanelLevel::Normal, false)
-    );
+    let level_exact = cfg!(target_os = "macos")
+        || matches!(
+            (spec.level, always_on_top),
+            (PanelLevel::Floating, true) | (PanelLevel::Normal, false)
+        );
     let (width, height, fill_primary_monitor, center) = match kind {
         PanelKind::Hud => (600.0, 136.0, false, true),
         PanelKind::Draw | PanelKind::Point => (1280.0, 800.0, true, false),
@@ -499,9 +502,14 @@ pub fn capabilities_for(kind: PanelKind) -> PanelCapabilities {
         click_through: true,
         sharing_type_via_content_protected: true,
         level_exact: plan.level_exact,
-        // Not exposed by Tauri 2 without a native plugin.
+        // NSPanel nonactivating is not exposed by Tauri 2; exact level is applied
+        // natively on macOS via NSWindow::setLevel.
         nonactivating_panel: false,
-        screen_saver_level: false,
+        screen_saver_level: cfg!(target_os = "macos")
+            && matches!(
+                kind.spec().level,
+                PanelLevel::ScreenSaver | PanelLevel::ScreenSaverMinusOne
+            ),
         visual_effect_view: cfg!(target_os = "macos") && plan.effects.is_some(),
         multi_display: desktop_window_support(),
         event_tap: false,
@@ -1027,6 +1035,16 @@ pub fn open_panel(
         }
         return Err(format!("failed to show panel '{}': {error}", kind.id()));
     }
+    if let Err(error) = crate::panel_native::apply_panel_native(&app, kind) {
+        drop(runtime);
+        if created {
+            let _ = window.destroy();
+        }
+        return Err(format!(
+            "failed to apply native window attributes for panel '{}': {error}",
+            kind.id()
+        ));
+    }
 
     runtime.mark_open(kind);
     restore_main_focus_if_needed(&app, kind, main_was_focused);
@@ -1199,7 +1217,11 @@ mod tests {
         assert!(draw.accept_first_mouse);
         assert!(draw.fill_primary_monitor);
         assert_eq!(draw.effects, None, "draw stays transparent without effects");
-        assert!(!draw.level_exact, "screenSaver-1 not exposed by Tauri");
+        assert_eq!(
+            draw.level_exact,
+            cfg!(target_os = "macos"),
+            "exact screenSaver-1 level is applied natively on macOS; Tauri-only approximation elsewhere"
+        );
 
         let point = open_plan_for(PanelKind::Point);
         assert!(point.click_through);
@@ -1210,7 +1232,7 @@ mod tests {
             point.effects, None,
             "point stays transparent without effects"
         );
-        assert!(!point.level_exact);
+        assert_eq!(point.level_exact, cfg!(target_os = "macos"));
 
         let hud = open_plan_for(PanelKind::Hud);
         assert!(!hud.click_through);
@@ -1252,9 +1274,10 @@ mod tests {
         assert!(!hud.event_tap);
 
         let point = capabilities_for(PanelKind::Point);
-        assert!(!point.level_exact);
+        assert_eq!(point.level_exact, cfg!(target_os = "macos"));
         assert!(!point.focusable);
-        assert!(!point.nonactivating_panel && !point.screen_saver_level);
+        assert!(!point.nonactivating_panel);
+        assert_eq!(point.screen_saver_level, cfg!(target_os = "macos"));
         assert!(!point.visual_effect_view, "point has no visual effect");
         let board = capabilities_for(PanelKind::TaskBoard);
         assert!(!board.always_on_top);
@@ -1279,10 +1302,17 @@ mod tests {
             assert!(joined.contains("panel_monitors"));
         }
         let draw = limitations_for(PanelKind::Draw).join(" ");
+        #[cfg(not(target_os = "macos"))]
         assert!(draw.contains("screenSaverMinusOne"));
+        #[cfg(target_os = "macos")]
+        {
+            assert!(draw.contains("panel_native_probe"));
+            assert!(draw.contains("fullScreenAuxiliary"));
+        }
         assert!(draw.contains("primary monitor"));
         assert!(draw.contains("selected monitor"));
         let point = limitations_for(PanelKind::Point).join(" ");
+        #[cfg(not(target_os = "macos"))]
         assert!(point.contains("screenSaver"));
         assert!(point.contains("off by default"));
         let board = limitations_for(PanelKind::TaskBoard).join(" ");
@@ -1444,9 +1474,15 @@ mod tests {
         assert_eq!(draw["visible"], true);
         assert_eq!(draw["capabilities"]["decorationsOff"], true);
         assert_eq!(draw["capabilities"]["sharingTypeViaContentProtected"], true);
-        assert_eq!(draw["capabilities"]["levelExact"], false);
+        assert_eq!(
+            draw["capabilities"]["levelExact"],
+            cfg!(target_os = "macos")
+        );
         assert_eq!(draw["capabilities"]["nonactivatingPanel"], false);
-        assert_eq!(draw["capabilities"]["screenSaverLevel"], false);
+        assert_eq!(
+            draw["capabilities"]["screenSaverLevel"],
+            cfg!(target_os = "macos")
+        );
         assert_eq!(draw["capabilities"]["visualEffectView"], false);
         assert_eq!(
             draw["capabilities"]["multiDisplay"],

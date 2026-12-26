@@ -208,8 +208,8 @@ export function NativePanelsPanel({ backend, settings, compact = false }: Native
                   <strong>{t("native.implemented")}</strong> {implementedSummary(entry)}.
                   <br />
                   <strong>{t("native.limited")}</strong> NSPanel nonactivating (limited) · screenSaver level
-                  (limited/unsupported; exact={String(entry.capabilities.levelExact)}) · NSVisualEffectView not wired ·
-                  CGEventTap not wired · sharing via content_protected (no runtime probe).
+                  (exact={String(entry.capabilities.levelExact)}; macOS native NSWindow layer, probe via panel_native_probe) ·
+                  CGEventTap not wired · sharing/collection applied natively on macOS (in-process readback, no CGWindowList).
                 </div>
               )}
 
