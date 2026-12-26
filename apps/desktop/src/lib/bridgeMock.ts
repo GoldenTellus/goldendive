@@ -49,6 +49,10 @@ import {
   traceSettingsUnavailable,
 } from "./traceSettings";
 import {
+  MOCK_SKILLS_SETTINGS_DETAIL,
+  skillsSettingsUnavailable,
+} from "./skillsSettings";
+import {
   MOCK_CONNECTED_AGENTS_DETAIL,
   connectedAgentsUnavailable,
 } from "./connectedAgents";
@@ -342,6 +346,22 @@ export const mockBridge: DesktopBridge = {
       data: connectedAgentsUnavailable(MOCK_CONNECTED_AGENTS_DETAIL, "mock", "connected_agents_get"),
       source: "mock",
       error: MOCK_CONNECTED_AGENTS_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async getSkillsSettings() {
+    return {
+      data: skillsSettingsUnavailable(MOCK_SKILLS_SETTINGS_DETAIL, "mock", "skills_settings_get"),
+      source: "mock",
+      error: MOCK_SKILLS_SETTINGS_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async readSkill() {
+    return {
+      data: null,
+      source: "mock",
+      error: MOCK_SKILLS_SETTINGS_DETAIL,
       errorCode: "mock",
     };
   },

@@ -21,6 +21,7 @@ import { MemorySettingsPanel } from "../components/settings/MemorySettingsPanel"
 import { TraceSettingsPanel } from "../components/settings/TraceSettingsPanel";
 import { BrowserSettingsPanel } from "../components/settings/BrowserSettingsPanel";
 import { ConnectedAgentsPanel } from "../components/settings/ConnectedAgentsPanel";
+import { SkillsSettingsPanel } from "../components/settings/SkillsSettingsPanel";
 import { ServicePanel, SupportPanel } from "../components/settings/ServiceSupportPanels";
 import { useI18n } from "../hooks/useI18n";
 import type { MessageKey } from "../lib/i18n";
@@ -42,6 +43,7 @@ const SECTIONS: SectionDef[] = [
   { id: "general", titleKey: "settings.section.general", keywords: "language theme onboarding consent dark light yuyan zhuti", panel: GeneralPanel },
   { id: "safety", titleKey: "settings.section.safety", keywords: "confirmation countdown manualOnly private capture model visible sharingType", panel: SafetyPrivacyPanel },
   { id: "voice", titleKey: "settings.section.voice", keywords: "voice key fn option command pause STABLE noise PTT", panel: VoicePanel },
+  { id: "skills", titleKey: "settings.section.skills", keywords: "skill playbook trigger plugins markdown local synced manifest", panel: () => <SkillsSettingsPanel /> },
   { id: "shortcuts", titleKey: "settings.section.shortcuts", keywords: "esc mac shortcut hud scale new task", panel: ShortcutsPanel },
   { id: "point", titleKey: "settings.section.point", keywords: "point ring fade marker overlay", panel: PointPanel },
   { id: "windows", titleKey: "settings.section.windows", keywords: "native windows panel hud draw overlay point taskboard output click-through nspanel", panel: WindowsPanel },
