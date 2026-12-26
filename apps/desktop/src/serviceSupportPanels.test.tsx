@@ -60,6 +60,7 @@ describe("service and support settings panels", () => {
     expect(html).toContain("Copy diagnostics summary");
     expect(html).toContain("no keys, tokens, transcripts or prompts included");
     expect(html).toContain("Consent gate");
-    expect(html).toContain("File export / offline diagnostic bundle remains follow-up work");
+    expect(html).toContain("Export diagnostics file");
+    expect(html).toContain("Writes only the redacted local summary above to state_dir/diagnostics");
   });
 });

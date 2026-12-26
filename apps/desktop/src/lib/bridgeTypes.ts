@@ -13,6 +13,7 @@ import type { ConsentStatusView } from "./consent";
 import type { MemoryActionView, MemorySettingsView } from "./memorySettings";
 import type { TraceSettingsView } from "./traceSettings";
 import type { ConnectedAgentsView } from "./connectedAgents";
+import type { DiagnosticsExportView } from "./diagnosticsExport";
 import type { SkillDetailView, SkillsSettingsView } from "./skillsSettings";
 import type { BrowserSettingsView } from "./browserSettings";
 import type {
@@ -312,6 +313,7 @@ export const TAURI_COMMANDS = [
   "memory_settings_clear",
   "traces_settings_get",
   "connected_agents_get",
+  "diagnostics_export",
   "skills_settings_get",
   "skills_settings_read",
   "browser_settings_get",
@@ -380,6 +382,7 @@ export interface DesktopBridge {
   clearMemory(confirm: boolean): Promise<BridgeData<MemoryActionView>>;
   getTraceSettings(limit?: number): Promise<BridgeData<TraceSettingsView>>;
   getConnectedAgents(): Promise<BridgeData<ConnectedAgentsView>>;
+  exportDiagnostics(summary: string): Promise<BridgeData<DiagnosticsExportView | null>>;
   getSkillsSettings(): Promise<BridgeData<SkillsSettingsView>>;
   readSkill(id: string): Promise<BridgeData<SkillDetailView | null>>;
   getBrowserSettings(): Promise<BridgeData<BrowserSettingsView>>;

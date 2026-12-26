@@ -53,6 +53,7 @@ const COMMAND_NOTES: Record<(typeof TAURI_COMMANDS)[number], string> = {
   memory_settings_clear: "clear all four fastbrain tables (tasks/files/history_items/history_blobs); requires explicit confirm=true, otherwise 400 confirmation_required",
   traces_settings_get: "read bounded redacted local trace metadata (traces*.jsonl sizes) and up to 100 newest events from the active trace tail; read-only, no clear/export",
   connected_agents_get: "static upstream-aligned 12-client preset catalog plus bounded loopback 127.0.0.1:18790/health probe; read-only, never edits client configs or sends credentials; client usage tracking not wired",
+  diagnostics_export: "write the bounded redacted local support diagnostics summary under state_dir/diagnostics (0600, unique file, symlink-safe dir, ≤64KiB valid JSON, local only/never uploaded)",
   skills_settings_get: "read-only local/synced Markdown playbooks and plugin manifests with invalid entries surfaced explicitly; no sync/import/edit or plugin execution",
   skills_settings_read: "read one capped (8000 char) playbook body by validated local:/synced: id; symlink/oversize/invalid files fail closed",
   browser_settings_get: "read gd-mcp browser control policy status (state_dir/browsers.json): per-browser switches, first-use ack, mcpBrowserControl grant, fail-closed corrupt config view",

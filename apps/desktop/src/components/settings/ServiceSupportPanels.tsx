@@ -1,7 +1,7 @@
 import { Button } from "glisse";
 import { Notice, Row, StatusPill } from "../ui";
 import type { SettingsPanelProps } from "./types";
-import { helperPillTone, relayPillTone, REQUIRED_PERMISSION_ORDER } from "../../lib/bridge";
+import { createBridge, helperPillTone, relayPillTone, REQUIRED_PERMISSION_ORDER } from "../../lib/bridge";
 import { evaluateConsent, sessionGate } from "../../lib/onboarding";
 import { useI18n } from "../../hooks/useI18n";
 import { useState } from "react";
@@ -86,6 +86,9 @@ export function SupportPanel(props: SettingsPanelProps) {
   const consent = evaluateConsent(onboarding);
   const gate = sessionGate(onboarding);
   const [copied, setCopied] = useState<"idle" | "ok" | "error">("idle");
+  const [exporting, setExporting] = useState(false);
+  const [exported, setExported] = useState<{ path: string; bytes: number } | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const summary = diagnosticsSummary(props);
   const permissions = backend.permissions.items;
   async function copy() {
@@ -94,6 +97,18 @@ export function SupportPanel(props: SettingsPanelProps) {
       setCopied("ok");
     } catch {
       setCopied("error");
+    }
+  }
+  async function exportFile() {
+    setExporting(true);
+    setExportError(null);
+    const result = await createBridge().exportDiagnostics(summary);
+    setExporting(false);
+    if (result.data) {
+      setExported({ path: result.data.path, bytes: result.data.bytes });
+    } else {
+      setExported(null);
+      setExportError(result.error ?? t("support.exportFailed"));
     }
   }
   return (
@@ -136,7 +151,17 @@ export function SupportPanel(props: SettingsPanelProps) {
         </Button>
         {copied === "ok" ? <StatusPill tone="ok">{t("support.copied")}</StatusPill> : null}
         {copied === "error" ? <StatusPill tone="bad">{t("support.copyFailed")}</StatusPill> : null}
+        <Button size="sm" variant="glass" loading={exporting} disabled={exporting} onClick={() => void exportFile()}>
+          {exporting ? t("support.exporting") : t("support.export")}
+        </Button>
+        {exported ? (
+          <StatusPill tone="ok">
+            {t("support.exported", { bytes: exported.bytes })}
+          </StatusPill>
+        ) : null}
       </div>
+      {exported ? <div className="gd-hint gd-mono">{t("support.exportedPath", { path: exported.path })}</div> : null}
+      {exportError ? <Notice tone="bad">{t("support.exportFailedDetail", { error: exportError })}</Notice> : null}
       <pre className="gd-hint gd-mono" style={{ whiteSpace: "pre-wrap", maxHeight: 220, overflow: "auto" }}>
         {summary}
       </pre>

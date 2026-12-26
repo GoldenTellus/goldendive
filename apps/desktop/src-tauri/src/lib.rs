@@ -9,6 +9,7 @@
 pub mod browser_settings;
 pub mod connected_agents;
 pub mod consent;
+pub mod diagnostics_export;
 pub mod helper;
 pub mod memory_settings;
 pub mod panel_native;
@@ -36,6 +37,8 @@ pub fn run() {
         session_service = session_service.with_task_store(store);
     }
     let consent_service = Arc::new(consent::ConsentService::from_environment());
+    let diagnostics_export =
+        Arc::new(diagnostics_export::DiagnosticsExportService::from_environment());
     session_service = session_service.with_consent(consent_service.clone());
     let session_service = Arc::new(session_service);
     let memory_settings = Arc::new(memory_settings::from_environment());
@@ -54,6 +57,7 @@ pub fn run() {
         .manage(helper_manager)
         .manage(provider_config)
         .manage(consent_service)
+        .manage(diagnostics_export)
         .manage(memory_settings)
         .manage(browser_settings)
         .manage(traces_settings)
@@ -105,6 +109,7 @@ pub fn run() {
             consent::commands::consent_status,
             consent::commands::consent_record,
             consent::commands::consent_revoke,
+            diagnostics_export::diagnostics_export,
             memory_settings::commands::memory_settings_get,
             memory_settings::commands::memory_settings_gc,
             memory_settings::commands::memory_settings_clear,
