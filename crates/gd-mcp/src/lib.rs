@@ -41,6 +41,7 @@ pub mod sse;
 pub mod tools;
 pub mod transport;
 pub mod validate;
+pub mod voice_control;
 
 pub use browser::{
     handle_browsers_request, is_browser_action, BrowserController, BrowserError, BrowserId,

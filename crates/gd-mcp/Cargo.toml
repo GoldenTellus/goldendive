@@ -11,6 +11,8 @@ gd-config = { path = "../gd-config" }
 gd-core = { path = "../gd-core" }
 gd-discovery = { path = "../gd-discovery" }
 gd-live = { path = "../gd-live" }
+gd-stt = { path = "../gd-stt" }
+gd-macos-client = { path = "../gd-macos-client" }
 gd-model = { path = "../gd-model" }
 gd-plugin = { path = "../gd-plugin" }
 gd-platform = { path = "../gd-platform" }

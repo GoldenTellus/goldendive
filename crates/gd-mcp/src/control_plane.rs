@@ -24,6 +24,7 @@ use crate::channel::{
     handle_channel_request, ChannelHub, CHANNEL_ATTACH_PATH, CHANNEL_CALL_PATH, CHANNEL_TOOLS_PATH,
 };
 use crate::http::{content_type_ok, empty, json_response, HttpResponse, MAX_HTTP_BODY_BYTES};
+use crate::voice_control::{control_error_from_tts, preview_json, voices_json, VoiceTtsBackend};
 
 pub const AGENT_TASK_PATH: &str = "/agent/task";
 pub const AGENT_TASK_APPROVE_PATH: &str = "/agent/task/approve";
@@ -37,6 +38,8 @@ pub const PROVIDERS_TEST_PATH: &str = "/providers/test";
 pub const AGENT_MEMORY_PATH: &str = "/agent/memory";
 pub const AGENT_MEMORY_GC_PATH: &str = "/agent/memory/gc";
 pub const AGENT_MEMORY_CLEAR_PATH: &str = "/agent/memory/clear";
+pub const AGENT_VOICE_PATH: &str = "/agent/voice";
+pub const AGENT_VOICE_PREVIEW_PATH: &str = "/agent/voice/preview";
 pub const GUIDES_PATH: &str = "/guides";
 pub const SHUTDOWN_PATH: &str = "/shutdown";
 
@@ -459,6 +462,7 @@ pub struct ControlPlane {
     provider_service: Option<ProviderConfigService>,
     provider_test_loopback: bool,
     memory_service: Option<MemorySettingsService>,
+    voice_tts: Option<Arc<Mutex<dyn VoiceTtsBackend>>>,
     agent_events: AgentEventBroker,
     guides: Vec<Value>,
     browser_policy: Option<crate::browser::BrowserPolicy>,
@@ -476,6 +480,7 @@ impl Default for ControlPlane {
             provider_service: None,
             provider_test_loopback: false,
             memory_service: None,
+            voice_tts: None,
             agent_events: AgentEventBroker::default(),
             guides: Vec::new(),
             browser_policy: None,
@@ -584,6 +589,12 @@ impl ControlPlane {
     /// Wire the shared fastbrain memory settings service for `/agent/memory*` routes.
     pub fn with_memory_service(mut self, service: MemorySettingsService) -> Self {
         self.memory_service = Some(service);
+        self
+    }
+
+    /// Wire the helper TTS backend for `/agent/voice` and `/agent/voice/preview`.
+    pub fn with_voice_tts(mut self, tts: Arc<Mutex<dyn VoiceTtsBackend>>) -> Self {
+        self.voice_tts = Some(tts);
         self
     }
 
@@ -1146,6 +1157,8 @@ pub fn handle_control_request(
         AGENT_MEMORY_PATH => handle_memory_get(plane, method),
         AGENT_MEMORY_GC_PATH => handle_memory_gc(plane, method, headers, body),
         AGENT_MEMORY_CLEAR_PATH => handle_memory_clear(plane, method, headers, body),
+        AGENT_VOICE_PATH => handle_voice_list(plane, method, raw_path),
+        AGENT_VOICE_PREVIEW_PATH => handle_voice_preview(plane, method, headers, body),
         GUIDES_PATH => handle_read_list(method, plane.guides_json()),
         crate::browser::BROWSERS_PATH => crate::browser::handle_browsers_request(
             plane.browser_policy.as_ref(),
@@ -1326,6 +1339,149 @@ fn handle_provider_remove(
         },
         Err(error) => error.to_response(),
     }
+}
+
+fn voice_unavailable() -> HttpResponse {
+    ControlError::new(
+        503,
+        "helper_unavailable",
+        "voice TTS helper backend is not wired to this control plane",
+    )
+    .to_response()
+}
+
+fn handle_voice_list(plane: &ControlPlane, method: &str, raw_path: &str) -> HttpResponse {
+    if method != "GET" {
+        return method_not_allowed("GET");
+    }
+    let query = raw_path.split_once('?').map(|(_, query)| query);
+    let (language, limit) = match parse_voice_query(query) {
+        Ok(parsed) => parsed,
+        Err(error) => return error.to_response(),
+    };
+    let Some(tts) = plane.voice_tts.as_ref() else {
+        return voice_unavailable();
+    };
+    let mut guard = match tts.lock() {
+        Ok(guard) => guard,
+        Err(_) => {
+            return ControlError::internal("voice TTS backend lock is poisoned").to_response();
+        }
+    };
+    match guard.voices(language.as_deref(), limit) {
+        Ok(list) => ok_json(voices_json(&list)),
+        Err(error) => control_error_from_tts(error).to_response(),
+    }
+}
+
+fn parse_voice_query(query: Option<&str>) -> Result<(Option<String>, u32), ControlError> {
+    let fields = crate::channel::query::parse_query(query)
+        .map_err(|error| ControlError::invalid(error.message))?;
+    let mut language = None;
+    let mut limit = 100u32;
+    for (key, value) in fields {
+        match key.as_str() {
+            "language" => {
+                let trimmed = value.trim();
+                if trimmed.is_empty()
+                    || trimmed.chars().count() > 32
+                    || !trimmed
+                        .chars()
+                        .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_'))
+                {
+                    return Err(ControlError::invalid(
+                        "language must be a language code like 'en-US'",
+                    ));
+                }
+                language = Some(trimmed.to_string());
+            }
+            "limit" => {
+                let parsed: u32 = value.parse().map_err(|_| {
+                    ControlError::invalid("limit must be an integer between 1 and 200")
+                })?;
+                if !(1..=200).contains(&parsed) {
+                    return Err(ControlError::invalid(
+                        "limit must be an integer between 1 and 200",
+                    ));
+                }
+                limit = parsed;
+            }
+            other => {
+                return Err(ControlError::invalid(format!(
+                    "{}: unknown query field",
+                    sanitize(other, 32)
+                )))
+            }
+        }
+    }
+    Ok((language, limit))
+}
+
+fn handle_voice_preview(
+    plane: &ControlPlane,
+    method: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+) -> HttpResponse {
+    if method != "POST" {
+        return method_not_allowed("POST");
+    }
+    let parsed =
+        parse_json_object(headers, body).and_then(|value| parse_voice_preview_request(&value));
+    let (text, voice) = match parsed {
+        Ok(parsed) => parsed,
+        Err(error) => return error.to_response(),
+    };
+    let Some(tts) = plane.voice_tts.as_ref() else {
+        return voice_unavailable();
+    };
+    let mut guard = match tts.lock() {
+        Ok(guard) => guard,
+        Err(_) => {
+            return ControlError::internal("voice TTS backend lock is poisoned").to_response();
+        }
+    };
+    match guard.preview(&text, voice.as_deref()) {
+        Ok(preview) => ok_json(preview_json(&preview)),
+        Err(error) => control_error_from_tts(error).to_response(),
+    }
+}
+
+fn parse_voice_preview_request(value: &Value) -> Result<(String, Option<String>), ControlError> {
+    let object = value
+        .as_object()
+        .ok_or_else(|| ControlError::invalid("body must be a JSON object"))?;
+    for key in object.keys() {
+        if !matches!(key.as_str(), "text" | "voice") {
+            return Err(ControlError::invalid(format!("{key}: unknown field")));
+        }
+    }
+    let text = match object.get("text") {
+        Some(Value::String(text)) => text.clone(),
+        Some(_) => return Err(ControlError::invalid("text: expected a string")),
+        None => return Err(ControlError::invalid("text: is required")),
+    };
+    if text.trim().is_empty() {
+        return Err(ControlError::invalid("text must not be empty"));
+    }
+    if text.chars().count() > 8192 {
+        return Err(ControlError::invalid("text is too long"));
+    }
+    let voice = match object.get("voice") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(voice)) => {
+            let trimmed = voice.trim();
+            if trimmed.is_empty()
+                || trimmed.chars().count() > 64
+                || trimmed.chars().any(char::is_control)
+            {
+                return Err(ControlError::invalid("voice: invalid value"));
+            }
+            Some(trimmed.to_string())
+        }
+        Some(_) => return Err(ControlError::invalid("voice: expected a string")),
+    };
+    Ok((text, voice))
 }
 
 fn memory_unavailable() -> HttpResponse {

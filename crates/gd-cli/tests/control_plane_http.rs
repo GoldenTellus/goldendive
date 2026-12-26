@@ -677,3 +677,61 @@ fn serve_memory_routes_use_state_dir_sqlite_store() {
     assert_eq!(cleared["view"]["totalRows"], 0);
     handle.shutdown().unwrap();
 }
+
+#[cfg(unix)]
+#[test]
+fn serve_voice_routes_use_helper_tts_backend() {
+    use support::helper::FakeHelper;
+
+    let temp = TempDir::new("voice-tts");
+    let fake = FakeHelper::start("voice-tts", Some("tts-helper-token"));
+    let options = ServeOptions {
+        home: Some(temp.path().to_path_buf()),
+        port: 0,
+        no_token: true,
+        helper_socket: Some(fake.path().to_path_buf()),
+        helper_token: Some("tts-helper-token".into()),
+        ..ServeOptions::default()
+    };
+    let handle = start(options).expect("start serve");
+    let url = handle.info().url.clone();
+
+    let voices = http_client::get_json(
+        &url,
+        "/agent/voice?language=zh-CN&limit=10",
+        None,
+        Duration::from_secs(2),
+    )
+    .unwrap();
+    assert_eq!(voices["backend"], "helper");
+    assert_eq!(voices["count"], 1);
+    assert_eq!(voices["voices"][0]["name"], "Tingting");
+    assert_eq!(voices["voices"][0]["language"], "zh-CN");
+    assert_eq!(voices["limit"], 10);
+
+    let preview = http_client::post_json(
+        &url,
+        "/agent/voice/preview",
+        None,
+        &json!({"text": "请帮我打开计算器", "voice": "zh-CN-Tingting"}),
+        Duration::from_secs(2),
+    )
+    .unwrap();
+    assert_eq!(preview["ok"], true);
+    assert_eq!(preview["audio_end_id"], "audio-end-fake");
+    assert_eq!(preview["utterance_id"], "utt-fake");
+    assert_eq!(preview["speech_fallback"], true);
+    assert_eq!(preview["chars"], 8);
+    assert!(!preview.to_string().contains("请帮我打开计算器"));
+
+    let seen = fake.seen();
+    assert!(seen.iter().any(|request| request["op"] == "tts.voices"));
+    assert!(seen.iter().any(|request| request["op"] == "tts.speak"));
+    assert!(seen
+        .iter()
+        .filter(|request| matches!(request["op"].as_str(), Some("tts.voices" | "tts.speak")))
+        .all(|request| request["auth"] == "tts-helper-token"));
+    assert!(!preview.to_string().contains("tts-helper-token"));
+
+    handle.shutdown().unwrap();
+}
