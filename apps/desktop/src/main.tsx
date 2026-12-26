@@ -9,6 +9,18 @@ import { loadSettings } from "./lib/settings";
 import { applyDocumentLocale, resolveLocale } from "./lib/i18n";
 import { applyTheme, resolveTheme } from "./lib/theme";
 
+function showShellError(message: string) {
+  const root = document.getElementById("root");
+  if (root) root.textContent = `goldendive shell error: ${message}`;
+}
+
+window.addEventListener("error", (event) => {
+  showShellError(event.message || String(event.error || "script error"));
+});
+window.addEventListener("unhandledrejection", (event) => {
+  showShellError(`unhandled rejection: ${String(event.reason)}`);
+});
+
 const initialSettings = loadSettings(getBrowserStorage());
 applyDocumentLocale(resolveLocale(initialSettings.locale));
 applyTheme(resolveTheme(initialSettings.theme));
