@@ -45,7 +45,7 @@ pub fn run() {
     let voice_service = Arc::new(voice::VoiceService::from_environment_with_auth(
         helper_manager.shared_auth(),
     ));
-    let provider_config = Arc::new(provider_config::ProviderConfigService::from_environment());
+    let provider_config = Arc::new(provider_config::from_environment());
     tauri::Builder::default()
         .manage(panel_windows::PanelManager::default())
         .manage(session_service)

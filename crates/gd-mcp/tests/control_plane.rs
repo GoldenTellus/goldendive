@@ -458,9 +458,9 @@ fn providers_and_guides_are_read_only_lists() {
         assert_eq!(response.status, 405, "{path}");
         assert_eq!(response.header("allow"), Some("GET"));
     }
-    let (status, body) = send(&plane, "GET", "/providers/set", None);
-    assert_eq!(status, 501);
-    assert_eq!(body["error"]["code"], "not_implemented");
+    let response = handle_control_request(&plane, "GET", "/providers/set", &json_headers(), b"{}");
+    assert_eq!(response.status, 405);
+    assert_eq!(response.header("allow"), Some("POST"));
 }
 
 #[test]
@@ -472,7 +472,6 @@ fn control_plane_error_methods_and_unsupported_routes() {
         ("POST", "/point/move"),
         ("POST", "/voice/stream?fallback=1"),
         ("GET", "/browsers/extra"),
-        ("GET", "/providers/remove"),
         ("GET", "/guides/extra"),
     ] {
         let (status, body) = send(&plane, method, path, None);
@@ -505,6 +504,10 @@ fn control_plane_error_methods_and_unsupported_routes() {
         ("PUT", "/agent/task", "GET, POST"),
         ("GET", "/agent/task/approve", "POST"),
         ("POST", "/providers", "GET"),
+        ("GET", "/providers/set", "POST"),
+        ("GET", "/providers/use", "POST"),
+        ("GET", "/providers/remove", "POST"),
+        ("GET", "/providers/test", "POST"),
         ("DELETE", "/guides", "GET"),
         ("PUT", "/browsers", "GET, POST"),
     ] {
