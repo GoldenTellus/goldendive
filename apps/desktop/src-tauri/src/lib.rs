@@ -7,6 +7,7 @@
 //! gd-mcp ControlPlane/LiveRuntimeBackend to the helper socket (dry-run default).
 
 pub mod browser_settings;
+pub mod connected_agents;
 pub mod consent;
 pub mod helper;
 pub mod memory_settings;
@@ -39,6 +40,7 @@ pub fn run() {
     let memory_settings = Arc::new(memory_settings::from_environment());
     let browser_settings = Arc::new(browser_settings::BrowserSettingsService::from_environment());
     let traces_settings = Arc::new(traces_settings::TraceSettingsService::from_environment());
+    let connected_agents = Arc::new(connected_agents::ConnectedAgentsService::from_environment());
     let skills_settings = Arc::new(skills_settings::SkillsSettingsService::from_environment());
     let voice_service = Arc::new(voice::VoiceService::from_environment_with_auth(
         helper_manager.shared_auth(),
@@ -54,6 +56,7 @@ pub fn run() {
         .manage(memory_settings)
         .manage(browser_settings)
         .manage(traces_settings)
+        .manage(connected_agents)
         .manage(skills_settings)
         .setup(|app| {
             if cfg!(debug_assertions) {
@@ -108,6 +111,7 @@ pub fn run() {
             browser_settings::commands::browser_settings_ack,
             browser_settings::commands::browser_settings_mcp_grant,
             traces_settings::commands::traces_settings_get,
+            connected_agents::commands::connected_agents_get,
             skills_settings::commands::skills_settings_get,
             skills_settings::commands::skills_settings_read,
             voice::commands::voice_status,

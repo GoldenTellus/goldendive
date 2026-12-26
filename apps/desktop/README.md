@@ -157,7 +157,7 @@ Sidebar navigation with seven screens (`src/lib/screens.ts`):
 | Home / HUD | Session / Run panel (instruction line DSL, mode, submit, live task/steps/receipts, pending approval Allow/Deny, Stop, bounded history), Session readiness, three questions, consent gate, HUD controls, confirmation semantics demo, Esc matrix, overlay/sharingType/private/model-visible controls |
 | Task board | Real session tasks + current task detail when Tauri session data is present; web preview keeps the 4-row demo board with +N overflow, 6s/20s simulation, six clocks and output-card timer demo |
 | History | Real local in-memory session history (redacted, bounded, search) when Tauri session data is present; web preview keeps the approved-only demo history with Today/Yesterday/Earlier groups, Up/Down selection and 2s copy feedback |
-| Settings | Searchable sections: General, Safety & Privacy, Voice, Skills (read-only playbooks + plugin manifests), Shortcuts, Point overlay, Windows & panels, Helper process (status/socket/Start/Stop + TCC note), BYOK Providers (config.json edit/validate/reload), Model & Service, Permissions, Memory, Browsers, History/Traces, Service, Support, About; persisted locally |
+| Settings | Searchable sections: General, Safety & Privacy, Voice, Skills (read-only playbooks + plugin manifests), Shortcuts, Point overlay, Windows & panels, Helper process (status/socket/Start/Stop + TCC note), BYOK Providers (config.json edit/validate/reload), Model & Service, Connected Agents (12 upstream presets + loopback health probe), Permissions, Memory, Browsers, History/Traces, Service, Support, About; persisted locally |
 | Permissions & onboarding | 7-step onboarding flow with required gates; Permissions tab with 4 TCC items + Karabiner driver extension status and owner steps |
 | Point overlay | Point overlay controls (default off, pointer context, ring 2–30s, 3s mark fade demo) and explicit panel invariants |
 | About & diagnostics | Version/runtime, backend source boundary, live/unavailable helper + relay probe details (state, code, socket, safety/bridge/taps/counters), diagnostics refresh, Tauri command surface, remaining gaps |
@@ -257,6 +257,16 @@ Dark Glisse styling (`data-theme="dark"`, `--lg-*` variables, Glisse components:
   `state_dir/traces/traces*.jsonl` (file sizes, active-file tail capped at 256 KiB
   and ≤100 newest events, redacted via gd-trace; symlink dir/file fail closed;
   no export/clear). Web preview remains an explicit mock.
+- **Connected Agents settings** (`src/components/settings/ConnectedAgentsPanel.tsx`
+  + `src-tauri/src/connected_agents/`): read-only `connected_agents_get` returns
+  the frozen 12-client preset catalog ported from OpenSkydive (IDs/order/aliases/
+  paths/commands; server label and `?client=<id>` loopback URL point at
+  goldendive; `verifiedUpstream` is upstream-guide provenance only; Cursor is not
+  part of the frozen upstream 12) plus a bounded 750 ms / 64 KiB loopback
+  `127.0.0.1:18790/health` probe. Presets are copy-only (prompt/snippet/endpoint);
+  the app never edits client configs, does not host `/mcp`, and reports client
+  usage as untracked rather than showing a fake Connected state. Web preview
+  remains an explicit mock.
 - **Skills settings** (`src/components/settings/SkillsSettingsPanel.tsx` +
   `src-tauri/src/skills_settings/`): read-only `skills_settings_get` scans
   `config_dir/playbooks/*.md` + `synced/*.md` (frontmatter name/description/
@@ -511,10 +521,7 @@ Notes:
    pause semantics; local model download/install/cancel.
 5. **Point/overlay/draw**: real per-display Point panels, canvas ink, draw elements,
    overlay windows, mark/ring rendering and forward flow.
-6. **UI completeness**: remaining Settings panel (Connected Agents), shortcut
-   recording/conflict detection, VoiceOver/keyboard/reduced-motion/contrast audit,
-   screenshot/behavior regression, Tester self-check panel, offline diagnostics
-   export.
+6. **UI completeness**: shortcut recording/conflict detection, VoiceOver/keyboard/reduced-motion/contrast audit, screenshot/behavior regression, Tester self-check panel, offline diagnostics export, and Connected Agents client-usage tracking (no persistent MCP request log yet).
 7. **Packaging/CI**: replace placeholder icons with original assets, signing/notar-
    ization, bundle metadata/entitlements, and add the `apps/desktop` job to CI
    (npm test/build + src-tauri cargo test/check). Re-audit npm dependencies (the PoC

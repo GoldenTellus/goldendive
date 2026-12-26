@@ -20,6 +20,7 @@ import { ProviderByokPanel } from "../components/settings/ProviderByokPanel";
 import { MemorySettingsPanel } from "../components/settings/MemorySettingsPanel";
 import { TraceSettingsPanel } from "../components/settings/TraceSettingsPanel";
 import { BrowserSettingsPanel } from "../components/settings/BrowserSettingsPanel";
+import { ConnectedAgentsPanel } from "../components/settings/ConnectedAgentsPanel";
 import { SkillsSettingsPanel } from "../components/settings/SkillsSettingsPanel";
 import { ServicePanel, SupportPanel } from "../components/settings/ServiceSupportPanels";
 import { useI18n } from "../hooks/useI18n";
@@ -49,6 +50,7 @@ const SECTIONS: SectionDef[] = [
   { id: "helper", titleKey: "settings.section.helper", keywords: "helper socket start stop tcc accessibility screen recording input monitoring lifecycle token", panel: HelperProcessSettingsPanel },
   { id: "byok", titleKey: "settings.section.byok", keywords: "byok provider api key key env base url model config.json config validate reload", panel: ProviderByokSettingsPanel },
   { id: "model", titleKey: "settings.section.model", keywords: "model output card timeout helper relay byok provider recipients", panel: ModelOutputPanel },
+  { id: "connectedAgents", titleKey: "settings.section.connectedAgents", keywords: "agent claude codex opencode deepseek workbuddy cursor mcp client preset prompt", panel: () => <ConnectedAgentsPanel /> },
   { id: "permissions", titleKey: "settings.section.permissions", keywords: "accessibility screen recording microphone input monitoring tcc karabiner driver", panel: PermissionsSummaryPanel },
   { id: "memory", titleKey: "settings.section.memory", keywords: "memory fastbrain sqlite ttl quota gc clear tasks files history blobs", panel: () => <MemorySettingsPanel /> },
   { id: "browsers", titleKey: "settings.section.browsers", keywords: "browser chrome chromium edge brave arc safari cdp browser control mcp grant", panel: () => <BrowserSettingsPanel /> },
