@@ -10,6 +10,7 @@ import type { HelperLifecycleStatus } from "./helperLifecycle";
 import type { PanelId, PanelMonitor, PanelSnapshot } from "./panelWindows";
 import type { ProviderConfigInput, ProviderConfigView } from "./providerConfig";
 import type { ConsentStatusView } from "./consent";
+import type { MemoryActionView, MemorySettingsView } from "./memorySettings";
 import type { BrowserSettingsView } from "./browserSettings";
 import type {
   VoiceDispatchMode,
@@ -302,6 +303,9 @@ export const TAURI_COMMANDS = [
   "consent_status",
   "consent_record",
   "consent_revoke",
+  "memory_settings_get",
+  "memory_settings_gc",
+  "memory_settings_clear",
   "browser_settings_get",
   "browser_settings_set",
   "browser_settings_ack",
@@ -363,6 +367,9 @@ export interface DesktopBridge {
   getConsentStatus(): Promise<BridgeData<ConsentStatusView>>;
   recordConsent(recipients: string[], disclosureVersion: number): Promise<BridgeData<ConsentStatusView>>;
   revokeConsent(): Promise<BridgeData<ConsentStatusView>>;
+  getMemorySettings(): Promise<BridgeData<MemorySettingsView>>;
+  gcMemory(): Promise<BridgeData<MemoryActionView>>;
+  clearMemory(confirm: boolean): Promise<BridgeData<MemoryActionView>>;
   getBrowserSettings(): Promise<BridgeData<BrowserSettingsView>>;
   setBrowserEnabled(browser: string, enabled: boolean): Promise<BridgeData<BrowserSettingsView>>;
   ackBrowserFirstUse(): Promise<BridgeData<BrowserSettingsView>>;

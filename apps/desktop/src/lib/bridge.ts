@@ -33,6 +33,12 @@ import {
   type ConsentStatusView,
 } from "./consent";
 import {
+  memoryActionUnavailable,
+  memorySettingsUnavailable,
+  type MemoryActionView,
+  type MemorySettingsView,
+} from "./memorySettings";
+import {
   browserSettingsUnavailable,
   type BrowserSettingsView,
 } from "./browserSettings";
@@ -363,6 +369,28 @@ export function createTauriBridge(
     }
     return result;
   }
+  async function memorySettingsCall<T>(
+    command: string,
+    unavailable: (message: string, code?: string, command?: string) => T,
+    args?: Record<string, unknown>,
+  ): Promise<BridgeData<T>> {
+    try {
+      const data =
+        args === undefined
+          ? await invokeFn<T>(command)
+          : await invokeFn<T>(command, args);
+      return { data, source: "tauri" };
+    } catch (error) {
+      const info = normalizeError(error);
+      return {
+        data: unavailable(info.message, info.code ?? "ipc_error", command),
+        source: "tauri",
+        error: `${command} failed: ${info.message}`,
+        errorCode: info.code,
+        errorStatus: info.status,
+      };
+    }
+  }
   async function browserSettingsCall(
     command: string,
     args?: Record<string, unknown>,
@@ -494,6 +522,16 @@ export function createTauriBridge(
     revokeConsent: () =>
       lifecycleCall<ConsentStatusView>("consent_revoke", (message) =>
         consentStatusUnavailable(message, "ipc_error", "consent_revoke"),
+      ),
+    getMemorySettings: () =>
+      memorySettingsCall<MemorySettingsView>("memory_settings_get", memorySettingsUnavailable),
+    gcMemory: () =>
+      memorySettingsCall<MemoryActionView>("memory_settings_gc", memoryActionUnavailable),
+    clearMemory: (confirm: boolean) =>
+      memorySettingsCall<MemoryActionView>(
+        "memory_settings_clear",
+        memoryActionUnavailable,
+        { confirm },
       ),
     getBrowserSettings: () => browserSettingsCall("browser_settings_get"),
     setBrowserEnabled: (browser: string, enabled: boolean) =>

@@ -240,6 +240,12 @@ Dark Glisse styling (`data-theme="dark"`, `--lg-*` variables, Glisse components:
   acknowledgement and `mcpBrowserControl` grant/revoke; corrupt config is shown
   fail-closed and all writes are disabled while fail-closed. Web preview shows
   the explicit mock notice.
+- **Fastbrain memory settings** (`src/components/settings/MemorySettingsPanel.tsx`
+  + `src-tauri/src/memory_settings/`): real `memory_settings_get/gc/clear`
+  wrapping `gd_live::SqliteMemoryStore` on `state_dir/fastbrain-memory.sqlite`
+  (four-table stats, TTL/quota policy, explicit GC, explicit confirmation before
+  clear; missing DB is read-only and not created on view; symlink DB fails
+  closed). Web preview remains an explicit mock.
 - **Panel monitor selection** (`src/components/panels/NativePanelsPanel.tsx`):
   calls Tauri `panel_monitors` in the Tauri runtime, shows a primary/auto plus
   per-monitor selector (name/primary/geometry/scale) and passes the validated monitor
@@ -484,7 +490,7 @@ Notes:
    pause semantics; local model download/install/cancel.
 5. **Point/overlay/draw**: real per-display Point panels, canvas ink, draw elements,
    overlay windows, mark/ring rendering and forward flow.
-6. **UI completeness**: remaining Settings panels (Skills, Memory, Connected Agents,
+6. **UI completeness**: remaining Settings panels (Skills, Connected Agents,
    Service details, History/Traces, Support), shortcut recording/conflict detection,
    VoiceOver/keyboard/reduced-motion/contrast audit, screenshot/behavior regression,
    Tester self-check panel, offline diagnostics export.
