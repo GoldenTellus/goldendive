@@ -291,7 +291,7 @@ Dark Glisse styling (`data-theme="dark"`, `--lg-*` variables, Glisse components:
 | `permission_status` on macOS | **Real (read-only)** | `AXIsProcessTrusted()`, `CGPreflightScreenCaptureAccess()`, `CGPreflightListenEventAccess()`, `AVCaptureDevice.authorizationStatus(.audio)` via ObjC runtime; Karabiner file-path detection. No prompt/request APIs. |
 | `permission_status` on non-macOS | **Unsupported** | Compiles, returns explicit `unsupported` / `probed: false`; no fake booleans |
 | `permission_status` in web preview | **Mock** | All items `unknown`, `probed: false`, `simulated: true`; UI says so |
-| `panel_specs` | **Real spec, no live probe** | Serialized from `gd_desktop::spec_for`; `liveProbe: false`; `source` says spec |
+| `panel_specs` | **Real spec, no live probe** | Serialized from `gd_desktop::spec_for`; `liveProbe: false`; `source` says spec; open windows can be read back via `panel_native_probe` |
 | `helper_health` | **Real read-only probe (live or unavailable)** | JSONL `{"id":1,"op":"health"}` over the helper Unix socket; `auth` comes from the in-memory token only when this app started the helper at that exact socket, else `GOLDENDIVE_HELPER_TOKEN`; `simulated:false`, `liveProbe:true`; structured `unavailable`/`degraded` + `code` on missing/refused/insecure/timeout/malformed/auth failure. Never starts the helper. |
 | `helper_status` | **Real lifecycle + probe** | Reports `running` (started by this app) / `external` / `auth_required` / `degraded` / `unavailable` / `stopped` / `error`, owned flag, socket path, pid, preflight (binary/TCC read-only), `tokenInMemory` boolean only (token never serialized). External helpers with missing auth report `auth_required`/`auth_failed` honestly. |
 | `helper_start` | **Real explicit lifecycle start (no auto-start)** | Preflights binary/TCC; refuses invalid/insecure/live foreign sockets; spawns current app executable with safe argv `["--helper","--socket",PATH]` (no shell), random 256-bit token via child env only; 0700 socket parent; waits for authenticated health readiness with bounded timeout; reports already-running instead of duplicating; cleans up child/socket/state on failure. External auth-required helper is never replaced. |
@@ -491,7 +491,8 @@ Notes:
 ## Known gaps / next wiring steps
 
 1. **Native macOS panels** (`native/macos-panel` + Tauri window commands/events):
-   NSPanel nonactivating, `screenSaver` level, click-through hit rects, multi-Space
+   Native NSWindow layer now applies/reads exact level, collectionBehavior and sharingType
+   (`panel_native` / `panel_native_probe`); still pending: NSPanel nonactivating, click-through hit rects, multi-Space
    and multi-display coordinates, `sharingType` runtime probes, NSVisualEffectView.
    This shell only creates the normal Dashboard window. Production CSP is strict
    (`default-src 'self'`, `script-src 'self'`, `object-src/frame-src/base-uri/form-action 'none'`,

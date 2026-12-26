@@ -50,3 +50,10 @@ cargo deny check
 ```
 
 本 PR 及后续 PR 必须通过该 job 才能合并；新增依赖必须在 PR 说明中附来源/许可/审计结论并更新本文件。
+
+## 2026-12-26 owner 批准：objc2 直接依赖（原生 macOS 面板窗口层）
+
+- `apps/desktop/src-tauri/Cargo.toml` 新增 macOS target 直接依赖：`objc2 = "0.6.5"`、`objc2-app-kit = "0.3.2"`（features `std`, `NSWindow`）。
+- 两者此前已由 Tauri/tao 传递引入并存在于 `apps/desktop/src-tauri/Cargo.lock`（`cargo deny`/`cargo audit` 已覆盖），许可 MIT/Apache-2.0；不是树外新 crate。
+- 用途：通过 Tauri `ns_window()` 对自家面板窗口执行精确 NSWindow level（1000/999/3/0）、collectionBehavior 与 sharingType 设置/读回；不引入 CGEventTap/TCC 权限。
+- owner 于 2026-12-26 通过 AskUserQuestion 批准。

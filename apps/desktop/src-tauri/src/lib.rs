@@ -11,6 +11,7 @@ pub mod connected_agents;
 pub mod consent;
 pub mod helper;
 pub mod memory_settings;
+pub mod panel_native;
 pub mod panel_specs;
 pub mod panel_windows;
 pub mod permissions;
@@ -88,6 +89,7 @@ pub fn run() {
             panel_windows::close_panel,
             panel_windows::hide_panels,
             panel_windows::set_panel_click_through,
+            panel_native::panel_native_probe,
             session::commands::session_status,
             session::commands::submit_task,
             session::commands::approve_task,

@@ -38,4 +38,8 @@ gd-safety = { path = "../../../crates/gd-safety" }
 gd-stt = { path = "../../../crates/gd-stt" }
 gd-trace = { path = "../../../crates/gd-trace" }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWindow"] }
+
 [workspace]

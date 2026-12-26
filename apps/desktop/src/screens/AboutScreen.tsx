@@ -32,6 +32,7 @@ const COMMAND_NOTES: Record<(typeof TAURI_COMMANDS)[number], string> = {
   close_panel: "destroy a secondary panel window and reset its click-through override to the spec default",
   hide_panels: "hide all open secondary panel windows (windows stay alive; open_panel shows them again)",
   set_panel_click_through: "set ignore_cursor_events on an open panel window (allowlisted id + bool; default from spec)",
+  panel_native_probe: "in-process macOS NSWindow readback for an open panel: exact level (1000/999/3/0), collectionBehavior bits and sharingType; state not_open/unsupported when no window/non-macOS; no CGWindowList cross-check",
   session_status: "real helper probe + session summary: socket, mode (dry-run default), active task, queue, pending approval; simulated=false",
   submit_task: "in-process gd-mcp ControlPlane /agent/task + LiveRuntimeBackend/helper socket; deterministic line-DSL planner (optional model planner when provider config + key exist); 400 invalid args, 409 conflict, 503 helper/planner unavailable; dry-run default, background explicit, drive needs consent + confirmation",
   approve_task: "allow/deny the active pending SafetyGate/consent approval; timeout counts as deny; no step runs before Allow",
