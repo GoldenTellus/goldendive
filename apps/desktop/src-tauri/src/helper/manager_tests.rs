@@ -10,7 +10,9 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use super::auth::SharedHelperAuth;
-use super::manager::{preflight_parts, HelperManager, HelperTimeouts, HELPER_TCC_NOTE};
+use super::manager::{
+    preflight_parts, resolve_helper_binary, HelperManager, HelperTimeouts, HELPER_TCC_NOTE,
+};
 use super::process::{CapturedOutput, ChildProcess, ProcessSpawner, ProcessStatus, SpawnSpec};
 use crate::probe;
 
@@ -1032,4 +1034,92 @@ fn session_service_uses_in_memory_token_after_start() {
         .any(|req| req.get("op").and_then(Value::as_str) == Some("reset")));
     assert!(h.manager.stop().ok);
     assert!(h.auth.snapshot().is_none());
+}
+
+#[test]
+fn resolve_helper_binary_prefers_bundled_sidecar_and_respects_overrides() {
+    let temp = TempDir::new("resolve-bundled");
+    let macos = temp.path().join("Contents").join("MacOS");
+    std::fs::create_dir_all(&macos).unwrap();
+    let current = macos.join("goldendive-desktop");
+    write_fake_binary(&current, 0o755);
+
+    // Single-binary app: no sidecar beside the executable -> use current_exe.
+    assert_eq!(
+        resolve_helper_binary(None, None, Some(&current)).unwrap(),
+        current
+    );
+
+    let sidecar = macos.join("goldendive-helper");
+    write_fake_binary(&sidecar, 0o755);
+    assert_eq!(
+        resolve_helper_binary(None, None, Some(&current)).unwrap(),
+        sidecar
+    );
+
+    let env_helper = temp.path().join("env-helper");
+    write_fake_binary(&env_helper, 0o755);
+    assert_eq!(
+        resolve_helper_binary(None, Some(env_helper.to_str().unwrap()), Some(&current)).unwrap(),
+        env_helper
+    );
+
+    let override_helper = temp.path().join("override-helper");
+    write_fake_binary(&override_helper, 0o755);
+    assert_eq!(
+        resolve_helper_binary(
+            Some(&override_helper),
+            Some(env_helper.to_str().unwrap()),
+            Some(&current),
+        )
+        .unwrap(),
+        override_helper
+    );
+}
+
+#[test]
+fn resolve_helper_binary_accepts_capitalized_sidecar_and_ignores_directories() {
+    let temp = TempDir::new("resolve-capitalized");
+    let macos = temp.path().join("Contents").join("MacOS");
+    std::fs::create_dir_all(&macos).unwrap();
+    let current = macos.join("goldendive-desktop");
+    write_fake_binary(&current, 0o755);
+    // A directory or non-executable file named like the preferred sidecar must not win.
+    std::fs::create_dir_all(macos.join("goldendive-helper")).unwrap();
+    let capitalized = macos.join("GoldendiveHelper");
+    write_fake_binary(&capitalized, 0o755);
+    assert_eq!(
+        resolve_helper_binary(None, Some("   "), Some(&current)).unwrap(),
+        capitalized
+    );
+
+    std::fs::remove_dir_all(macos.join("goldendive-helper")).unwrap();
+    write_fake_binary(&macos.join("goldendive-helper"), 0o644);
+    assert_eq!(
+        resolve_helper_binary(None, None, Some(&current)).unwrap(),
+        capitalized
+    );
+}
+
+#[test]
+fn resolve_helper_binary_rejects_symlinked_sidecar() {
+    let temp = TempDir::new("resolve-symlink");
+    let macos = temp.path().join("Contents").join("MacOS");
+    std::fs::create_dir_all(&macos).unwrap();
+    let current = macos.join("goldendive-desktop");
+    write_fake_binary(&current, 0o755);
+    let target = temp.path().join("outside-helper");
+    write_fake_binary(&target, 0o755);
+    std::os::unix::fs::symlink(&target, macos.join("goldendive-helper")).unwrap();
+
+    assert_eq!(
+        resolve_helper_binary(None, None, Some(&current)).unwrap(),
+        current
+    );
+}
+
+#[test]
+fn resolve_helper_binary_reports_missing_current_exe_without_candidates() {
+    let error = resolve_helper_binary(None, None, None).unwrap_err();
+    assert_eq!(error, "current executable unavailable");
 }
