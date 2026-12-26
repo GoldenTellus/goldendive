@@ -2,7 +2,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::{unavailable_view, BrowserSettingsService};
+use super::BrowserSettingsService;
 
 static NEXT_TEMP: AtomicUsize = AtomicUsize::new(0);
 
@@ -114,12 +114,16 @@ fn invalid_browser_and_corrupt_config_fail_closed() {
     let error = service.set_browser("safari", true).unwrap_err();
     assert_eq!(error.code, "browser_config_corrupt");
     assert_eq!(error.status, 500);
+    let ack_error = service.acknowledge_first_use().unwrap_err();
+    assert_eq!(ack_error.code, "browser_config_corrupt");
+    let grant_error = service.set_mcp_grant(true).unwrap_err();
+    assert_eq!(grant_error.code, "browser_config_corrupt");
 }
 
 #[test]
-fn unavailable_view_is_honest() {
-    let view = unavailable_view("HOME missing");
-    assert_eq!(view["failClosed"], true);
-    assert_eq!(view["configErrorCode"], "unavailable");
-    assert_eq!(view["browsers"].as_array().unwrap().len(), 0);
+fn missing_state_path_returns_structured_unavailable_error() {
+    let service = BrowserSettingsService::without_path();
+    let error = service.view().unwrap_err();
+    assert_eq!(error.status, 503);
+    assert_eq!(error.code, "browser_settings_unavailable");
 }

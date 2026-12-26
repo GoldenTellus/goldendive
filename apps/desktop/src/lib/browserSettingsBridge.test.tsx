@@ -50,6 +50,7 @@ describe("browser settings bridge", () => {
     const result = await bridge.setBrowserEnabled("chrome", true);
     expect(result.source).toBe("tauri");
     expect(result.data.failClosed).toBe(true);
+    expect(result.data.configErrorCode).toBe("browser_config_corrupt");
     expect(result.errorCode).toBe("browser_config_corrupt");
     expect(result.errorStatus).toBe(500);
   });

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Switch } from "glisse";
-import { createBridge, type BridgeSource } from "../../lib/bridge";
+import { createBridge, isTauriRuntime, type BridgeData, type BridgeSource } from "../../lib/bridge";
 import {
   MOCK_BROWSER_SETTINGS_DETAIL,
   browserSettingsUnavailable,
@@ -16,83 +16,129 @@ interface PanelState {
   loading: boolean;
   busy: boolean;
   error: string | null;
+  errorCode: string | null;
 }
 
-const initial = (): PanelState => ({
-  view: browserSettingsUnavailable("not loaded", "not_loaded", "browser_settings_get"),
-  source: "mock",
-  loading: true,
-  busy: false,
-  error: null,
-});
+const EMPTY_LIVE_VIEW: BrowserSettingsView = {
+  configPath: "",
+  failClosed: false,
+  configError: null,
+  configErrorCode: null,
+  browsers: [],
+  firstUseAck: false,
+  firstUsePrompt: false,
+  mcpBrowserControl: { granted: false, grantedAt: null },
+};
+
+function initial(): PanelState {
+  const live = isTauriRuntime();
+  return {
+    view: live
+      ? EMPTY_LIVE_VIEW
+      : browserSettingsUnavailable(MOCK_BROWSER_SETTINGS_DETAIL, "mock", "browser_settings_get"),
+    source: live ? "tauri" : "mock",
+    loading: true,
+    busy: false,
+    error: null,
+    errorCode: null,
+  };
+}
 
 export function BrowserSettingsPanel() {
   const { t } = useI18n();
   const [state, setState] = useState<PanelState>(initial);
+  const mounted = useRef(true);
+  const requestSeq = useRef(0);
 
-  const refresh = useCallback(async () => {
-    setState((prev) => ({ ...prev, loading: true, error: null }));
-    const result = await createBridge().getBrowserSettings();
-    setState((prev) => ({
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const applyResult = useCallback(
+    (prev: PanelState, result: BridgeData<BrowserSettingsView>, busy: boolean): PanelState => ({
       ...prev,
       view: result.data,
       source: result.source,
       loading: false,
+      busy,
       error: result.error ?? null,
-    }));
-  }, []);
+      errorCode: result.errorCode ?? result.data.configErrorCode ?? null,
+    }),
+    [],
+  );
+
+  const refresh = useCallback(async () => {
+    const seq = ++requestSeq.current;
+    setState((prev) => ({ ...prev, loading: true, error: null, errorCode: null }));
+    const result = await createBridge().getBrowserSettings();
+    if (!mounted.current || seq !== requestSeq.current) return;
+    setState((prev) => applyResult(prev, result, prev.busy));
+  }, [applyResult]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
-  async function mutate(run: () => Promise<{ data: BrowserSettingsView; source: BridgeSource; error?: string }>) {
-    setState((prev) => ({ ...prev, busy: true, error: null }));
+  async function mutate(run: () => Promise<BridgeData<BrowserSettingsView>>) {
+    if (state.busy) return;
+    const seq = ++requestSeq.current;
+    setState((prev) => ({ ...prev, busy: true, error: null, errorCode: null }));
     const result = await run();
-    setState((prev) => ({
-      ...prev,
-      view: result.data,
-      source: result.source,
-      busy: false,
-      error: result.error ?? null,
-    }));
+    if (!mounted.current || seq !== requestSeq.current) return;
+    setState((prev) => applyResult(prev, result, false));
   }
 
-  const { view, source, loading, busy, error } = state;
+  const { view, source, loading, busy, error, errorCode } = state;
   const live = source === "tauri";
   const controlsDisabled = !live || busy || loading || view.failClosed;
+  const transportFailure =
+    view.configErrorCode === "browser_settings_unavailable" ||
+    view.configErrorCode === "ipc_error" ||
+    view.configErrorCode === "not_loaded";
+  const badge = !live
+    ? t("common.mockPreview")
+    : loading
+      ? t("common.loading")
+      : view.failClosed
+        ? t("browsers.failClosed")
+        : t("browsers.badge", { enabled: enabledBrowserCount(view), total: view.browsers.length });
   return (
     <Card
       title={t("browsers.title")}
       subtitle={t("browsers.subtitle")}
       badge={
-        <StatusPill tone={view.failClosed ? "bad" : live ? "info" : "warn"}>
-          {view.failClosed
-            ? t("browsers.failClosed")
-            : t("browsers.badge", { enabled: enabledBrowserCount(view), total: view.browsers.length })}
-        </StatusPill>
+        <StatusPill tone={view.failClosed && live ? "bad" : live ? "info" : "warn"}>{badge}</StatusPill>
       }
       testId="browser-settings-panel"
     >
-      {!live ? (
-        <Notice tone="warn">
-          {source === "mock" ? MOCK_BROWSER_SETTINGS_DETAIL : error ?? t("browsers.unavailable")}
-        </Notice>
+      {!live ? <Notice tone="warn">{MOCK_BROWSER_SETTINGS_DETAIL}</Notice> : null}
+      {live && view.failClosed ? (
+        transportFailure ? (
+          <Notice tone="bad">{t("browsers.unavailable")}</Notice>
+        ) : (
+          <Notice tone="bad">
+            {t("browsers.failClosedNotice")} {view.configError ?? ""}
+            {view.configErrorCode ? ` (${view.configErrorCode})` : ""}
+          </Notice>
+        )
       ) : null}
-      {view.failClosed && live ? (
+      {live && !view.failClosed && error ? (
         <Notice tone="bad">
-          {t("browsers.failClosedNotice")} {view.configError ?? ""} ({view.configErrorCode ?? "unknown"})
+          {errorCode ? <span className="gd-mono">{errorCode}: </span> : null}
+          {error}
         </Notice>
       ) : null}
-      {error && live ? <Notice tone="bad">{error}</Notice> : null}
-      {view.firstUsePrompt ? (
+      {view.firstUsePrompt && !view.failClosed ? (
         <Notice tone="warn">
           {t("browsers.firstUse")}
           <div style={{ marginTop: 8 }}>
             <Button
               size="sm"
               variant="filled"
-              disabled={controlsDisabled && !view.failClosed}
+              disabled={controlsDisabled}
               loading={busy}
               onClick={() => void mutate(() => createBridge().ackBrowserFirstUse())}
             >
@@ -102,7 +148,7 @@ export function BrowserSettingsPanel() {
         </Notice>
       ) : null}
       <div className="gd-toolbar-row" style={{ marginTop: 10 }}>
-        <Button size="sm" variant="glass" loading={loading} onClick={() => void refresh()}>
+        <Button size="sm" variant="glass" loading={loading} disabled={busy || loading} onClick={() => void refresh()}>
           {t("common.refreshStatus")}
         </Button>
         <StatusPill tone="neutral">{t("browsers.loopbackOnly")}</StatusPill>

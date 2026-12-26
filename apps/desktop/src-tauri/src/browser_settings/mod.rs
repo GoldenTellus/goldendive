@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use gd_mcp::browser::{BrowserError, BrowserId, BrowserPolicy, BrowserSource, BROWSERS_FILE};
 use gd_platform::StatePaths;
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 pub use commands::{
     browser_settings_ack, browser_settings_get, browser_settings_mcp_grant, browser_settings_set,
@@ -66,6 +66,11 @@ impl BrowserSettingsService {
         }
     }
 
+    #[cfg(test)]
+    pub fn without_path() -> Self {
+        Self { path: None }
+    }
+
     fn policy(&self) -> Result<BrowserPolicy, BrowserSettingsError> {
         let path = self.path.as_ref().ok_or_else(|| {
             BrowserSettingsError::unavailable(
@@ -114,17 +119,4 @@ impl BrowserSettingsService {
         result.map_err(BrowserSettingsError::from_browser)?;
         Ok(policy.status_json())
     }
-}
-
-pub fn unavailable_view(message: &str) -> Value {
-    json!({
-        "configPath": "",
-        "failClosed": true,
-        "configError": message,
-        "configErrorCode": "unavailable",
-        "browsers": [],
-        "firstUseAck": false,
-        "firstUsePrompt": true,
-        "mcpBrowserControl": {"granted": false, "grantedAt": Value::Null},
-    })
 }
