@@ -222,6 +222,29 @@ pub mod helper {
                 json!({"app": req["app"], "effect": "unverifiable", "route": "pid-events"}),
             ),
             Some("act") => ok_reply(req, json!({"effect": "confirmed", "route": "ax"})),
+            Some("tts.voices") => ok_reply(
+                req,
+                json!({
+                    "voices": [{
+                        "id": "com.apple.voice.compact.zh-CN.Tingting",
+                        "name": "Tingting",
+                        "language": "zh-CN",
+                        "quality": "default"
+                    }],
+                    "count": 1,
+                    "total": 1,
+                    "limit": req.get("limit").and_then(Value::as_u64).unwrap_or(100)
+                }),
+            ),
+            Some("tts.speak") => ok_reply(
+                req,
+                json!({
+                    "audio_end_id": "audio-end-fake",
+                    "utterance_id": "utt-fake",
+                    "speech_fallback": true,
+                    "speaking": true
+                }),
+            ),
             Some("reset") => ok_reply(req, json!({"reset": true})),
             Some(other) => err_reply(req, "unsupported", other),
             None => err_reply(req, "invalid_args", "missing op"),

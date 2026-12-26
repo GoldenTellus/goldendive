@@ -4,7 +4,7 @@
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -370,6 +370,15 @@ pub fn start(mut options: ServeOptions) -> Result<ServeHandle, CliError> {
         .with_shutdown_flag(shutdown.clone());
     if let Some(runtime) = runtime.clone() {
         plane = plane.with_runtime(runtime);
+    }
+    if let Some(socket) = helper_path.as_ref() {
+        let tts: Arc<Mutex<dyn gd_mcp::voice_control::VoiceTtsBackend>> = Arc::new(Mutex::new(
+            gd_mcp::voice_control::SocketVoiceTtsBackend::new(
+                socket.clone(),
+                options.helper_token.clone(),
+            ),
+        ));
+        plane = plane.with_voice_tts(tts);
     }
     let mut health = HealthInfo::default()
         .with_lanes(["shared", "exclusive"])
