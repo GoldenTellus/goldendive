@@ -11,6 +11,7 @@ use gd_config::{
     ProviderInput,
 };
 use gd_discovery::{ActionCatalog, CATALOG_VERSION};
+use gd_live::memory::{MemorySettingsError, MemorySettingsService};
 use gd_model::secret::redact_text;
 use gd_model::{
     ChatRequest, EgressPolicy, Message, ProviderClient, ProviderEndpoint, ProviderKind,
@@ -32,6 +33,9 @@ pub const PROVIDERS_SET_PATH: &str = "/providers/set";
 pub const PROVIDERS_USE_PATH: &str = "/providers/use";
 pub const PROVIDERS_REMOVE_PATH: &str = "/providers/remove";
 pub const PROVIDERS_TEST_PATH: &str = "/providers/test";
+pub const AGENT_MEMORY_PATH: &str = "/agent/memory";
+pub const AGENT_MEMORY_GC_PATH: &str = "/agent/memory/gc";
+pub const AGENT_MEMORY_CLEAR_PATH: &str = "/agent/memory/clear";
 pub const GUIDES_PATH: &str = "/guides";
 pub const SHUTDOWN_PATH: &str = "/shutdown";
 
@@ -453,6 +457,7 @@ pub struct ControlPlane {
     provider_snapshot: Arc<Mutex<ProviderSnapshot>>,
     provider_service: Option<ProviderConfigService>,
     provider_test_loopback: bool,
+    memory_service: Option<MemorySettingsService>,
     guides: Vec<Value>,
     browser_policy: Option<crate::browser::BrowserPolicy>,
     shutdown: Option<Arc<AtomicBool>>,
@@ -468,6 +473,7 @@ impl Default for ControlPlane {
             provider_snapshot: Arc::new(Mutex::new(ProviderSnapshot::default())),
             provider_service: None,
             provider_test_loopback: false,
+            memory_service: None,
             guides: Vec::new(),
             browser_policy: None,
             shutdown: None,
@@ -570,6 +576,12 @@ impl ControlPlane {
 
     pub fn provider_service(&self) -> Option<&ProviderConfigService> {
         self.provider_service.as_ref()
+    }
+
+    /// Wire the shared fastbrain memory settings service for `/agent/memory*` routes.
+    pub fn with_memory_service(mut self, service: MemorySettingsService) -> Self {
+        self.memory_service = Some(service);
+        self
     }
 
     /// Populate `/guides` from the discovery catalog.
@@ -1117,6 +1129,9 @@ pub fn handle_control_request(
         PROVIDERS_USE_PATH => handle_provider_use(plane, method, headers, body),
         PROVIDERS_REMOVE_PATH => handle_provider_remove(plane, method, headers, body),
         PROVIDERS_TEST_PATH => handle_provider_test(plane, method, headers, body),
+        AGENT_MEMORY_PATH => handle_memory_get(plane, method),
+        AGENT_MEMORY_GC_PATH => handle_memory_gc(plane, method, headers, body),
+        AGENT_MEMORY_CLEAR_PATH => handle_memory_clear(plane, method, headers, body),
         GUIDES_PATH => handle_read_list(method, plane.guides_json()),
         crate::browser::BROWSERS_PATH => crate::browser::handle_browsers_request(
             plane.browser_policy.as_ref(),
@@ -1296,6 +1311,122 @@ fn handle_provider_remove(
             Err(error) => error.to_response(),
         },
         Err(error) => error.to_response(),
+    }
+}
+
+fn memory_unavailable() -> HttpResponse {
+    ControlError::new(
+        503,
+        "memory_service_unavailable",
+        "fastbrain memory service is not wired to this control plane",
+    )
+    .to_response()
+}
+
+fn memory_service_response(error: MemorySettingsError) -> HttpResponse {
+    control_error_from_memory(error).to_response()
+}
+
+fn control_error_from_memory(error: MemorySettingsError) -> ControlError {
+    let code: &'static str = match error.code.as_str() {
+        "confirmation_required" => "confirmation_required",
+        "insecure_memory_db" => "insecure_memory_db",
+        "invalid_memory_request" => "invalid_memory_request",
+        "memory_settings_unavailable" => "memory_settings_unavailable",
+        "memory_store_poisoned" => "memory_store_poisoned",
+        "memory_store_io" => "memory_store_io",
+        _ => "memory_error",
+    };
+    ControlError::new(error.status, code, sanitize(&error.message, 240))
+}
+
+fn json_value<T: serde::Serialize>(value: &T) -> Result<Value, ControlError> {
+    serde_json::to_value(value).map_err(|_| ControlError::internal("failed to serialize response"))
+}
+
+fn handle_memory_get(plane: &ControlPlane, method: &str) -> HttpResponse {
+    if method != "GET" {
+        return method_not_allowed("GET");
+    }
+    let Some(service) = plane.memory_service.as_ref() else {
+        return memory_unavailable();
+    };
+    match json_value(&service.view()) {
+        Ok(value) => ok_json(value),
+        Err(error) => error.to_response(),
+    }
+}
+
+fn handle_memory_gc(
+    plane: &ControlPlane,
+    method: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+) -> HttpResponse {
+    if method != "POST" {
+        return method_not_allowed("POST");
+    }
+    let parsed = parse_json_object(headers, body).and_then(|value| {
+        let object = value
+            .as_object()
+            .ok_or_else(|| ControlError::invalid("body must be a JSON object"))?;
+        if let Some(key) = object.keys().next() {
+            return Err(ControlError::invalid(format!("{key}: unknown field")));
+        }
+        Ok(())
+    });
+    if let Err(error) = parsed {
+        return error.to_response();
+    }
+    let Some(service) = plane.memory_service.as_ref() else {
+        return memory_unavailable();
+    };
+    match service.gc() {
+        Ok(action) => match json_value(&action) {
+            Ok(value) => ok_json(value),
+            Err(error) => error.to_response(),
+        },
+        Err(error) => memory_service_response(error),
+    }
+}
+
+fn handle_memory_clear(
+    plane: &ControlPlane,
+    method: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+) -> HttpResponse {
+    if method != "POST" {
+        return method_not_allowed("POST");
+    }
+    let parsed = parse_json_object(headers, body).and_then(|value| {
+        let object = value
+            .as_object()
+            .ok_or_else(|| ControlError::invalid("body must be a JSON object"))?;
+        for key in object.keys() {
+            if key != "confirm" {
+                return Err(ControlError::invalid(format!("{key}: unknown field")));
+            }
+        }
+        match object.get("confirm") {
+            None | Some(Value::Null) => Ok(false),
+            Some(Value::Bool(value)) => Ok(*value),
+            Some(_) => Err(ControlError::invalid("confirm: expected a boolean")),
+        }
+    });
+    let confirm = match parsed {
+        Ok(confirm) => confirm,
+        Err(error) => return error.to_response(),
+    };
+    let Some(service) = plane.memory_service.as_ref() else {
+        return memory_unavailable();
+    };
+    match service.clear(confirm) {
+        Ok(action) => match json_value(&action) {
+            Ok(value) => ok_json(value),
+            Err(error) => error.to_response(),
+        },
+        Err(error) => memory_service_response(error),
     }
 }
 

@@ -630,3 +630,50 @@ fn serve_provider_write_routes_persist_and_refresh_providers_list() {
 
     handle.shutdown().unwrap();
 }
+
+#[test]
+fn serve_memory_routes_use_state_dir_sqlite_store() {
+    let temp = TempDir::new("memory");
+    let state_dir = StatePaths::for_home(temp.path(), PlatformKind::current()).state_dir;
+    std::fs::create_dir_all(&state_dir).unwrap();
+    let db = state_dir.join(gd_live::memory::MEMORY_DB_FILE);
+    {
+        let store = gd_live::memory::SqliteMemoryStore::open(&db).unwrap();
+        store.put_task("task-1", "one", "done", None).unwrap();
+    }
+    let options = ServeOptions {
+        home: Some(temp.path().to_path_buf()),
+        port: 0,
+        no_token: true,
+        helper_disabled: true,
+        ..ServeOptions::default()
+    };
+    let handle = start(options).expect("start serve");
+    let url = handle.info().url.clone();
+
+    let view = http_client::get_json(&url, "/agent/memory", None, Duration::from_secs(2)).unwrap();
+    assert_eq!(view["state"], "ok");
+    assert_eq!(view["totalRows"], 1);
+
+    let refused = http_client::post_json(
+        &url,
+        "/agent/memory/clear",
+        None,
+        &json!({}),
+        Duration::from_secs(2),
+    )
+    .unwrap_err();
+    assert_eq!(refused.code(), "confirmation_required");
+
+    let cleared = http_client::post_json(
+        &url,
+        "/agent/memory/clear",
+        None,
+        &json!({"confirm": true}),
+        Duration::from_secs(2),
+    )
+    .unwrap();
+    assert_eq!(cleared["tasks"], 1);
+    assert_eq!(cleared["view"]["totalRows"], 0);
+    handle.shutdown().unwrap();
+}

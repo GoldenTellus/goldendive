@@ -35,7 +35,7 @@ pub fn run() {
     let consent_service = Arc::new(consent::ConsentService::from_environment());
     session_service = session_service.with_consent(consent_service.clone());
     let session_service = Arc::new(session_service);
-    let memory_settings = Arc::new(memory_settings::MemorySettingsService::from_environment());
+    let memory_settings = Arc::new(memory_settings::from_environment());
     let browser_settings = Arc::new(browser_settings::BrowserSettingsService::from_environment());
     let traces_settings = Arc::new(traces_settings::TraceSettingsService::from_environment());
     let voice_service = Arc::new(voice::VoiceService::from_environment_with_auth(
