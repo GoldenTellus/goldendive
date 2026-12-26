@@ -33,6 +33,10 @@ import {
   type ConsentStatusView,
 } from "./consent";
 import {
+  browserSettingsUnavailable,
+  type BrowserSettingsView,
+} from "./browserSettings";
+import {
   PANEL_STATE_EVENT,
   createUnavailablePanelSnapshot,
   type PanelId,
@@ -469,6 +473,26 @@ export function createTauriBridge(
     revokeConsent: () =>
       lifecycleCall<ConsentStatusView>("consent_revoke", (message) =>
         consentStatusUnavailable(message, "ipc_error", "consent_revoke"),
+      ),
+    getBrowserSettings: () =>
+      lifecycleCall<BrowserSettingsView>("browser_settings_get", (message) =>
+        browserSettingsUnavailable(message, "ipc_error", "browser_settings_get"),
+      ),
+    setBrowserEnabled: (browser: string, enabled: boolean) =>
+      lifecycleCall<BrowserSettingsView>(
+        "browser_settings_set",
+        (message) => browserSettingsUnavailable(message, "ipc_error", "browser_settings_set"),
+        { browser, enabled },
+      ),
+    ackBrowserFirstUse: () =>
+      lifecycleCall<BrowserSettingsView>("browser_settings_ack", (message) =>
+        browserSettingsUnavailable(message, "ipc_error", "browser_settings_ack"),
+      ),
+    setBrowserMcpGrant: (granted: boolean) =>
+      lifecycleCall<BrowserSettingsView>(
+        "browser_settings_mcp_grant",
+        (message) => browserSettingsUnavailable(message, "ipc_error", "browser_settings_mcp_grant"),
+        { granted },
       ),
     voiceStatus: () =>
       lifecycleCall<VoiceStatusView>("voice_status", (message) =>

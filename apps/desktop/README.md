@@ -233,6 +233,13 @@ Dark Glisse styling (`data-theme="dark"`, `--lg-*` variables, Glisse components:
   TaskBoard renders `LiveTaskBoardPanel` + live steps; Output renders
   `OutputCardLive` with persisted output settings. Draw/Point remain explicit
   placeholders until ink/point executors exist.
+- **Browser control settings** (`src/components/settings/BrowserSettingsPanel.tsx`
+  + `src-tauri/src/browser_settings/`): reads/writes the shared gd-mcp
+  `BrowserPolicy` (`state_dir/browsers.json`) through App-only Tauri commands:
+  per-browser switches (Chrome/Chromium/Edge/Brave/Arc/Safari), first-use
+  acknowledgement and `mcpBrowserControl` grant/revoke; corrupt config is shown
+  fail-closed and all writes are disabled while fail-closed. Web preview shows
+  the explicit mock notice.
 - **Panel monitor selection** (`src/components/panels/NativePanelsPanel.tsx`):
   calls Tauri `panel_monitors` in the Tauri runtime, shows a primary/auto plus
   per-monitor selector (name/primary/geometry/scale) and passes the validated monitor
