@@ -51,6 +51,7 @@
 - 证据链测试：WireCommand 每字段履约（`frame_ts/epoch/elapsed_credit_ms/readonly_mode/ax_only/single_window/after_click/private_click_seq/open_folder/image`；`dir_local/directory_token`）；能力位 `input.bound_type/ax.controls/ax.controls.confirm/ax.directory.window`；ActionResult 5 态；observed/via。
 - egress 白名单、只读意图（中英/硬拒绝/新指令解除）、Skypro 接管白名单（默认仅自身 PID+start+签名、系统级 opt-in、relay 前硬拒绝、默认关/审计）。
 - 隐私测试：日志/轨迹脱敏（无密码/正文）、无远端遥测、`--redact` shapes、离线诊断包脱敏、末 64KB 复制脱敏。
+- Tauri WebView CSP：生产严格策略（`default-src 'self'`、`script-src 'self'`、`object-src/frame-src/base-uri/form-action 'none'`、`connect-src ipc: http://ipc.localhost`、禁止远程源/`unsafe-eval`），dev 仅额外允许回环 Vite/WS 与 dev eval；`index.html` 无内联脚本；`src/tauriSecurity.test.ts` 回归。
 
 ### 2.3 执行层（C-01..C-08；OS-05/06/07/09/10/11/12/34；SKY-01..12/23..26；SD-19/43/44；X-20/24）
 - helper 协议：全部 op roundtrip、新增 op 参数/返回、错误码（含新增 auth_failed/timeout/denied/unsupported/busy/stale）、health/session、单实例、并发 id、超时/重连、陈旧 helper 检测。

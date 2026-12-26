@@ -456,8 +456,11 @@ Notes:
 1. **Native macOS panels** (`native/macos-panel` + Tauri window commands/events):
    NSPanel nonactivating, `screenSaver` level, click-through hit rects, multi-Space
    and multi-display coordinates, `sharingType` runtime probes, NSVisualEffectView.
-   This shell only creates the normal Dashboard window. `app.security.csp` is still
-   `null` from the PoC; add a strict CSP with the native asset pass.
+   This shell only creates the normal Dashboard window. Production CSP is strict
+   (`default-src 'self'`, `script-src 'self'`, `object-src/frame-src/base-uri/form-action 'none'`,
+   `connect-src ipc: http://ipc.localhost`); dev CSP additionally allows the loopback
+   Vite/WS origin `http://127.0.0.1:1420`/`ws://127.0.0.1:1420` and `'unsafe-eval'` only
+   for development. `index.html` ships no inline scripts.
 2. **Backend wiring**: helper health/relay status are read-only socket probes and
    the in-process session service now wires `/agent/task` through gd-mcp
    ControlPlane + LiveRuntimeBackend to the helper socket (dry-run default;
