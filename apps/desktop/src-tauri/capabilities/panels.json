@@ -5,7 +5,9 @@
   "windows": [
     "panel-hud",
     "panel-draw",
+    "panel-draw-m*",
     "panel-point",
+    "panel-point-m*",
     "panel-taskboard",
     "panel-output"
   ],

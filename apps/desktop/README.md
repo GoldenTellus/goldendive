@@ -496,7 +496,8 @@ Notes:
 1. **Native macOS panels** (`native/macos-panel` + Tauri window commands/events):
    Native NSWindow layer now applies/reads exact level, collectionBehavior and sharingType
    (`panel_native` / `panel_native_probe`); still pending: NSPanel nonactivating, click-through hit rects, multi-Space
-   and multi-display coordinates, `sharingType` runtime probes, NSVisualEffectView.
+   and multi-display coordinates (Draw/Point now open one full-screen window per display when no monitor is selected), `sharingType` runtime probes, NSVisualEffectView.
+   Display-arrangement changes while overlays are open still require close/reopen.
    This shell only creates the normal Dashboard window. Production CSP is strict
    (`default-src 'self'`, `script-src 'self'`, `object-src/frame-src/base-uri/form-action 'none'`,
    `connect-src ipc: http://ipc.localhost`); dev CSP additionally allows the loopback

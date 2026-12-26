@@ -57,7 +57,7 @@ pub const LIMITATION_EVENT_TAP: &str = "CGEventTap and other global input hooks 
 pub const LIMITATION_COLLECTION: &str =
     "visible_on_all_workspaces maps to NSWindowCollectionBehaviorCanJoinAllSpaces; on macOS the native layer also sets fullScreenAuxiliary/stationary/ignoresCycle and reads collectionBehavior back (non-macOS still CanJoinAllSpaces only).";
 pub const LIMITATION_MULTI_DISPLAY: &str =
-    "Multi-display: open_panel targets one selected monitor via the optional monitor index from panel_monitors (defaulting to the primary monitor); simultaneous full-screen overlay windows on all displays remain a follow-up.";
+    "Multi-display: Draw/Point open one full-screen overlay window per display when no monitor is selected (extra labels panel-draw-m-<index>/panel-point-m-<index>), or a single window on the selected monitor from panel_monitors; HUD/Output/TaskBoard remain single-window on the selected/primary monitor. Display-arrangement changes while open are not auto-rebuilt; close and reopen to re-enumerate.";
 pub const SNAPSHOT_LIMITATIONS: [&str; 6] = [
     LIMITATION_NSPANEL,
     LIMITATION_SHARING,
@@ -169,6 +169,15 @@ impl PanelKind {
     pub fn spec(self) -> PanelSpec {
         spec_for(self.window_kind())
     }
+}
+
+/// Safe per-display overlay window label. Only Draw/Point support an extra
+/// window per display; labels are derived from the validated monitor index.
+pub fn extra_window_label(kind: PanelKind, monitor_index: u32) -> Option<String> {
+    if !matches!(kind, PanelKind::Draw | PanelKind::Point) || monitor_index >= 1000 {
+        return None;
+    }
+    Some(format!("{}-m-{monitor_index}", kind.window_label()))
 }
 
 /// Deterministic macOS vibrancy effect for a panel kind. Draw/Point use `None`
@@ -630,6 +639,7 @@ pub struct PanelRuntimeState {
     click_through: BTreeMap<&'static str, bool>,
     open: BTreeSet<&'static str>,
     visible: BTreeSet<&'static str>,
+    extra_labels: BTreeMap<&'static str, BTreeSet<String>>,
 }
 
 impl PanelRuntimeState {
@@ -657,12 +667,58 @@ impl PanelRuntimeState {
         self.open.remove(kind.id());
         self.visible.remove(kind.id());
         self.click_through.remove(kind.id());
+        self.extra_labels.remove(kind.id());
     }
 
     pub fn reset_all(&mut self) {
         self.click_through.clear();
         self.open.clear();
         self.visible.clear();
+        self.extra_labels.clear();
+    }
+
+    pub fn extras(&self, kind: PanelKind) -> Vec<String> {
+        self.extra_labels
+            .get(kind.id())
+            .map(|labels| labels.iter().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    pub fn set_extras(&mut self, kind: PanelKind, labels: Vec<String>) {
+        if labels.is_empty() {
+            self.extra_labels.remove(kind.id());
+        } else {
+            self.extra_labels
+                .insert(kind.id(), labels.into_iter().collect());
+        }
+    }
+
+    pub fn remove_extra(&mut self, kind: PanelKind, label: &str) -> bool {
+        let removed = self
+            .extra_labels
+            .get_mut(kind.id())
+            .is_some_and(|labels| labels.remove(label));
+        if self
+            .extra_labels
+            .get(kind.id())
+            .is_some_and(BTreeSet::is_empty)
+        {
+            self.extra_labels.remove(kind.id());
+        }
+        removed
+    }
+
+    pub fn take_extras(&mut self, kind: PanelKind) -> Vec<String> {
+        self.extra_labels
+            .remove(kind.id())
+            .map(|labels| labels.into_iter().collect())
+            .unwrap_or_default()
+    }
+
+    pub fn all_labels(&self, kind: PanelKind) -> Vec<String> {
+        let mut labels = vec![kind.window_label().to_string()];
+        labels.extend(self.extras(kind));
+        labels
     }
 
     pub fn is_open(&self, kind: PanelKind) -> bool {
@@ -830,10 +886,16 @@ fn build_panel_window(
     kind: PanelKind,
     plan: &PanelOpenPlan,
     placement: &PanelPlacement,
+    label: &str,
 ) -> Result<WebviewWindow, String> {
     let url = WebviewUrl::App(kind.url_path().into());
-    let mut builder = WebviewWindowBuilder::new(app, kind.window_label(), url)
-        .title(kind.title())
+    let title = if label == kind.window_label() {
+        kind.title().to_string()
+    } else {
+        format!("{} · {}", kind.title(), label)
+    };
+    let mut builder = WebviewWindowBuilder::new(app, label, url)
+        .title(title)
         .decorations(plan.decorations)
         .transparent(plan.transparent)
         .always_on_top(plan.always_on_top)
@@ -859,12 +921,9 @@ fn build_panel_window(
         builder = builder.center();
     }
 
-    builder.build().map_err(|error| {
-        format!(
-            "failed to create panel window '{}': {error}",
-            kind.window_label()
-        )
-    })
+    builder
+        .build()
+        .map_err(|error| format!("failed to create panel window '{label}': {error}"))
 }
 
 fn apply_placement(window: &WebviewWindow, placement: &PanelPlacement) -> tauri::Result<()> {
@@ -898,16 +957,27 @@ fn restore_main_focus_if_needed(app: &AppHandle, kind: PanelKind, main_was_focus
     }
 }
 
-fn attach_panel_events(app: &AppHandle, window: &WebviewWindow, kind: PanelKind) {
+fn attach_panel_events(app: &AppHandle, window: &WebviewWindow, kind: PanelKind, label: String) {
     let app = app.clone();
     window.on_window_event(move |event| {
         if matches!(event, tauri::WindowEvent::Destroyed) {
             if let Some(manager) = app.try_state::<PanelManager>() {
+                let mut orphan_extras = Vec::new();
                 if let Ok(mut runtime) = manager.lock() {
-                    runtime.mark_closed(kind);
+                    if label == kind.window_label() {
+                        runtime.mark_closed(kind);
+                        orphan_extras = runtime.take_extras(kind);
+                    } else {
+                        runtime.remove_extra(kind, &label);
+                    }
                     let snapshot = snapshot_from_app(&app, &runtime);
                     drop(runtime);
                     emit_panel_state(&app, &snapshot);
+                }
+                for extra in orphan_extras {
+                    if let Some(window) = app.get_webview_window(&extra) {
+                        let _ = window.destroy();
+                    }
                 }
             }
         }
@@ -923,12 +993,17 @@ pub fn emit_panel_state(app: &AppHandle, snapshot: &PanelSnapshot) {
 /// Explicit cleanup on app exit (and when the main window is destroyed).
 pub fn cleanup_panels(app: &AppHandle) {
     for kind in PanelKind::ALL {
-        if let Some(window) = app.get_webview_window(kind.window_label()) {
-            if let Err(error) = window.destroy() {
-                log::warn!(
-                    "failed to destroy panel window '{}': {error}",
-                    kind.window_label()
-                );
+        let mut labels = vec![kind.window_label().to_string()];
+        if let Some(manager) = app.try_state::<PanelManager>() {
+            if let Ok(runtime) = manager.lock() {
+                labels.extend(runtime.extras(kind));
+            }
+        }
+        for label in labels {
+            if let Some(window) = app.get_webview_window(&label) {
+                if let Err(error) = window.destroy() {
+                    log::warn!("failed to destroy panel window '{label}': {error}");
+                }
             }
         }
     }
@@ -974,7 +1049,8 @@ pub fn panel_monitors(app: AppHandle) -> Result<Vec<PanelMonitor>, String> {
 
 /// Tauri command: create or show a secondary panel window from the allowlist.
 /// `monitor` optionally selects a validated monitor index from `panel_monitors`;
-/// omitted preserves the primary-monitor/default placement behavior.
+/// for Draw/Point, omitting `monitor` opens one full-screen overlay window per
+/// display; other panel kinds default to the primary monitor.
 #[tauri::command]
 pub fn open_panel(
     app: AppHandle,
@@ -984,7 +1060,164 @@ pub fn open_panel(
 ) -> Result<PanelSnapshot, String> {
     let kind = PanelKind::parse(&kind)?;
     let plan = open_plan_for(kind);
-    let placement = resolve_panel_placement(&app, kind, &plan, monitor)?;
+    if matches!(kind, PanelKind::Draw | PanelKind::Point) && monitor.is_none() {
+        if let Ok(monitors) = collect_monitor_geometries(&app) {
+            if monitors.len() > 1 {
+                return open_panel_all_displays(app, manager, kind, &plan, &monitors);
+            }
+        }
+    }
+    open_panel_single(app, manager, kind, &plan, monitor)
+}
+
+fn destroy_window_labels(app: &AppHandle, labels: &[String]) {
+    for label in labels {
+        if let Some(window) = app.get_webview_window(label) {
+            let _ = window.destroy();
+        }
+    }
+}
+
+fn open_panel_all_displays(
+    app: AppHandle,
+    manager: State<'_, PanelManager>,
+    kind: PanelKind,
+    plan: &PanelOpenPlan,
+    monitors: &[MonitorGeometry],
+) -> Result<PanelSnapshot, String> {
+    let (click_through, old_extras, main_was_focused) = {
+        let runtime = manager.lock()?;
+        (
+            runtime.click_through_for(kind),
+            runtime.extras(kind),
+            main_is_focused(&app),
+        )
+    };
+    let primary_index = monitors
+        .iter()
+        .find(|monitor| monitor.primary)
+        .map(|monitor| monitor.index)
+        .unwrap_or_else(|| monitors.first().map(|monitor| monitor.index).unwrap_or(0));
+    let mut desired: Vec<(String, bool, PanelPlacement)> = Vec::new();
+    for monitor in monitors {
+        let placement = placement_for(plan, monitors, Some(monitor.index))
+            .map_err(|error| format!("failed to place panel '{}': {error}", kind.id()))?;
+        let is_base = monitor.index == primary_index;
+        let label = if is_base {
+            kind.window_label().to_string()
+        } else {
+            extra_window_label(kind, monitor.index).ok_or_else(|| {
+                format!(
+                    "monitor index {} cannot be represented as an overlay window label",
+                    monitor.index
+                )
+            })?
+        };
+        desired.push((label, is_base, placement));
+    }
+    let desired_labels: BTreeSet<String> =
+        desired.iter().map(|(label, _, _)| label.clone()).collect();
+    let obsolete: Vec<String> = old_extras
+        .into_iter()
+        .filter(|label| !desired_labels.contains(label))
+        .collect();
+    destroy_window_labels(&app, &obsolete);
+
+    let mut created = Vec::new();
+    let mut new_extras = Vec::new();
+    for (label, is_base, placement) in &desired {
+        let (window, was_created) = match app.get_webview_window(label) {
+            Some(window) => (window, false),
+            None => {
+                let window = match build_panel_window(&app, kind, plan, placement, label) {
+                    Ok(window) => window,
+                    Err(error) => {
+                        destroy_window_labels(&app, &created);
+                        return Err(error);
+                    }
+                };
+                attach_panel_events(&app, &window, kind, label.clone());
+                created.push(label.clone());
+                (window, true)
+            }
+        };
+        if !is_base {
+            new_extras.push(label.clone());
+        }
+        let step = (|| -> Result<(), String> {
+            apply_placement(&window, placement).map_err(|error| {
+                format!(
+                    "failed to apply monitor placement for panel '{}' on {label}: {error}",
+                    kind.id()
+                )
+            })?;
+            window.set_content_protected(plan.content_protected).map_err(|error| {
+                format!(
+                    "failed to apply sharingType/content_protected for panel '{}' on {label}: {error}",
+                    kind.id()
+                )
+            })?;
+            window
+                .set_ignore_cursor_events(click_through)
+                .map_err(|error| {
+                    format!(
+                        "failed to apply click-through for panel '{}' on {label}: {error}",
+                        kind.id()
+                    )
+                })?;
+            window.show().map_err(|error| {
+                format!("failed to show panel '{}' on {label}: {error}", kind.id())
+            })?;
+            if *is_base {
+                crate::panel_native::apply_panel_native(&app, kind).map_err(|error| {
+                    format!(
+                        "failed to apply native window attributes for panel '{}' on {label}: {error}",
+                        kind.id()
+                    )
+                })?;
+            } else {
+                crate::panel_native::apply_panel_native_label(&app, kind, label.clone()).map_err(
+                    |error| {
+                        format!(
+                            "failed to apply native window attributes for panel '{}' on {label}: {error}",
+                            kind.id()
+                        )
+                    },
+                )?;
+            }
+            let _ = was_created;
+            Ok(())
+        })();
+        if let Err(error) = step {
+            destroy_window_labels(&app, &created);
+            return Err(error);
+        }
+    }
+
+    let mut runtime = manager.lock()?;
+    runtime.set_extras(kind, new_extras);
+    runtime.mark_open(kind);
+    restore_main_focus_if_needed(&app, kind, main_was_focused);
+    let snapshot = snapshot_from_app(&app, &runtime);
+    drop(runtime);
+    emit_panel_state(&app, &snapshot);
+    Ok(snapshot)
+}
+
+fn open_panel_single(
+    app: AppHandle,
+    manager: State<'_, PanelManager>,
+    kind: PanelKind,
+    plan: &PanelOpenPlan,
+    monitor: Option<u32>,
+) -> Result<PanelSnapshot, String> {
+    let placement = resolve_panel_placement(&app, kind, plan, monitor)?;
+    // A single-monitor open replaces any previous all-displays overlay windows.
+    let previous_extras = {
+        let runtime = manager.lock()?;
+        runtime.extras(kind)
+    };
+    destroy_window_labels(&app, &previous_extras);
     let mut runtime = manager.lock()?;
     let click_through = runtime.click_through_for(kind);
     let main_was_focused = main_is_focused(&app);
@@ -992,8 +1225,8 @@ pub fn open_panel(
     let (window, created) = match app.get_webview_window(kind.window_label()) {
         Some(window) => (window, false),
         None => {
-            let window = build_panel_window(&app, kind, &plan, &placement)?;
-            attach_panel_events(&app, &window, kind);
+            let window = build_panel_window(&app, kind, plan, &placement, kind.window_label())?;
+            attach_panel_events(&app, &window, kind, kind.window_label().to_string());
             (window, true)
         }
     };
@@ -1046,6 +1279,7 @@ pub fn open_panel(
         ));
     }
 
+    runtime.set_extras(kind, Vec::new());
     runtime.mark_open(kind);
     restore_main_focus_if_needed(&app, kind, main_was_focused);
     let snapshot = snapshot_from_app(&app, &runtime);
@@ -1062,11 +1296,16 @@ pub fn close_panel(
     kind: String,
 ) -> Result<PanelSnapshot, String> {
     let kind = PanelKind::parse(&kind)?;
+    let extras = {
+        let runtime = manager.lock()?;
+        runtime.extras(kind)
+    };
     if let Some(window) = app.get_webview_window(kind.window_label()) {
         if let Err(error) = window.destroy() {
             return Err(format!("failed to close panel '{}': {error}", kind.id()));
         }
     }
+    destroy_window_labels(&app, &extras);
     let mut runtime = manager.lock()?;
     runtime.mark_closed(kind);
     let snapshot = snapshot_from_app(&app, &runtime);
@@ -1090,6 +1329,13 @@ pub fn hide_panels(
                 Err(error) => failures.push(format!("{}: {error}", kind.id())),
             },
             None => runtime.mark_hidden(kind),
+        }
+        for extra in runtime.extras(kind) {
+            if let Some(window) = app.get_webview_window(&extra) {
+                if let Err(error) = window.hide() {
+                    failures.push(format!("{extra}: {error}"));
+                }
+            }
         }
     }
     let snapshot = snapshot_from_app(&app, &runtime);
@@ -1134,6 +1380,16 @@ pub fn set_panel_click_through(
             "failed to set click-through for panel '{}': {error}",
             kind.id()
         ));
+    }
+    for extra in runtime.extras(kind) {
+        if let Some(window) = app.get_webview_window(&extra) {
+            if let Err(error) = window.set_ignore_cursor_events(click_through) {
+                return Err(format!(
+                    "failed to set click-through for panel '{}' on {extra}: {error}",
+                    kind.id()
+                ));
+            }
+        }
     }
     runtime.set_click_through(kind, click_through);
     let snapshot = snapshot_from_app(&app, &runtime);
@@ -1420,6 +1676,61 @@ mod tests {
         assert!(!output.open);
         assert!(!output.visible);
         assert_eq!(snapshot.open_count, 0);
+    }
+
+    #[test]
+    fn extra_window_labels_only_allow_validated_overlay_monitor_indices() {
+        assert_eq!(
+            extra_window_label(PanelKind::Draw, 1).as_deref(),
+            Some("panel-draw-m-1")
+        );
+        assert_eq!(
+            extra_window_label(PanelKind::Point, 2).as_deref(),
+            Some("panel-point-m-2")
+        );
+        assert_eq!(extra_window_label(PanelKind::Draw, 1000), None);
+        assert_eq!(extra_window_label(PanelKind::Point, u32::MAX), None);
+        for kind in [PanelKind::Hud, PanelKind::TaskBoard, PanelKind::Output] {
+            assert_eq!(extra_window_label(kind, 1), None);
+        }
+    }
+
+    #[test]
+    fn runtime_tracks_per_display_extras_and_clears_them() {
+        let mut runtime = PanelRuntimeState::default();
+        runtime.mark_open(PanelKind::Draw);
+        runtime.set_extras(
+            PanelKind::Draw,
+            vec!["panel-draw-m-1".into(), "panel-draw-m-2".into()],
+        );
+        assert_eq!(
+            runtime.extras(PanelKind::Draw),
+            vec!["panel-draw-m-1".to_string(), "panel-draw-m-2".to_string()]
+        );
+        assert_eq!(
+            runtime.all_labels(PanelKind::Draw),
+            vec![
+                "panel-draw".to_string(),
+                "panel-draw-m-1".to_string(),
+                "panel-draw-m-2".to_string()
+            ]
+        );
+        assert!(runtime.remove_extra(PanelKind::Draw, "panel-draw-m-1"));
+        assert!(!runtime.remove_extra(PanelKind::Draw, "panel-draw-m-1"));
+        assert_eq!(runtime.extras(PanelKind::Draw), vec!["panel-draw-m-2"]);
+        runtime.mark_hidden(PanelKind::Draw);
+        assert!(!runtime.is_visible(PanelKind::Draw));
+        assert_eq!(runtime.extras(PanelKind::Draw).len(), 1);
+        let taken = runtime.take_extras(PanelKind::Draw);
+        assert_eq!(taken, vec!["panel-draw-m-2"]);
+        assert!(runtime.extras(PanelKind::Draw).is_empty());
+        runtime.set_extras(PanelKind::Point, vec!["panel-point-m-4".into()]);
+        runtime.mark_closed(PanelKind::Point);
+        assert!(runtime.extras(PanelKind::Point).is_empty());
+        runtime.set_extras(PanelKind::Draw, vec!["panel-draw-m-3".into()]);
+        runtime.reset_all();
+        assert!(runtime.extras(PanelKind::Draw).is_empty());
+        assert!(!runtime.is_open(PanelKind::Draw));
     }
 
     #[test]

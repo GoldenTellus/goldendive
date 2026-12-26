@@ -246,8 +246,12 @@ fn window_attributes(window: &WebviewWindow) -> Result<(i64, u64, u64, i64), Str
 }
 
 #[cfg(target_os = "macos")]
-fn apply_on_main(app: &AppHandle, kind: PanelKind) -> Result<PanelNativeProbe, String> {
-    let Some(window) = app.get_webview_window(kind.window_label()) else {
+fn apply_on_main(
+    app: &AppHandle,
+    kind: PanelKind,
+    label: &str,
+) -> Result<PanelNativeProbe, String> {
+    let Some(window) = app.get_webview_window(label) else {
         return Ok(PanelNativeProbe::not_open(kind));
     };
     let pointer = window
@@ -297,13 +301,23 @@ fn probe_on_main(app: &AppHandle, kind: PanelKind) -> Result<PanelNativeProbe, S
 /// window. Safe to call from a sync Tauri command (main thread) or from a
 /// background thread (task is marshalled to the main thread and awaited).
 pub fn apply_panel_native(app: &AppHandle, kind: PanelKind) -> Result<PanelNativeProbe, String> {
+    apply_panel_native_label(app, kind, kind.window_label().to_string())
+}
+
+/// Apply native attributes to one specific window label (base panel or a
+/// per-display Draw/Point overlay window). The probe still reports `kind`.
+pub fn apply_panel_native_label(
+    app: &AppHandle,
+    kind: PanelKind,
+    label: String,
+) -> Result<PanelNativeProbe, String> {
     #[cfg(target_os = "macos")]
     {
-        run_on_main_blocking(app, move |app| apply_on_main(app, kind))?
+        run_on_main_blocking(app, move |app| apply_on_main(app, kind, &label))?
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = app;
+        let _ = (app, label);
         Ok(PanelNativeProbe::unsupported(kind))
     }
 }
