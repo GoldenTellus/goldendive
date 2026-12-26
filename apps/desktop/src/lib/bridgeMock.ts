@@ -56,6 +56,7 @@ import {
   MOCK_CONNECTED_AGENTS_DETAIL,
   connectedAgentsUnavailable,
 } from "./connectedAgents";
+import { MOCK_DIAGNOSTICS_EXPORT_DETAIL } from "./diagnosticsExport";
 import {
   MOCK_BROWSER_SETTINGS_DETAIL,
   browserSettingsUnavailable,
@@ -338,6 +339,14 @@ export const mockBridge: DesktopBridge = {
       data: traceSettingsUnavailable(MOCK_TRACE_SETTINGS_DETAIL, "mock", "traces_settings_get"),
       source: "mock",
       error: MOCK_TRACE_SETTINGS_DETAIL,
+      errorCode: "mock",
+    };
+  },
+  async exportDiagnostics() {
+    return {
+      data: null,
+      source: "mock",
+      error: MOCK_DIAGNOSTICS_EXPORT_DETAIL,
       errorCode: "mock",
     };
   },

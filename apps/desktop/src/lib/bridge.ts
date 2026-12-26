@@ -51,6 +51,7 @@ import {
   connectedAgentsUnavailable,
   type ConnectedAgentsView,
 } from "./connectedAgents";
+import type { DiagnosticsExportView } from "./diagnosticsExport";
 import {
   browserSettingsUnavailable,
   type BrowserSettingsView,
@@ -442,6 +443,21 @@ export function createTauriBridge(
       };
     }
   }
+  async function diagnosticsExportCall(summary: string): Promise<BridgeData<DiagnosticsExportView | null>> {
+    try {
+      const data = await invokeFn<DiagnosticsExportView>("diagnostics_export", { summary });
+      return { data, source: "tauri" };
+    } catch (error) {
+      const info = normalizeError(error);
+      return {
+        data: null,
+        source: "tauri",
+        error: `diagnostics_export failed: ${info.message}`,
+        errorCode: info.code,
+        errorStatus: info.status,
+      };
+    }
+  }
   async function skillReadCall(id: string): Promise<BridgeData<SkillDetailView | null>> {
     try {
       const data = await invokeFn<SkillDetailView>("skills_settings_read", { id });
@@ -606,6 +622,7 @@ export function createTauriBridge(
         limit === undefined ? undefined : { limit },
       ),
     getConnectedAgents: () => connectedAgentsCall("connected_agents_get"),
+    exportDiagnostics: (summary: string) => diagnosticsExportCall(summary),
     getSkillsSettings: () => skillsSettingsCall("skills_settings_get"),
     readSkill: (id: string) => skillReadCall(id),
     getBrowserSettings: () => browserSettingsCall("browser_settings_get"),
